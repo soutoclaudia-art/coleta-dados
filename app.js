@@ -292,6 +292,8 @@ async function telaOc(id) {
   // local
   const gerais = its.filter(i => !blocoDe(i));
   
+  { const SL = $('#seqLocal'); SL.textContent = ''; const bs = document.createElement('button'); bs.className = 'seqb'; comIco(bs, 'cam', 'Fotografar em sequência');
+    bs.onclick = () => camSequencia(null, T.local, gerais); SL.append(bs); }
   const GL = $('#gCats'); GL.textContent = '';
   for (const [cat, rot] of T.local) {
     const w = document.createElement('div'); w.className = 'slotw';
@@ -963,7 +965,7 @@ async function camSequencia(id, slots, mine) {
   catch (e) { toast('Câmera negada; abrindo a câmera do celular'); return tiraFoto(lista[0][0], id); }
   cs = { st, id, lista, i: 0, ocId: ocAtual.id }; const v = $('#csV'); v.srcObject = st; $('#camSeq').classList.remove('hide'); v.play().catch(() => {}); wakeOn(); csMostra();
 }
-function csMostra() { const [, r] = cs.lista[cs.i]; $('#csT').textContent = `${cs.id} · ${r}`; $('#csN').textContent = `${cs.i + 1} de ${cs.lista.length}`; }
+function csMostra() { const [, r] = cs.lista[cs.i]; $('#csT').textContent = cs.id ? `${cs.id} · ${r}` : `Local · ${r}`; $('#csN').textContent = `${cs.i + 1} de ${cs.lista.length}`; }
 function csFecha() { if (!cs) return; cs.st.getTracks().forEach(t => t.stop()); const ocId = cs.ocId; cs = null; $('#csV').srcObject = null; $('#camSeq').classList.add('hide'); wakeOff(); refaz(ocId); }
 function csAvanca() { cs.i++; if (cs.i >= cs.lista.length) { toast('Sequência concluída'); csFecha(); } else csMostra(); }
 $('#csX').onclick = csFecha; $('#csPula').onclick = () => cs && csAvanca();
@@ -976,7 +978,7 @@ $('#csDisp').onclick = async () => {
     const b = await comprime(blob), [cat, r] = c0.lista[c0.i];
     const nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, c0.id, { ocId: c0.ocId }); copiaCel(b, c0.ocId, nm);
     $('#camSeq').classList.add('flash'); setTimeout(() => $('#camSeq').classList.remove('flash'), 150);
-    toast(`Salva: ${c0.id} · ${r}`, 1200); if (cs === c0) csAvanca();
+    toast(`Salva: ${c0.id || 'Local'} · ${r}`, 1200); if (cs === c0) csAvanca();
   } catch (e) { toast('Não foi possível fotografar'); } finally { c0.ocupado = false; }
 };
 
