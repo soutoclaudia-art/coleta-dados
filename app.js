@@ -1082,13 +1082,19 @@ let giroVisto = false; addEventListener('devicemotion', e => { const g = e.accel
 // sequência = câmera do próprio celular, aberta de novo a cada foto; entre uma e outra só aparece "2 de 4"
 let seqNat = null;
 async function camSequencia(id, slots, mine) {
-  const base = slots.filter(([c]) => !ESCOLHE.has(c)), nf = mine.filter(i => i.cat === 'foto').length;
-  let n = base.filter(([c]) => !mine.some(i => i.cat === c)).length - nf; if (n <= 0) n = base.length; if (!n) return;
-  seqNat = { id, n, i: 0, ocId: ocAtual.id }; tiraFoto('foto', id, 'cam', true);
+  // Local: segue os quadros (pista crescente, decrescente…) e salva em cada um; veículos/pessoas: só "1 de 4", ordem livre
+  const base = slots.filter(([c]) => !ESCOLHE.has(c)); let lista;
+  if (!id) { lista = base.filter(([c]) => !mine.some(i => i.cat === c)); if (!lista.length) lista = base; }
+  else { const nf = mine.filter(i => i.cat === 'foto').length; let n = base.filter(([c]) => !mine.some(i => i.cat === c)).length - nf; if (n <= 0) n = base.length; lista = Array.from({ length: n }, () => ['foto', '']); }
+  if (!lista.length) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return tiraFoto(lista[0][0], id);
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 }, aspectRatio: { ideal: 4 / 3 } }, audio: false }); }
+  catch (e) { toast('Câmera negada; abrindo a câmera do celular'); return tiraFoto(lista[0][0], id); }
+  cs = { st, id, lista, i: 0, ocId: ocAtual.id }; const v = $('#csV'); v.srcObject = st; $('#camSeq').classList.remove('hide'); v.play().catch(() => {}); wakeOn(); csMostra();
 }
 $('#stGo').onclick = () => { $('#seqTela').classList.add('hide'); if (seqNat) tiraFoto('foto', seqNat.id, 'cam', true); };
 $('#stPara').onclick = () => { $('#seqTela').classList.add('hide'); seqNat = null; };
-function csMostra() { $('#csT').textContent = `Foto ${cs.i + 1}/${cs.lista.length}`; $('#csN').textContent = cs.id || 'Local'; }
+function csMostra() { const r = cs.lista[cs.i][1]; $('#csT').textContent = `${cs.i + 1} de ${cs.lista.length}`; $('#csN').textContent = r; }
 function csFecha() { if (!cs) return; cs.st.getTracks().forEach(t => t.stop()); const ocId = cs.ocId; cs = null; $('#csV').srcObject = null; $('#camSeq').classList.add('hide'); wakeOff(); refaz(ocId); }
 function csAvanca() { cs.i++; if (cs.i >= cs.lista.length) { toast('Sequência concluída'); csFecha(); } else csMostra(); }
 $('#csX').onclick = csFecha; $('#csPula').onclick = () => cs && csAvanca();
@@ -1104,7 +1110,7 @@ $('#csDisp').onclick = async () => {
     const b = await comprime(blob), [cat, r] = c0.lista[c0.i];
     const nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, c0.id, { ocId: c0.ocId }); copiaCel(b, c0.ocId, nm);
     $('#camSeq').classList.add('flash'); setTimeout(() => $('#camSeq').classList.remove('flash'), 150);
-    toast(`Salva: ${c0.id || 'Local'} · foto ${c0.i + 1}/${c0.lista.length}`, 1200); if (cs === c0) csAvanca();
+    toast(`Salva ${c0.i + 1} de ${c0.lista.length}${r ? ' · ' + r : ''}`, 1200); if (cs === c0) csAvanca();
   } catch (e) { toast('Não foi possível fotografar'); } finally { c0.ocupado = false; }
 };
 

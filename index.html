@@ -143,16 +143,15 @@ details.avisos div{padding:4px 0;border-top:1px solid #e0c766}
 input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-height:50px;letter-spacing:.3em}
 .ck{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--ink);font-weight:600}.ck input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--top)}
 .seqb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0 0 10px;border-radius:12px;border:2px solid var(--acc2);background:var(--acc);color:#000;font-size:16px;font-weight:800}
-#camSeq{position:fixed;inset:0;background:#000;z-index:40;display:grid;grid-template-columns:auto minmax(0,1fr)}
-#camSeq video{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;background:#000}
+#camSeq{position:fixed;inset:0;background:#000;z-index:40}
+#camSeq video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 #camSeq.flash video{opacity:.3}
-#seqTela{position:fixed;inset:0;z-index:45;background:var(--top);display:flex;flex-direction:column}#stGo{flex:1;border:0;background:transparent;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}#stGo b{font-size:64px;color:var(--acc)}#stGo small{font-size:18px;opacity:.85}#stPara{margin:0 16px calc(env(safe-area-inset-bottom) + 16px);min-height:52px;border:2px solid #fff;border-radius:12px;background:transparent;color:#fff;font-size:17px;font-weight:700}
-/* celular em pé no app, mas a foto é tirada com o celular deitado (topo para a esquerda): a faixa da esquerda vira a de baixo e o texto é escrito girado */
-.cspanel{writing-mode:vertical-rl;background:#000;border-left:0;border-right:4px solid var(--acc);display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom) 8px;color:#fff}
-.csinfo{text-align:center}.csinfo b{display:block;font-size:22px;line-height:1.2}.csinfo small{display:block;font-size:16px;color:#ffd84d;font-weight:700}
-.csctl{flex:1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0}
-.csctl button#csX,.csctl button#csPula{min-width:48px;min-height:0;padding:14px 10px;border-radius:12px;border:2px solid #fff;background:#000;color:#fff;font-size:16px;font-weight:700;writing-mode:vertical-rl}
-#csDisp{width:82px;height:82px;border-radius:50%;border:6px solid #fff;background:var(--acc);padding:0;flex:none}
+/* mínimo e transparente por cima da imagem; texto escrito para ler com o celular deitado (topo para a esquerda) */
+.csinfo{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:10px;writing-mode:vertical-rl;color:#fff;background:#0005;border-radius:8px;padding:8px 4px;font-size:15px;font-weight:700;text-shadow:0 1px 2px #000;pointer-events:none}
+.csinfo small{color:#ffd84d;font-size:15px;margin-top:6px}
+#csX,#csPula{position:absolute;writing-mode:vertical-rl;min-height:0;padding:10px 6px;border-radius:10px;border:1px solid #fff8;background:#0005;color:#fff;font-size:14px;font-weight:700}
+#csX{top:calc(env(safe-area-inset-top) + 10px);left:10px}#csPula{bottom:calc(env(safe-area-inset-bottom) + 10px);left:10px}
+#csDisp{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);width:64px;height:64px;border-radius:50%;border:4px solid #fff;background:#ffc40088;padding:0}
 #trava{position:fixed;inset:0;background:var(--top);z-index:60;display:flex;align-items:center;justify-content:center;padding:24px}
 .tv{background:var(--card);border-radius:18px;padding:22px;width:100%;max-width:360px;border-top:6px solid var(--acc);text-align:center}.tv h2{margin:0 0 6px;color:var(--top)}.tv input{text-align:center;margin:10px 0}#tMsg{color:var(--bad);font-weight:700}
 header{flex-wrap:wrap}
@@ -251,7 +250,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 61</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 62</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>
@@ -293,7 +292,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
   <div class="row"><button class="btn sec" id="confNao">Cancelar</button><button class="btn red" id="confSim">Confirmar</button></div>
 </div></div>
 
-<div id="camSeq" class="hide"><div class="cspanel"><div class="csinfo"><b id="csT"></b><small id="csN"></small></div><div class="csctl"><button id="csX">Fechar</button><button id="csDisp" aria-label="Fotografar"></button><button id="csPula">Pular</button></div></div><video id="csV" playsinline muted autoplay></video></div>
+<div id="camSeq" class="hide"><video id="csV" playsinline muted autoplay></video><div class="csinfo"><b id="csT"></b><small id="csN"></small></div><button id="csX">Fechar</button><button id="csPula">Pular</button><button id="csDisp" aria-label="Fotografar"></button></div>
 <div id="seqTela" class="hide"><button id="stGo"><b id="stN">2 de 4</b><small>toque para a próxima foto</small></button><button id="stPara">Parar</button></div>
 <div id="trava" class="hide"><div class="tv"><h2>COLETA DADOS</h2><p>Digite o PIN para abrir</p>
   <input type="password" id="tPin" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="PIN"><button class="btn" id="tOk">Entrar</button><p id="tMsg"></p></div></div>
