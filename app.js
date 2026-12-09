@@ -119,7 +119,8 @@ function sugereKm(lat, lon) {
       const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy; let u = L2 ? -(ax * dx + ay * dy) / L2 : 0; u = Math.max(0, Math.min(1, u));
       const px = ax + u * dx, py = ay + u * dy, d = Math.sqrt(px * px + py * py);
       if (!mel || d < mel.dist) { const km = p[i + 2] + u * (p[i + 5] - p[i + 2]); let rumo = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360; if (p[i + 5] < p[i + 2]) rumo = (rumo + 180) % 360;
-        mel = { br: t.br, tipo: t.t, km, dist: d, rumoCresc: rumo }; }
+        const cr = dy * ax - dx * ay, inc = p[i + 5] >= p[i + 2];
+        mel = { br: t.br, tipo: t.t, km, dist: d, rumoCresc: rumo, lado: (cr < 0) === inc ? 'Crescente' : 'Decrescente' }; }
     } }
   return mel;
 }
@@ -311,9 +312,10 @@ function mostraSugKm(o) {
   const g = o.gps_local || fixAtual(); const sug = g && sugereKm(g.lat, g.lon);
   if (!baseKm) { el.classList.remove('hide'); const b = document.createElement('button'); b.className = 'lnk'; b.textContent = 'Baixar base de km do DNIT (BR-101 e BR-282/SC) para sugerir o km pelo GPS'; b.onclick = () => baixaBaseKm(false); el.append(b); return; }
   if (!sug || sug.dist > 500) { el.classList.remove('hide'); el.textContent = g ? 'Fora da BR-101/BR-282 em SC (ou a mais de 500 m do eixo): preencha manualmente.' : 'Sem GPS ainda para sugerir o km.'; return; }
-  const sent = sentidoPorRumo(sug, fix && fix.velocidade_kmh > 10 ? fix.rumo : null);
+  let sent = sentidoPorRumo(sug, fix && fix.velocidade_kmh > 10 ? fix.rumo : null), pelo = 'movimento';
+  if (!sent && sug.dist >= Math.max(3, (g && g.precisao_m) || 10)) { sent = sug.lado; pelo = 'lado da pista'; }
   el.classList.remove('hide');
-  const t = document.createElement('span'); t.textContent = `Sugestão pelo GPS: ${sug.br} km ${kmTxt(sug.km)}${sent ? ' · ' + sent : ''} (a ${Math.round(sug.dist)} m do eixo${sug.tipo !== 'B' ? ', trecho ' + sug.tipo : ''}; SNV ${baseKm.versao}) `;
+  const t = document.createElement('span'); t.textContent = `Sugestão pelo GPS: ${sug.br} km ${kmTxt(sug.km)}${sent ? ' · sentido ' + sent + ' (pelo ' + pelo + ')' : ' · sentido: GPS muito perto do eixo, escolha manual'} (a ${Math.round(sug.dist)} m do eixo${sug.tipo !== 'B' ? ', trecho ' + sug.tipo : ''}; SNV ${baseKm.versao}) `;
   const b = document.createElement('button'); b.className = 'lnk'; b.textContent = 'Usar';
   b.onclick = async () => { $('#iBr').value = sug.br; $('#iKm').value = kmTxt(sug.km); if (sent) $('#iSent').value = sent; await salvaCampos(); toast('Rodovia e km preenchidos'); };
   el.append(t, b);
