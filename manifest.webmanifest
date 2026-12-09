@@ -1,6 +1,6 @@
 {
-  "name": "Coleta de campo",
-  "short_name": "Coleta",
+  "name": "COLETA DADOS",
+  "short_name": "COLETA DADOS",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

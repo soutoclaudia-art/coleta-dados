@@ -159,7 +159,7 @@ async function atualizaBarra() {
 async function telaHome() {
   ocAtual = null; limpaUrls(); try { localStorage.removeItem('ocAberta'); } catch (e) {}
   $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide');
-  $('#ttl').textContent = 'Coleta de campo';
+  $('#ttl').textContent = 'COLETA DADOS';
   const ocs = (await all('ocorrencias')).sort((a, b) => b.criada.localeCompare(a.criada));
   const its = await all('itens'); const L = $('#lista'); L.textContent = '';
   if (!ocs.length) { const p = document.createElement('p'); p.style.color = 'var(--mut)'; p.textContent = 'Nenhuma ocorrência no celular.'; L.append(p); }
