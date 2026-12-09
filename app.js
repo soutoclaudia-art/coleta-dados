@@ -48,7 +48,7 @@ const SVG = { cam: '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5
 function ico(n) { const sp = document.createElement('span'); sp.className = 'ic'; sp.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SVG[n]}</svg>`; return sp; }
 function comIco(el, n, txt) { el.textContent = ''; el.append(ico(n), document.createTextNode(txt)); return el; }
 function toast(t, ms = 2500) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms); }
-function confirma(txt) { return new Promise(r => { $('#confTxt').textContent = txt; $('#mConf').classList.add('show');
+function confirma(txt, sim, nao) { return new Promise(r => { $('#confTxt').textContent = txt; $('#confSim').textContent = sim || 'Confirmar'; $('#confNao').textContent = nao || 'Cancelar'; $('#mConf').classList.add('show');
   $('#confSim').onclick = () => { $('#mConf').classList.remove('show'); r(true); };
   $('#confNao').onclick = () => { $('#mConf').classList.remove('show'); r(false); }; }); }
 
@@ -166,7 +166,7 @@ function limpaUrls() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
 async function atualizaBarra() {
   const on = navigator.onLine; $('#net').textContent = on ? 'Com sinal' : 'Sem sinal'; $('#net').className = 'pill ' + (on ? 'on' : 'off');
   const its = await all('itens'); const ocs = await all('ocorrencias');
-  const n = its.filter(i => !i.enviado).length + ocs.filter(o => o.dadosSujos).length;
+  const n = its.filter(i => !i.enviado).length + ocs.filter(o => o.dadosSujos).length + JSON.parse(localStorage.getItem('lixoDrive') || '[]').length;
   const velho = its.filter(i => !i.enviado).reduce((m, i) => Math.min(m, Date.parse(i.ts) || Date.now()), Date.now());
   const horas = Math.floor((Date.now() - velho) / 3600000);
   $('#pend').textContent = `${n} pendente${n === 1 ? '' : 's'}`; $('#pend').className = 'pill' + (n && horas >= 6 ? ' off' : '');
@@ -488,7 +488,7 @@ function secao(id, slots, mine, audio, seq) {
     else b.append(ico(print ? 'gal' : 'cam'));
     const t = document.createElement('b'); t.textContent = rot + (fs.length > 1 || (cat === 'mais-fotos' && fs.length) ? ` (${fs.length})` : ''); b.append(t);
     b.setAttribute('aria-label', (print ? 'Galeria: ' : 'Câmera: ') + rot);
-    b.onclick = () => tiraFoto(cat, id); w.append(b); if (!print) w.append(galBtn(cat, id)); sl.append(w);
+    b.onclick = () => fs.length && cat !== 'mais-fotos' ? verItem(fs[fs.length - 1], { grupo: fs, nova: () => tiraFoto(cat, id) }) : tiraFoto(cat, id); w.append(b); if (!print) w.append(galBtn(cat, id)); sl.append(w);
   }
   const out = [...pre, sl];
   if (audio) { const row = document.createElement('div'); row.className = 'vrow';
@@ -665,19 +665,31 @@ async function wakeOn() { try { wl = await navigator.wakeLock.request('screen');
 function wakeOff() { try { wl && wl.release(); } catch (e) {} wl = null; }
 
 /* ---------- item ---------- */
-async function verItem(it) {
-  const B = $('#itBody'); B.textContent = ''; const u = URL.createObjectURL(it.blob); urls.push(u);
-  if (!(it.limpo && !it.mime.startsWith('image/'))) { const m = it.mime.startsWith('image/') ? document.createElement('img') : document.createElement('audio');
+async function verItem(it, op) {
+  op = op || {}; const B = $('#itBody'); B.textContent = ''; const u = URL.createObjectURL(it.blob); urls.push(u);
+  const foto = it.mime.startsWith('image/'), oQue = foto ? 'foto' : 'áudio';
+  if (!(it.limpo && !foto)) { const m = foto ? document.createElement('img') : document.createElement('audio');
     m.src = u; if (m.tagName === 'AUDIO') m.controls = true; B.append(m); }
+  if (op.grupo && op.grupo.length > 1) { const g = document.createElement('div'); g.className = 'thumbs';
+    op.grupo.forEach(x => { const t = document.createElement('button'); t.className = 'th' + (x.id === it.id ? ' sel' : ''); const u2 = URL.createObjectURL(x.blob); urls.push(u2);
+      const im = document.createElement('img'); im.src = u2; im.alt = x.nome; t.append(im); t.onclick = () => verItem(x, op); g.append(t); }); B.append(g); }
   if (it.limpo) { const p = document.createElement('p'); p.style.fontWeight = '700'; p.textContent = 'Espaço liberado: no celular ficou só a miniatura. O original está no Drive.'; B.append(p); }
   const g = it.gps ? `${it.gps.lat}, ${it.gps.lon} (±${it.gps.precisao_m} m)` : 'sem GPS';
   for (const t of [it.nome + (it.importado ? ' (importado)' : ''), `${fmtHora(it.ts)} · ${g}`, it.enviado ? 'Enviado ao Drive' : 'Ainda não enviado']) { const p = document.createElement('p'); p.textContent = t; B.append(p); }
+  if (op.nova) { const n = document.createElement('button'); n.className = 'btn sec'; n.style.marginTop = '8px'; comIco(n, 'cam', 'Tirar outra foto'); n.onclick = () => { $('#mItem').classList.remove('show'); op.nova(); }; B.append(n); }
+  $('#itDel').textContent = `Excluir ${oQue}`;
   $('#mItem').classList.add('show');
   $('#itFecha').onclick = () => $('#mItem').classList.remove('show');
   $('#itDel').onclick = async () => {
     $('#mItem').classList.remove('show');
-    if (!await confirma(it.enviado ? 'Apagar este item do celular? A cópia no Drive continua lá.' : 'Este item ainda NÃO foi enviado. Apagar mesmo assim?')) return;
-    await del('itens', it.id); const o = await get('ocorrencias', it.ocId); o.dadosSujos = true; await put('ocorrencias', o); telaOc(it.ocId);
+    const naDrive = it.enviado && it.driveId;
+    if (!await confirma(naDrive ? `Excluir este ${oQue} do app?\n${it.nome}` : `Este ${oQue} ainda NÃO foi enviado ao Drive. Excluindo, ele se perde.\n${it.nome}`, 'Excluir', 'Cancelar')) return;
+    let tambemDrive = false;
+    if (naDrive) tambemDrive = await confirma(`Excluir também do Drive?\n\n"Do Drive também": vai para a lixeira do Drive (recupera em até 30 dias).\n"Só do celular": a cópia no Drive continua lá.`, 'Do Drive também', 'Só do celular');
+    if (tambemDrive) { const L = JSON.parse(localStorage.getItem('lixoDrive') || '[]'); L.push(it.driveId); localStorage.setItem('lixoDrive', JSON.stringify(L)); }
+    await del('itens', it.id); const o = await get('ocorrencias', it.ocId); o.dadosSujos = true; await put('ocorrencias', o);
+    toast(foto && !it.importado ? `Foto excluída do app${tambemDrive ? ' (sai do Drive na próxima sincronização)' : ''}. Se houver cópia na Galeria, apague por lá.` : `${foto ? 'Foto' : 'Áudio'} excluído${tambemDrive ? '; sai do Drive na próxima sincronização' : ''}`, 5000);
+    telaOc(it.ocId); if (tambemDrive) sincroniza(true);
   };
 }
 async function apagaOc(id) {
@@ -812,6 +824,11 @@ async function sincroniza(auto) {
   try {
     b.textContent = 'Entrando no Google…'; await pedeToken(auto);
     const mae = await pastaMae();
+    { const L = JSON.parse(localStorage.getItem('lixoDrive') || '[]');
+      while (L.length) { b.textContent = 'Excluindo do Drive…'; const id = L[0];
+        try { await api(`${DRV}/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); }
+        catch (e) { if (!/Drive 404/.test(e.message)) throw e; }
+        L.shift(); localStorage.setItem('lixoDrive', JSON.stringify(L)); } }
     b.textContent = 'Configuração…'; const sc = await sincConfig(mae); if (sc === 'baixada') toast('Lista de nomes carregada do Drive');
     const ocs = await all('ocorrencias'); let n = 0, tot = 0;
     for (const o of ocs) tot += (await itensDe(o.id)).filter(i => !i.enviado).length;
@@ -839,7 +856,7 @@ async function sincroniza(auto) {
 const nomeArq = x => x.replace(/[\\/:*?"<>|]/g, '-');
 function baixa(blob, nome) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; a.style.display = 'none';
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
-async function copiaCel(blob, ocId, nome) { if (localStorage.getItem('copiaCel') === '0' || !nome) return;
+async function copiaCel(blob, ocId, nome) { if (localStorage.getItem('copiaFoto') !== '1' || !nome) return;
   try { const o = await get('ocorrencias', ocId); baixa(blob, nomeArq(`${o ? nomePasta(o) : ocId} - ${nome}`)); } catch (e) {} }
 const CRCT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(u) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRCT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
@@ -919,6 +936,12 @@ $('#csDisp').onclick = async () => {
 
 /* ---------- eventos ---------- */
 $('#bZip').onclick = exportaZip;
+$('#bFotosCel').onclick = async () => { if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id);
+  const fs = (await itensDe(o.id)).filter(i => i.mime.startsWith('image/') && !i.limpo && !i.importado);
+  if (!fs.length) return toast('Nenhuma foto tirada pelo app nesta ocorrência');
+  if (!await confirma(`Salvar ${fs.length} foto(s) na pasta Download do celular?\nElas aparecem na Galeria. O Chrome mostra um aviso de download para cada uma.`, 'Salvar', 'Cancelar')) return;
+  for (const i of fs) { baixa(i.blob, nomeArq(`${nomePasta(o)} - ${i.nome}`)); await new Promise(r => setTimeout(r, 400)); }
+  toast(`${fs.length} foto(s) salvas na pasta Download`, 4000); };
 $('#bNovaAc').onclick = () => novaOc('acidente');
 $('#bNovaBop').onclick = () => novaOc('bop');
 $('#bGpsLocal').onclick = marcaGpsLocal;
@@ -928,7 +951,7 @@ $('#bBack').onclick = async () => { if (gravando) gravando.rec.stop(); await sal
   telaHome(); };
 $('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos;
 $('#bSync').onclick = () => sincroniza(false);
-$('#bCfg').onclick = () => { (navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)).then(p => { $('#cArm').textContent = p ? 'Armazenamento do celular: protegido ✓' : 'Armazenamento do celular: NÃO protegido. Instale o app na tela inicial e sincronize sempre.'; }); $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cCopia').checked = localStorage.getItem('copiaCel') !== '0'; $('#cLimpa').value = localStorage.getItem('limpaDias') || '0'; $('#cPin').value = ''; $('#cPinInfo').textContent = localStorage.getItem('pinHash') ? 'PIN ativo. Digite outro para trocar.' : 'Sem PIN.'; $('#cPinOff').classList.toggle('hide', !localStorage.getItem('pinHash')); $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
+$('#bCfg').onclick = () => { (navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)).then(p => { $('#cArm').textContent = p ? 'Armazenamento do celular: protegido ✓' : 'Armazenamento do celular: NÃO protegido. Instale o app na tela inicial e sincronize sempre.'; }); $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cCopia').checked = localStorage.getItem('copiaFoto') === '1'; $('#cLimpa').value = localStorage.getItem('limpaDias') || '0'; $('#cPin').value = ''; $('#cPinInfo').textContent = localStorage.getItem('pinHash') ? 'PIN ativo. Digite outro para trocar.' : 'Sem PIN.'; $('#cPinOff').classList.toggle('hide', !localStorage.getItem('pinHash')); $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
 $('#cAddPes').onclick = () => { const d = linhaPessoa(); $('#cLista').append(d); d.querySelector('input').focus(); };
 $('#cFecha').onclick = () => $('#mCfg').classList.remove('show');
 $('#cPinOff').onclick = () => { localStorage.removeItem('pinHash'); localStorage.removeItem('pinSal'); $('#cPinInfo').textContent = 'PIN retirado.'; $('#cPinOff').classList.add('hide'); };
@@ -937,7 +960,7 @@ $('#cBase').onclick = () => { $('#mCfg').classList.remove('show'); baixaBaseKm(f
 $('#cSalva').onclick = async () => {
   const pin = $('#cPin').value.trim(); if (pin && !/^\d{4,8}$/.test(pin)) return toast('O PIN deve ter de 4 a 8 números');
   if (pin) { localStorage.setItem('pinSal', [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16)).join('')); localStorage.setItem('pinHash', await hashPin(pin)); }
-  localStorage.setItem('copiaCel', $('#cCopia').checked ? '1' : '0'); localStorage.setItem('limpaDias', $('#cLimpa').value);
+  localStorage.setItem('copiaFoto', $('#cCopia').checked ? '1' : '0'); localStorage.setItem('limpaDias', $('#cLimpa').value);
   const id = $('#cId').value.trim(), p = $('#cPasta').value.trim();
   if (id) localStorage.setItem('clientId', id); if (p) localStorage.setItem('pastaMae', p); localStorage.setItem('responsavel', [$('#cRespN').value.trim(), $('#cRespM').value.trim()].filter(Boolean).join(' '));
   const col = [...new Set([...document.querySelectorAll('#cLista .pesl')].map(d => [d.querySelector('.pn').value.trim(), d.querySelector('.pm').value.replace(/\D/g, '')].filter(Boolean).join(' ')).filter(Boolean))];

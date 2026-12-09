@@ -92,6 +92,7 @@ em.falta{font-style:normal;color:var(--bad);font-weight:800}
 .th{position:relative;background:var(--card);border:2px solid var(--line);border-radius:10px;overflow:hidden;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;text-align:center;padding:4px;color:var(--top);font-weight:600;word-break:break-all}
 .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .th i{position:absolute;right:4px;top:4px;width:14px;height:14px;border-radius:50%;background:var(--acc);border:2px solid #000}
+.th.sel{border:3px solid var(--acc)}
 .th i.ok{background:var(--ok)}
 /* local */
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 4px}
@@ -202,7 +203,8 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
       <input type="hidden" id="iApoio"><datalist id="dlApoio"></datalist>
       <div class="hide"><input type="text" id="iRot" autocomplete="off" aria-hidden="true"><textarea id="iObs" aria-hidden="true"></textarea></div>
     </details>
-    <button class="btn sec" id="bZip" style="margin-top:22px">Salvar cópia no celular (ZIP)</button>
+    <h2 class="sec-t">Cópia no celular</h2>
+    <div class="row" style="margin-top:0"><button class="btn sec" id="bFotosCel">Fotos na Galeria</button><button class="btn sec" id="bZip">Tudo em ZIP</button></div>
     <div class="row" style="margin-top:10px"><button class="btn red" id="bApagaOc">Apagar do celular</button></div>
   </section>
 </main>
@@ -213,7 +215,7 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 41</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 42</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>
@@ -222,7 +224,7 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
   <button class="btn sec" id="cAddPes" type="button" style="margin-top:6px">+ Adicionar pessoa</button>
   <p class="nota">Ficam só neste celular e numa cópia "config.json" na sua pasta do Drive (nada vai para o código público). Quem você digitar no apoio de uma ocorrência entra na lista sozinho.</p>
   <h4>Cópia no celular</h4>
-  <label class="ck"><input type="checkbox" id="cCopia"> Salvar uma cópia de cada foto tirada pelo app na pasta Download do celular (aparece na Galeria)</label>
+  <label class="ck"><input type="checkbox" id="cCopia"> Salvar cópia de cada foto na hora em que é tirada (o Chrome avisa "download" a cada foto)</label>
   <h4>Segurança</h4>
   <label for="cPin">PIN de bloqueio (4 a 8 números, opcional)</label>
   <input type="password" id="cPin" inputmode="numeric" maxlength="8" autocomplete="new-password" placeholder="Novo PIN">
@@ -247,7 +249,7 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
 
 <div class="modal" id="mItem"><div class="sheet">
   <div id="itBody"></div>
-  <div class="row"><button class="btn red" id="itDel">Apagar</button><button class="btn sec" id="itFecha">Fechar</button></div>
+  <div class="row"><button class="btn red" id="itDel">Excluir</button><button class="btn sec" id="itFecha">Fechar</button></div>
 </div></div>
 
 <div class="modal" id="mConf"><div class="sheet">
