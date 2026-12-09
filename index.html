@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
-:root{--bg:#eef0f3;--card:#fff;--ink:#0d1117;--mut:#3f4854;--line:#b9c0ca;--acc:#f2b705;--top:#1b2a3a;--ok:#1d7a46;--bad:#b3261e}
+:root{--bg:#f3f4f6;--card:#fff;--ink:#000;--mut:#222a33;--line:#6b7480;--acc:#f2b705;--top:#1b2a3a;--ok:#1d7a46;--bad:#b3261e}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:var(--top);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
@@ -121,6 +121,21 @@ details.avisos>summary{font-weight:700;cursor:pointer}
 .selc{display:block;width:100%;font-size:16px;padding:11px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:46px}
 .pesl{display:grid;grid-template-columns:1fr 7.5em 2.6em;gap:6px;margin:4px 0}.pesl input{font-size:16px;padding:10px 8px;border:1px solid var(--line);border-radius:10px;min-width:0}.pesl button{border:0;background:none;color:var(--bad);font-size:18px}
 #apoioLista{margin-top:6px}.apl{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 12px;margin:6px 0;font-size:16px}.apl span{flex:1}.apl button{border:0;background:none;color:var(--bad);font-size:18px;min-width:44px;min-height:40px}
+.slotw{position:relative;display:grid}
+.sg{position:absolute;top:4px;right:4px;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fffe;font-size:18px;line-height:1;padding:0;z-index:2;box-shadow:0 1px 3px #0002}
+.vrow{grid-template-columns:1fr 1fr!important;gap:8px}.vrow button.audio{grid-column:1/-1}
+.slots,.grid{gap:8px}.veic{padding:12px}.subt{margin:16px 0 8px}
+/* alto contraste para uso no sol */
+.card,.veic,details.dobra{border-width:2px}
+.slot{border-color:#3b4450!important;border-width:2px}.slot.ok{border-color:var(--ok)!important;border-style:solid}
+.slot b{background:#fff;color:#000}
+.cap{border-width:2px;border-color:#3b4450;padding:46px 8px 10px;justify-content:flex-end;font-size:16px}
+.cap span{color:#222a33}
+.sec-t{color:#000;font-size:14px}
+label,.nota,.brkm label{color:#222a33;font-weight:600}
+.vrow button,.btn.sec,.addb{border-width:2px;border-color:#3b4450}
+input,select,textarea{border-width:2px!important;border-color:#6b7480!important;color:#000}
+.pill{font-weight:700}
 </style>
 </head>
 <body>
@@ -152,10 +167,9 @@ details.avisos>summary{font-weight:700;cursor:pointer}
     <div id="blocos"></div>
     <h2 class="sec-t">Fotos e áudio do local</h2>
     <div class="card">
-      <div id="chLocal"></div>
       <div class="grid" id="gLocal">
         <div id="gCats" style="display:contents"></div>
-        <button class="cap audio" data-aud="0">Gravar áudio geral<span>0 áudios</span></button>
+        <button class="cap audio" data-aud="0">🎙 Gravar áudio geral<span>0 áudios</span></button>
       </div>
       <button class="lnkb" id="bAudImp">Importar áudio (WhatsApp ou arquivo)</button>
       <div id="secoes"></div>
@@ -181,7 +195,7 @@ details.avisos>summary{font-weight:700;cursor:pointer}
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 33</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 35</small></h3>
   <label for="cId">Google OAuth Client ID</label>
   <input type="text" id="cId" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com">
   <h4 style="margin:14px 0 4px">Responsável</h4>
