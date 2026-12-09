@@ -242,7 +242,7 @@ async function telaOc(id) {
       if (!fam.length && v === n) { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = ev => { ev.stopPropagation(); mudaBloco(gr.k, -1); }; h.append(x); }
       h.onclick = () => { vAberto[o.id] = vAberto[o.id] === id ? null : id; telaOc(o.id); };
       const corpo = document.createElement('div'); corpo.className = 'corpo';
-      corpo.append(...secao(id, gr.slots, its.filter(i => blocoDe(i) === id), !gr.veiculo));
+      corpo.append(...secao(id, gr.slots, its.filter(i => blocoDe(i) === id), !gr.veiculo, gr.veiculo));
       for (const f of gr.filhos || []) {
         if (f.fixo) { const fid = `${id}-${f.fixo}`; corpo.append(subTitulo(`${f.titulo} ${id}`), ...secao(fid, f.slots, its.filter(i => blocoDe(i) === fid), true)); continue; }
         const pk = `${id}-${f.k}`, np = contagem(o, its, pk);
@@ -468,8 +468,10 @@ function campo(rot, val, salva, num) {
   i.onchange = () => salva(i.value.trim()); l.append(sp, i); return l;
 }
 function subTitulo(t) { const h = document.createElement('h4'); h.className = 'subt'; h.textContent = t; return h; }
-function secao(id, slots, mine, audio) {
+function secao(id, slots, mine, audio, seq) {
   const sl = document.createElement('div'); sl.className = 'slots';
+  const pre = [];
+  if (seq) { const bs = document.createElement('button'); bs.className = 'seqb'; comIco(bs, 'cam', 'Fotografar em sequência'); bs.onclick = () => camSequencia(id, slots, mine); pre.push(bs); }
   for (const [cat, rot] of [...slots, ['mais-fotos', 'Outras fotos']]) {
     const fs = mine.filter(i => i.cat === cat), print = ESCOLHE.has(cat);
     const w = document.createElement('div'); w.className = 'slotw';
@@ -480,7 +482,7 @@ function secao(id, slots, mine, audio) {
     b.setAttribute('aria-label', (print ? 'Galeria: ' : 'Câmera: ') + rot);
     b.onclick = () => tiraFoto(cat, id); w.append(b); if (!print) w.append(galBtn(cat, id)); sl.append(w);
   }
-  const out = [sl];
+  const out = [...pre, sl];
   if (audio) { const row = document.createElement('div'); row.className = 'vrow';
     const ba = document.createElement('button'); ba.className = 'audio'; ba.dataset.aud = id;
     comIco(ba, 'mic', `Gravar áudio (${mine.filter(i => i.cat === 'audio').length})`); ba.onclick = () => gravarAudio(id);
@@ -569,6 +571,7 @@ async function novoItem(cat, blob, mime, ext, quando, bloco, extra) {
   await put('itens', { id: `${ocId}/${nome}`, ocId: ocId, bloco, cat, nome, mime, blob, ts: isoLocal(d), gps: extra && extra.importado ? (extra.gps || null) : fixAtual(), importado: !!(extra && extra.importado), enviado: false, driveId: null });
   const o = await get('ocorrencias', ocId); o.dadosSujos = true; await put('ocorrencias', o);
   try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
+  return nome;
 }
 let catPendente = null;
 const fonte = {}; // bloco raiz (ex.: 'V1') -> 'cam' | 'gal'
@@ -591,7 +594,8 @@ async function recebeFotos(e) {
   for (const f of fs) {
     const ex = camera ? {} : await leExif(f), quando = camera ? null : (ex.data || new Date(f.lastModified || Date.now()));
     const b = await comprime(f);
-    await novoItem(cat, b, b.type || 'image/jpeg', (b.type || '').includes('png') ? 'png' : 'jpg', quando, veic, camera ? { ocId } : { ocId, importado: true, gps: ex.gps });
+    const nm = await novoItem(cat, b, b.type || 'image/jpeg', (b.type || '').includes('png') ? 'png' : 'jpg', quando, veic, camera ? { ocId } : { ocId, importado: true, gps: ex.gps });
+    if (camera) copiaCel(b, ocId, nm);
   }
   toast(`${fs.length > 1 ? fs.length + ' fotos salvas' : 'Foto salva'}: ${veic ? veic + ' · ' : ''}${CATS[cat]}`); refaz(ocId);
 }
@@ -654,8 +658,9 @@ function wakeOff() { try { wl && wl.release(); } catch (e) {} wl = null; }
 /* ---------- item ---------- */
 async function verItem(it) {
   const B = $('#itBody'); B.textContent = ''; const u = URL.createObjectURL(it.blob); urls.push(u);
-  const m = it.mime.startsWith('image/') ? document.createElement('img') : document.createElement('audio');
-  m.src = u; if (m.tagName === 'AUDIO') m.controls = true; B.append(m);
+  if (!(it.limpo && !it.mime.startsWith('image/'))) { const m = it.mime.startsWith('image/') ? document.createElement('img') : document.createElement('audio');
+    m.src = u; if (m.tagName === 'AUDIO') m.controls = true; B.append(m); }
+  if (it.limpo) { const p = document.createElement('p'); p.style.fontWeight = '700'; p.textContent = 'Espaço liberado: no celular ficou só a miniatura. O original está no Drive.'; B.append(p); }
   const g = it.gps ? `${it.gps.lat}, ${it.gps.lon} (±${it.gps.precisao_m} m)` : 'sem GPS';
   for (const t of [it.nome + (it.importado ? ' (importado)' : ''), `${fmtHora(it.ts)} · ${g}`, it.enviado ? 'Enviado ao Drive' : 'Ainda não enviado']) { const p = document.createElement('p'); p.textContent = t; B.append(p); }
   $('#mItem').classList.add('show');
@@ -816,11 +821,95 @@ async function sincroniza(auto) {
       o.dadosSujos = false; await put('ocorrencias', o);
     }
     if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
+    { const dl = +(localStorage.getItem('limpaDias') || 0); if (dl > 0) await liberaEspaco(dl); }
   } catch (e) { syncEstado = 'falhou'; if (!auto) toast(e.message || String(e), 5000); }
   finally { sincronizando = false; b.disabled = false; b.textContent = 'Sincronizar com o Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else atualizaBarra(); }
 }
 
+/* ---------- cópia no celular e ZIP ---------- */
+const nomeArq = x => x.replace(/[\\/:*?"<>|]/g, '-');
+function baixa(blob, nome) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; a.style.display = 'none';
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+async function copiaCel(blob, ocId, nome) { if (localStorage.getItem('copiaCel') === '0' || !nome) return;
+  try { const o = await get('ocorrencias', ocId); baixa(blob, nomeArq(`${o ? nomePasta(o) : ocId} - ${nome}`)); } catch (e) {} }
+const CRCT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRCT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+async function fazZip(arqs) { // ZIP sem compressão (fotos e áudios já são comprimidos)
+  const enc = new TextEncoder(), loc = [], cen = []; let off = 0; const d0 = new Date();
+  const T = (d0.getHours() << 11) | (d0.getMinutes() << 5) | (d0.getSeconds() >> 1), D = ((d0.getFullYear() - 1980) << 9) | ((d0.getMonth() + 1) << 5) | d0.getDate();
+  for (const a of arqs) {
+    const nm = enc.encode(a.nome), d = new Uint8Array(await a.blob.arrayBuffer()), c = crc32(d);
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint16(10, T, true); h.setUint16(12, D, true); h.setUint32(14, c, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, nm.length, true);
+    const z = new DataView(new ArrayBuffer(46)); z.setUint32(0, 0x02014b50, true); z.setUint16(4, 20, true); z.setUint16(6, 20, true); z.setUint16(8, 0x0800, true);
+    z.setUint16(12, T, true); z.setUint16(14, D, true); z.setUint32(16, c, true); z.setUint32(20, d.length, true); z.setUint32(24, d.length, true); z.setUint16(28, nm.length, true); z.setUint32(42, off, true);
+    loc.push(h.buffer, nm, d); cen.push(z.buffer, nm); off += 30 + nm.length + d.length;
+  }
+  const tc = cen.reduce((n, x) => n + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, arqs.length, true); e.setUint16(10, arqs.length, true); e.setUint32(12, tc, true); e.setUint32(16, off, true);
+  return new Blob([...loc, ...cen, e.buffer], { type: 'application/zip' });
+}
+async function exportaZip() {
+  if (!ocAtual) return; await salvaCampos(); const o = await get('ocorrencias', ocAtual.id); const its = await itensDe(o.id);
+  const pasta = nomeArq(nomePasta(o)), ok = its.filter(i => !i.limpo), fora = its.length - ok.length;
+  toast('Montando o arquivo…');
+  const arqs = ok.map(i => ({ nome: `${pasta}/${i.nome}`, blob: i.blob }));
+  arqs.push({ nome: `${pasta}/dados.json`, blob: new Blob([JSON.stringify(await montaDados(o), null, 2)], { type: 'application/json' }) });
+  baixa(await fazZip(arqs), pasta + '.zip');
+  toast(`Arquivo salvo na pasta Download: ${ok.length} itens` + (fora ? ` (${fora} só no Drive)` : ''), 5000);
+}
+/* ---------- liberar espaço ---------- */
+async function miniatura(blob) { try { const bmp = await createImageBitmap(blob); const k = Math.min(1, 480 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.7)); } catch (e) { return null; } }
+async function liberaEspaco(dias) {
+  const lim = Date.now() - dias * 864e5; let n = 0;
+  for (const it of await all('itens')) {
+    if (!it.enviado || it.limpo || it.sess || (Date.parse(it.ts) || 0) > lim) continue;
+    const nb = it.mime.startsWith('image/') ? await miniatura(it.blob) : new Blob([], { type: it.mime });
+    if (!nb) continue; it.blob = nb; it.limpo = true; await put('itens', it); n++;
+  }
+  return n;
+}
+/* ---------- PIN ---------- */
+async function hashPin(p) { const sal = localStorage.getItem('pinSal') || ''; const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sal + ':' + p));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+let pinErros = 0, ocultoEm = 0;
+function trava() { if (!localStorage.getItem('pinHash')) return; $('#tPin').value = ''; $('#tMsg').textContent = ''; $('#trava').classList.remove('hide'); setTimeout(() => $('#tPin').focus(), 50); }
+$('#tOk').onclick = async () => { const v = $('#tPin').value.trim(); if (!v) return;
+  if (await hashPin(v) === localStorage.getItem('pinHash')) { pinErros = 0; $('#trava').classList.add('hide'); return; }
+  pinErros++; $('#tPin').value = ''; $('#tMsg').textContent = pinErros >= 5 ? 'PIN errado. Aguarde 30 segundos.' : 'PIN errado.';
+  if (pinErros >= 5) { $('#tOk').disabled = true; setTimeout(() => { $('#tOk').disabled = false; pinErros = 0; }, 30000); } };
+$('#tPin').onkeydown = e => { if (e.key === 'Enter') $('#tOk').click(); };
+/* ---------- câmera em sequência ---------- */
+let cs = null;
+async function camSequencia(id, slots, mine) {
+  let lista = slots.filter(([c]) => !ESCOLHE.has(c)); const falta = lista.filter(([c]) => !mine.some(i => i.cat === c)); if (falta.length) lista = falta;
+  if (!lista.length) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return tiraFoto(lista[0][0], id);
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false }); }
+  catch (e) { toast('Câmera negada; abrindo a câmera do celular'); return tiraFoto(lista[0][0], id); }
+  cs = { st, id, lista, i: 0, ocId: ocAtual.id }; const v = $('#csV'); v.srcObject = st; $('#camSeq').classList.remove('hide'); v.play().catch(() => {}); wakeOn(); csMostra();
+}
+function csMostra() { const [, r] = cs.lista[cs.i]; $('#csT').textContent = `${cs.id} · ${r}`; $('#csN').textContent = `${cs.i + 1} de ${cs.lista.length}`; }
+function csFecha() { if (!cs) return; cs.st.getTracks().forEach(t => t.stop()); const ocId = cs.ocId; cs = null; $('#csV').srcObject = null; $('#camSeq').classList.add('hide'); wakeOff(); refaz(ocId); }
+function csAvanca() { cs.i++; if (cs.i >= cs.lista.length) { toast('Sequência concluída'); csFecha(); } else csMostra(); }
+$('#csX').onclick = csFecha; $('#csPula').onclick = () => cs && csAvanca();
+$('#csDisp').onclick = async () => {
+  if (!cs || cs.ocupado) return; cs.ocupado = true; const c0 = cs;
+  try {
+    const tr = c0.st.getVideoTracks()[0]; let blob = null;
+    if (window.ImageCapture) { try { blob = await new ImageCapture(tr).takePhoto(); } catch (e) {} }
+    if (!blob) { const v = $('#csV'), cv = document.createElement('canvas'); cv.width = v.videoWidth || 1280; cv.height = v.videoHeight || 720; cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9)); }
+    const b = await comprime(blob), [cat, r] = c0.lista[c0.i];
+    const nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, c0.id, { ocId: c0.ocId }); copiaCel(b, c0.ocId, nm);
+    $('#camSeq').classList.add('flash'); setTimeout(() => $('#camSeq').classList.remove('flash'), 150);
+    toast(`Salva: ${c0.id} · ${r}`, 1200); if (cs === c0) csAvanca();
+  } catch (e) { toast('Não foi possível fotografar'); } finally { c0.ocupado = false; }
+};
+
 /* ---------- eventos ---------- */
+$('#bZip').onclick = exportaZip;
 $('#bNovaAc').onclick = () => novaOc('acidente');
 $('#bNovaBop').onclick = () => novaOc('bop');
 $('#bGpsLocal').onclick = marcaGpsLocal;
@@ -830,11 +919,16 @@ $('#bBack').onclick = async () => { if (gravando) gravando.rec.stop(); await sal
   telaHome(); };
 $('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos;
 $('#bSync').onclick = () => sincroniza(false);
-$('#bCfg').onclick = () => { (navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)).then(p => { $('#cArm').textContent = p ? 'Armazenamento do celular: protegido ✓' : 'Armazenamento do celular: NÃO protegido. Instale o app na tela inicial e sincronize sempre.'; }); $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
+$('#bCfg').onclick = () => { (navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)).then(p => { $('#cArm').textContent = p ? 'Armazenamento do celular: protegido ✓' : 'Armazenamento do celular: NÃO protegido. Instale o app na tela inicial e sincronize sempre.'; }); $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cCopia').checked = localStorage.getItem('copiaCel') !== '0'; $('#cLimpa').value = localStorage.getItem('limpaDias') || '0'; $('#cPin').value = ''; $('#cPinInfo').textContent = localStorage.getItem('pinHash') ? 'PIN ativo. Digite outro para trocar.' : 'Sem PIN.'; $('#cPinOff').classList.toggle('hide', !localStorage.getItem('pinHash')); $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
 $('#cAddPes').onclick = () => { const d = linhaPessoa(); $('#cLista').append(d); d.querySelector('input').focus(); };
 $('#cFecha').onclick = () => $('#mCfg').classList.remove('show');
+$('#cPinOff').onclick = () => { localStorage.removeItem('pinHash'); localStorage.removeItem('pinSal'); $('#cPinInfo').textContent = 'PIN retirado.'; $('#cPinOff').classList.add('hide'); };
+$('#cLibera').onclick = async () => { if (!await confirma('Liberar espaço agora?\n\nFotos e áudios JÁ ENVIADOS ao Drive ficam só como miniatura no celular. O que não foi enviado não é tocado.')) return; const n = await liberaEspaco(0); toast(n ? `${n} item(ns) reduzidos a miniatura` : 'Nada para liberar'); if (ocAtual) telaOc(ocAtual.id); };
 $('#cBase').onclick = () => { $('#mCfg').classList.remove('show'); baixaBaseKm(false); };
-$('#cSalva').onclick = () => {
+$('#cSalva').onclick = async () => {
+  const pin = $('#cPin').value.trim(); if (pin && !/^\d{4,8}$/.test(pin)) return toast('O PIN deve ter de 4 a 8 números');
+  if (pin) { localStorage.setItem('pinSal', [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16)).join('')); localStorage.setItem('pinHash', await hashPin(pin)); }
+  localStorage.setItem('copiaCel', $('#cCopia').checked ? '1' : '0'); localStorage.setItem('limpaDias', $('#cLimpa').value);
   const id = $('#cId').value.trim(), p = $('#cPasta').value.trim();
   if (id) localStorage.setItem('clientId', id); if (p) localStorage.setItem('pastaMae', p); localStorage.setItem('responsavel', [$('#cRespN').value.trim(), $('#cRespM').value.trim()].filter(Boolean).join(' '));
   const col = [...new Set([...document.querySelectorAll('#cLista .pesl')].map(d => [d.querySelector('.pn').value.trim(), d.querySelector('.pm').value.replace(/\D/g, '')].filter(Boolean).join(' ')).filter(Boolean))];
@@ -842,9 +936,10 @@ $('#cSalva').onclick = () => {
   $('#mCfg').classList.remove('show'); toast('Configuração salva');
 };
 addEventListener('online', () => { atualizaBarra(); sincroniza(true); }); addEventListener('offline', atualizaBarra);
-document.addEventListener('visibilitychange', () => { if (document.hidden) salvaCampos(); else sincroniza(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { ocultoEm = Date.now(); salvaCampos(); if (cs) csFecha(); } else { if (ocultoEm && Date.now() - ocultoEm > 5 * 60000) trava(); sincroniza(true); } });
 
 (async () => {
+  trava();
   try { db = await openDB(); } catch (e) { toast('Armazenamento do celular indisponível', 8000); return; }
   try { await migraDB(); } catch (e) {}
   try { await recuperaAudio(); } catch (e) {}
