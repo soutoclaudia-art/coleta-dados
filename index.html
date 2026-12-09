@@ -147,11 +147,11 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
 #camSeq video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 #camSeq.flash video{opacity:.3}
 /* mínimo e transparente por cima da imagem; texto escrito para ler com o celular deitado (topo para a esquerda) */
-.csinfo{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 2px);right:2px;writing-mode:vertical-rl;color:#fff;background:#0004;border-radius:8px;padding:4px 2px;font-size:15px;font-weight:700;text-shadow:0 1px 2px #000;pointer-events:none}
-.csinfo small{color:#ffd84d;font-size:15px;margin-top:4px}
+.csinfo{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 2px);right:2px;writing-mode:vertical-rl;color:#fff;background:#0004;border-radius:10px;padding:8px 4px;font-size:22px;font-weight:700;text-shadow:0 1px 2px #000;pointer-events:none}
+.csinfo small{color:#ffd84d;font-size:22px;margin-top:6px}
 #csX,#csPula{position:absolute;writing-mode:vertical-rl;min-height:0;min-width:52px;padding:18px 10px;border-radius:12px;border:2px solid #fffb;background:#0005;color:#fff;font-size:18px;font-weight:700}
 #csX{top:calc(env(safe-area-inset-top) + 2px);left:2px}#csPula{bottom:calc(env(safe-area-inset-bottom) + 2px);left:2px}
-#csDisp{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 4px);transform:translateX(-50%);width:60px;height:60px;border-radius:50%;border:4px solid #fff;background:#ffc40088;padding:0}
+#csDisp{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 4px);transform:translateX(-50%);width:84px;height:84px;border-radius:50%;border:4px solid #fff;background:#ffc40088;padding:0}
 #trava{position:fixed;inset:0;background:var(--top);z-index:60;display:flex;align-items:center;justify-content:center;padding:24px}
 .tv{background:var(--card);border-radius:18px;padding:22px;width:100%;max-width:360px;border-top:6px solid var(--acc);text-align:center}.tv h2{margin:0 0 6px;color:var(--top)}.tv input{text-align:center;margin:10px 0}#tMsg{color:var(--bad);font-weight:700}
 header{flex-wrap:wrap}
@@ -250,7 +250,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 65</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 66</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>
