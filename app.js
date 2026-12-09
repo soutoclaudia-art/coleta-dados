@@ -6,7 +6,7 @@ const CATS = {
   'cnh': 'Habilitação (CNH)', 'origem': 'Amarração: origem (0,0)', 'ref-a': 'Amarração: ponto A', 'ref-b': 'Amarração: ponto B', 'ponto': 'Amarração: ponto', 'galeria': 'Arquivo importado', 'doc-pessoal': 'Documento pessoal', 'pessoa': 'Foto da pessoa', 'consulta': 'Print de consulta', 'placa': 'Placa',
   'envolvido-outras': 'Outras fotos do envolvido', 'apreensao': 'Material apreendido', 'local': 'Fotos do local', 'senatran': 'Print da consulta SENATRAN', 'crlv': 'Documento do veículo (CRLV)', 'veiculo-outras': 'Outras fotos do veículo', 'mais-fotos': 'Fotos adicionais',
   'bicicleta': 'Bicicleta', 'animal': 'Animal (montaria)', 'pista-crescente': 'Pista sentido crescente', 'pista-decrescente': 'Pista sentido decrescente',
-  'outros': 'Outras fotos', 'audio': 'Áudios', 'carro': 'Fotos dos carros', 'documento': 'Documentos'
+  'outros': 'Outras fotos', 'foto': 'Foto (sequência, posição livre)', 'audio': 'Áudios', 'carro': 'Fotos dos carros', 'documento': 'Documentos'
 };
 const PESSOA = [['doc-pessoal', 'Documento'], ['pessoa', 'Foto']];
 const PESSOA_BOP = [['doc-pessoal', 'Documento'], ['pessoa', 'Foto'], ['consulta', 'Print consulta']];
@@ -348,14 +348,16 @@ function faltando(o, its) {
     if (!(gr.k in EXIGE)) continue; const n = contagem(o, its, gr.k);
     for (let v = 1; v <= n; v++) {
       const id = gr.k + v, req = EXIGE[gr.k];
-      let f = gr.slots.filter(([c]) => (req ? req.includes(c) : true) && !tem(id, c)).map(([, r]) => r);
+      const miss = gr.slots.filter(([c]) => (req ? req.includes(c) : true) && !tem(id, c)), fc = miss.filter(([c]) => !ESCOLHE.has(c)).map(([, r]) => r);
+      fc.splice(0, its.filter(i => blocoDe(i) === id && i.cat === 'foto').length); // fotos em sequência (posição livre) contam como as que faltam
+      let f = fc.concat(miss.filter(([c]) => ESCOLHE.has(c)).map(([, r]) => r));
       if (tp === 'acidente') f = f.concat(gr.filhos[0].slots.filter(([c]) => !tem(id + '-condutor', c)).map(([, r]) => r === 'Foto' ? 'Foto do condutor' : r));
       if (f.length) out.push({ id, f });
     }
   }
-  if (tp === 'acidente') { const fl = ['pista-crescente', 'pista-decrescente'].filter(c => !its.some(i => !blocoDe(i) && i.cat === c)).map(c => c === 'pista-crescente' ? 'Pista crescente' : 'Pista decrescente');
+  if (tp === 'acidente') { const fl = ['pista-crescente', 'pista-decrescente'].filter(c => !its.some(i => !blocoDe(i) && i.cat === c)).map(c => c === 'pista-crescente' ? 'Pista crescente' : 'Pista decrescente'); fl.splice(0, its.filter(i => !blocoDe(i) && i.cat === 'foto').length);
     if (fl.length) out.push({ id: 'Local', f: fl }); }
-  else if (!its.some(i => !blocoDe(i) && i.cat === 'local')) out.push({ id: 'Local', f: ['Fotos do local'] });
+  else if (!its.some(i => !blocoDe(i) && (i.cat === 'local' || i.cat === 'foto'))) out.push({ id: 'Local', f: ['Fotos do local'] });
   return out;
 }
 /* ---------- município pelo GPS (limites municipais IBGE 2022 de SC, simplificados; arquivo local, funciona sem sinal) ---------- */
@@ -1074,14 +1076,16 @@ $('#tPin').onkeydown = e => { if (e.key === 'Enter') $('#tOk').click(); };
 let cs = null, giroDisp = 0; // phone held sideways while the app is locked in portrait
 let giroVisto = false; addEventListener('devicemotion', e => { const g = e.accelerationIncludingGravity; if (!g || g.x == null) return; giroVisto = true; const ax = Math.abs(g.x), ay = Math.abs(g.y); if (ax > 3 && ax > ay * 1.3) giroDisp = g.x > 0 ? 1 : -1; else if (ay > 3 && ay > ax * 1.3) giroDisp = 0; });
 async function camSequencia(id, slots, mine) {
-  let lista = slots.filter(([c]) => !ESCOLHE.has(c)); const falta = lista.filter(([c]) => !mine.some(i => i.cat === c)); if (falta.length) lista = falta;
-  if (!lista.length) return;
+  // sequência sem posição fixa: ela fotografa na ordem que for possível (Foto 1/4, 2/4…); arquivos genéricos "_foto_"
+  const base = slots.filter(([c]) => !ESCOLHE.has(c)), nf = mine.filter(i => i.cat === 'foto').length;
+  let n = base.filter(([c]) => !mine.some(i => i.cat === c)).length - nf; if (n <= 0) n = base.length; if (!n) return;
+  const lista = Array.from({ length: n }, () => ['foto', 'Foto']);
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return tiraFoto(lista[0][0], id);
   let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } }, audio: false }); }
   catch (e) { toast('Câmera negada; abrindo a câmera do celular'); return tiraFoto(lista[0][0], id); }
   cs = { st, id, lista, i: 0, ocId: ocAtual.id }; const v = $('#csV'); v.srcObject = st; $('#camSeq').classList.remove('hide'); v.play().catch(() => {}); wakeOn(); csMostra();
 }
-function csMostra() { const [, r] = cs.lista[cs.i]; $('#csT').textContent = cs.id ? `${cs.id} · ${r}` : `Local · ${r}`; $('#csN').textContent = `${cs.i + 1} de ${cs.lista.length}`; }
+function csMostra() { $('#csT').textContent = `Foto ${cs.i + 1}/${cs.lista.length}`; $('#csN').textContent = cs.id || 'Local'; }
 function csFecha() { if (!cs) return; cs.st.getTracks().forEach(t => t.stop()); const ocId = cs.ocId; cs = null; $('#csV').srcObject = null; $('#camSeq').classList.add('hide'); wakeOff(); refaz(ocId); }
 function csAvanca() { cs.i++; if (cs.i >= cs.lista.length) { toast('Sequência concluída'); csFecha(); } else csMostra(); }
 $('#csX').onclick = csFecha; $('#csPula').onclick = () => cs && csAvanca();
@@ -1097,7 +1101,7 @@ $('#csDisp').onclick = async () => {
     const b = await comprime(blob), [cat, r] = c0.lista[c0.i];
     const nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, c0.id, { ocId: c0.ocId }); copiaCel(b, c0.ocId, nm);
     $('#camSeq').classList.add('flash'); setTimeout(() => $('#camSeq').classList.remove('flash'), 150);
-    toast(`Salva: ${c0.id || 'Local'} · ${r}`, 1200); if (cs === c0) csAvanca();
+    toast(`Salva: ${c0.id || 'Local'} · foto ${c0.i + 1}/${c0.lista.length}`, 1200); if (cs === c0) csAvanca();
   } catch (e) { toast('Não foi possível fotografar'); } finally { c0.ocupado = false; }
 };
 
