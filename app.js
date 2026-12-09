@@ -227,7 +227,7 @@ async function telaOc(id) {
   limpaUrls();
   const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; if (!fix) { $('#gps').textContent = 'GPS só no toque'; $('#gps').className = 'pill'; } try { localStorage.setItem('ocAberta', id); } catch (e) {}
   $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide'); $('#bInicio').classList.remove('hide'); $('#abas').classList.remove('hide'); $('#uenv').classList.add('hide');
-  $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
+  $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#iHora').value = o.hora_fato || ''; $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
   all('ocorrencias').then(os => { const dl = $('#dlApoio'); dl.textContent = ''; [...new Set(os.map(x => x.apoio).filter(Boolean))].forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); });
   const g = o.gps_local;
   $('#gpsLocal').textContent = g ? `Local marcado: ${g.lat}, ${g.lon} (±${g.precisao_m} m) às ${fmtHora(g.hora)}` : '';
@@ -561,13 +561,13 @@ async function marcaGpsLocal() {
 
 async function salvaCampos() {
   if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id); if (!o) return;
-  const r = $('#iRot').value.trim(), ob = $('#iObs').value.trim(), br = $('#iBr').value, se = $('#iSent').value, ap = $('#iApoio').value.trim(), cm = limpaCom($('#iCom').value);
+  const r = $('#iRot').value.trim(), ob = $('#iObs').value.trim(), br = $('#iBr').value, se = $('#iSent').value, ap = $('#iApoio').value.trim(), cm = limpaCom($('#iCom').value), hf = $('#iHora').value;
   let km = $('#iKm').value.trim().replace('.', ',');
   if (/^\d+(,\d*)?$/.test(km)) { const n = parseFloat(km.replace(',', '.')); km = n.toFixed(1).replace('.', ','); }
   $('#iKm').value = km;
-  if (r === (o.rotulo || '') && ob === (o.obs || '') && br === (o.br || '') && km === (o.km || '') && se === (o.sentido || '') && ap === (o.apoio || '') && cm === (o.com || '')) return;
+  if (r === (o.rotulo || '') && ob === (o.obs || '') && br === (o.br || '') && km === (o.km || '') && se === (o.sentido || '') && ap === (o.apoio || '') && cm === (o.com || '') && hf === (o.hora_fato || '')) return;
   const muda = r !== (o.rotulo || '') || br !== (o.br || '') || km !== (o.km || '') || cm !== (o.com || '');
-  o.rotulo = r; o.obs = ob; o.br = br; o.km = km; o.sentido = se; o.apoio = ap; o.com = cm; aprende(ap.split(';').map(x => x.trim()).filter(Boolean)); $('#iCom').value = cm; o.dadosSujos = true; if (muda) o.renomear = !!o.pastaId; await put('ocorrencias', o); ocAtual = o; atualizaBarra(); $('#resumoEq').textContent = ap ? `${ap.split(';').filter(x => x.trim()).length} de apoio` : '';
+  o.rotulo = r; o.obs = ob; o.br = br; o.km = km; o.sentido = se; o.apoio = ap; o.com = cm; o.hora_fato = hf; aprende(ap.split(';').map(x => x.trim()).filter(Boolean)); $('#iCom').value = cm; o.dadosSujos = true; if (muda) o.renomear = !!o.pastaId; await put('ocorrencias', o); ocAtual = o; atualizaBarra(); $('#resumoEq').textContent = ap ? `${ap.split(';').filter(x => x.trim()).length} de apoio` : '';
 }
 
 /* ---------- captura ---------- */
@@ -833,7 +833,7 @@ async function upload(meta, blob, fileId, st, salva) {
 async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
-    ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
+    ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
     gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v3',
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     rodovia: o.br || null, km: o.km || null, sentido: o.sentido || null,
@@ -999,7 +999,9 @@ $('#bBack').onclick = async () => { if (gravando) gravando.rec.stop(); await sal
   if (ocAtual) { const o = await get('ocorrencias', ocAtual.id); if (o) { const fl = faltando(o, await itensDe(o.id));
     if (fl.length) toast(`Atenção, fotos faltando: ${fl.map(x => x.id + ' (' + x.f.length + ')').join(', ')}`, 4500); } }
   telaHome(); };
-$('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos;
+$('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos; $('#iHora').onchange = salvaCampos;
+$('#bHoraAgora').onclick = () => { const d = new Date(); $('#iHora').value = `${pad(d.getHours())}:${pad(d.getMinutes())}`; salvaCampos(); };
+$('#bHoraLimpa').onclick = () => { $('#iHora').value = ''; salvaCampos(); };
 $('#iCom').addEventListener('paste', () => setTimeout(() => { $('#iCom').value = limpaCom($('#iCom').value); salvaCampos(); }, 0));
 $('#bColaCom').onclick = async () => { try { const t = await navigator.clipboard.readText(); const c = limpaCom(t); if (!c) return toast('Nada para colar');
   $('#iCom').value = c; await salvaCampos(); toast('Comunicação ' + c); } catch (e) { toast('Toque e segure no campo e escolha "Colar"'); } };

@@ -194,8 +194,10 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
       <h2 class="sec-t">Ocorrência</h2>
       <button class="btn" id="bGpsLocal">Marcar GPS do local</button>
       <p id="gpsLocal" class="nota" style="margin-bottom:10px"></p>
-      <div id="wCom"><label for="iCom" style="margin-top:0">Nº da comunicação (opcional)</label>
+      <div id="wCom"><label for="iCom">Nº da comunicação (opcional)</label>
       <div style="display:flex;gap:8px"><input type="text" id="iCom" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Digite ou cole" style="text-transform:uppercase"><button type="button" class="btn sec" id="bColaCom" style="width:auto;flex:none;padding:0 16px;min-height:50px;font-size:16px">Colar</button></div></div>
+      <label for="iHora">Hora do fato (opcional)</label>
+      <div style="display:flex;gap:8px"><input type="time" id="iHora" class="selc" style="flex:1"><button type="button" class="btn sec" id="bHoraAgora" style="width:auto;flex:none;padding:0 14px;min-height:50px;font-size:16px">Agora</button><button type="button" class="btn red" id="bHoraLimpa" aria-label="Limpar hora" style="width:auto;flex:none;padding:0 14px;min-height:50px;font-size:16px">✕</button></div>
       <div class="brkm">
         <label>Rodovia<select id="iBr"><option value="">—</option><option>BR-101</option><option>BR-282</option><option value="outra">Outra</option></select></label>
         <label>km<input type="text" id="iKm" inputmode="decimal" placeholder="201,9" autocomplete="off"></label>
@@ -242,7 +244,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 52</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 53</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>
