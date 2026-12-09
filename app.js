@@ -558,7 +558,7 @@ async function marcaGpsLocal() {
 
 async function salvaCampos() {
   if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id); if (!o) return;
-  const r = $('#iRot').value.trim(), ob = $('#iObs').value.trim(), br = $('#iBr').value, se = $('#iSent').value, ap = $('#iApoio').value.trim(), cm = $('#iCom').value.replace(/\D/g, '');
+  const r = $('#iRot').value.trim(), ob = $('#iObs').value.trim(), br = $('#iBr').value, se = $('#iSent').value, ap = $('#iApoio').value.trim(), cm = limpaCom($('#iCom').value);
   let km = $('#iKm').value.trim().replace('.', ',');
   if (/^\d+(,\d*)?$/.test(km)) { const n = parseFloat(km.replace(',', '.')); km = n.toFixed(1).replace('.', ','); }
   $('#iKm').value = km;
@@ -609,6 +609,10 @@ async function leExif(file) {
   return {};
 }
 async function gpsDoLocal(ocId) { const o = await get('ocorrencias', ocId); const g = o && o.gps_local; return g ? { lat: g.lat, lon: g.lon, precisao_m: g.precisao_m, origem: 'local marcado' } : null; }
+// nº da comunicação: aceita letras e números; se colar um texto maior, pega o trecho que parece o número
+function limpaCom(t) { const u = (t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const m = u.match(/[0-9][0-9A-Z-]{3,}[0-9A-Z]/g); if (m) return m.sort((a, b) => b.length - a.length)[0];
+  return u.replace(/[^A-Z0-9-]/g, ''); }
 async function novoItem(cat, blob, mime, ext, quando, bloco, extra) {
   const ocId = (extra && extra.ocId) || (ocAtual && ocAtual.id); if (!ocId) return;
   const d = quando || new Date(); const its = await itensDe(ocId); bloco = bloco || null;
@@ -993,6 +997,9 @@ $('#bBack').onclick = async () => { if (gravando) gravando.rec.stop(); await sal
     if (fl.length) toast(`Atenção, fotos faltando: ${fl.map(x => x.id + ' (' + x.f.length + ')').join(', ')}`, 4500); } }
   telaHome(); };
 $('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos;
+$('#iCom').addEventListener('paste', () => setTimeout(() => { $('#iCom').value = limpaCom($('#iCom').value); salvaCampos(); }, 0));
+$('#bColaCom').onclick = async () => { try { const t = await navigator.clipboard.readText(); const c = limpaCom(t); if (!c) return toast('Nada para colar');
+  $('#iCom').value = c; await salvaCampos(); toast('Comunicação ' + c); } catch (e) { toast('Toque e segure no campo e escolha "Colar"'); } };
 $('#bSync').onclick = () => sincroniza(false);
 $('#bCfg').onclick = () => { (navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)).then(p => { $('#cArm').textContent = p ? 'Armazenamento do celular: protegido ✓' : 'Armazenamento do celular: NÃO protegido. Instale o app na tela inicial e sincronize sempre.'; }); $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cCopia').checked = localStorage.getItem('copiaFoto') !== '0'; $('#cLimpa').value = localStorage.getItem('limpaDias') || '0'; $('#cPin').value = ''; $('#cPinInfo').textContent = localStorage.getItem('pinHash') ? 'PIN ativo. Digite outro para trocar.' : 'Sem PIN.'; $('#cPinOff').classList.toggle('hide', !localStorage.getItem('pinHash')); $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
 $('#cAddPes').onclick = () => { const d = linhaPessoa(); $('#cLista').append(d); d.querySelector('input').focus(); };

@@ -195,7 +195,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
       <button class="btn" id="bGpsLocal">Marcar GPS do local</button>
       <p id="gpsLocal" class="nota" style="margin-bottom:10px"></p>
       <div id="wCom"><label for="iCom" style="margin-top:0">Nº da comunicação (opcional)</label>
-      <input type="text" id="iCom" inputmode="numeric" autocomplete="off" placeholder="Ex.: 26071487"></div>
+      <div style="display:flex;gap:8px"><input type="text" id="iCom" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Digite ou cole" style="text-transform:uppercase"><button type="button" class="btn sec" id="bColaCom" style="width:auto;flex:none;padding:0 16px;min-height:50px;font-size:16px">Colar</button></div></div>
       <div class="brkm">
         <label>Rodovia<select id="iBr"><option value="">—</option><option>BR-101</option><option>BR-282</option><option value="outra">Outra</option></select></label>
         <label>km<input type="text" id="iKm" inputmode="decimal" placeholder="201,9" autocomplete="off"></label>
@@ -241,7 +241,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 49</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 50</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>
