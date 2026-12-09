@@ -5,7 +5,7 @@ const CATS = {
   'frente': 'Frente', 'traseira': 'Traseira', 'lateral-esquerda': 'Lateral esquerda', 'lateral-direita': 'Lateral direita',
   'cnh': 'Habilitação (CNH)', 'origem': 'Amarração: origem (0,0)', 'ref-a': 'Amarração: ponto A', 'ref-b': 'Amarração: ponto B', 'ponto': 'Amarração: ponto', 'galeria': 'Arquivo importado', 'doc-pessoal': 'Documento pessoal', 'pessoa': 'Foto da pessoa', 'consulta': 'Print de consulta', 'placa': 'Placa',
   'envolvido-outras': 'Outras fotos do envolvido', 'apreensao': 'Material apreendido', 'local': 'Fotos do local', 'senatran': 'Print da consulta SENATRAN', 'crlv': 'Documento do veículo (CRLV)', 'veiculo-outras': 'Outras fotos do veículo', 'mais-fotos': 'Fotos adicionais',
-  'pista-crescente': 'Pista sentido crescente', 'pista-decrescente': 'Pista sentido decrescente',
+  'bicicleta': 'Bicicleta', 'animal': 'Animal (montaria)', 'pista-crescente': 'Pista sentido crescente', 'pista-decrescente': 'Pista sentido decrescente',
   'outros': 'Outras fotos', 'audio': 'Áudios', 'carro': 'Fotos dos carros', 'documento': 'Documentos'
 };
 const PESSOA = [['doc-pessoal', 'Documento'], ['pessoa', 'Foto']];
@@ -16,6 +16,10 @@ const TIPOS = {
       { k: 'V', nome: 'veículo', titulo: 'V', veiculo: true, slots: [['frente', 'Frente'], ['traseira', 'Traseira'], ['lateral-esquerda', 'Lat. esquerda'], ['lateral-direita', 'Lat. direita'], ['crlv', 'Documento'], ['senatran', 'Print SENATRAN']],
         filhos: [{ fixo: 'condutor', titulo: 'Condutor', slots: [['cnh', 'Habilitação'], ['pessoa', 'Foto']] },
                  { k: 'pass', nome: 'passageiro', titulo: 'Passageiro', slots: PESSOA }] },
+      { k: 'PED', nome: 'pedestre', titulo: 'Pedestre atropelado', slots: PESSOA },
+      { k: 'CIC', nome: 'ciclista', titulo: 'Ciclista atropelado', slots: [...PESSOA, ['bicicleta', 'Bicicleta']] },
+      { k: 'CAV', nome: 'cavaleiro', titulo: 'Cavaleiro atropelado', slots: [...PESSOA, ['animal', 'Animal']] },
+      { k: 'OUT', nome: 'outro envolvido', titulo: 'Outro envolvido', slots: PESSOA },
       { k: 'T', nome: 'testemunha', titulo: 'Testemunha', slots: PESSOA }],
     local: [['pista-crescente', 'Pista crescente'], ['pista-decrescente', 'Pista decrescente'], ['outros', 'Outras fotos']] },
   bop: { nome: 'BOP', dica: 'local da ocorrência', iniciais: { A: 1 },
@@ -257,7 +261,7 @@ async function telaOc(id) {
       { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = ev => { ev.stopPropagation(); removeBloco(gr.k, v, gr.veiculo ? id : `${gr.titulo} ${v}`); }; h.append(x); }
       h.onclick = () => { vAberto[o.id] = vAberto[o.id] === id ? null : id; telaOc(o.id); };
       const corpo = document.createElement('div'); corpo.className = 'corpo';
-      corpo.append(...secao(id, gr.slots, its.filter(i => blocoDe(i) === id), !gr.veiculo, gr.veiculo));
+      corpo.append(...secao(id, gr.slots, its.filter(i => blocoDe(i) === id), !gr.veiculo, gr.slots.filter(([c]) => !ESCOLHE.has(c)).length > 1));
       for (const f of gr.filhos || []) {
         if (f.fixo) { const fid = `${id}-${f.fixo}`; corpo.append(caixaPessoa(subTitulo(`${f.titulo} do ${id}`), secao(fid, f.slots, its.filter(i => blocoDe(i) === fid), true), 'cond')); continue; }
         const pk = `${id}-${f.k}`, np = contagem(o, its, pk);
@@ -277,7 +281,7 @@ async function telaOc(id) {
   }
   const AMR = $('#amarr'); AMR.textContent = ''; if (tipoDe(o) === 'acidente') { AMR.append(cardAmarracao(o, its)); }
   { const ac = tipoDe(o) === 'acidente', fl0 = faltando(o, its), soma = f => fl0.filter(f).reduce((n, x) => n + x.f.length, 0);
-    $('#abas [data-a="amarr"]').classList.toggle('hide', !ac); $('#lPess').textContent = ac ? 'Testemunhas' : 'Pessoas'; $('#tPess').textContent = ac ? 'Testemunhas' : 'Pessoas'; $('#abas').style.gridTemplateColumns = `repeat(${ac ? 5 : 4},1fr)`;
+    $('#abas [data-a="amarr"]').classList.toggle('hide', !ac); $('#lPess').textContent = 'Pessoas'; $('#tPess').textContent = ac ? 'Pessoas fora dos veículos' : 'Pessoas'; $('#abas').style.gridTemplateColumns = `repeat(${ac ? 5 : 4},1fr)`;
     const bd = { local: soma(x => x.id === 'Local'), veic: soma(x => /^V\d/.test(x.id)), pess: soma(x => x.id !== 'Local' && !/^V\d/.test(x.id)) };
     document.querySelectorAll('#abas button').forEach(b => { const i = b.querySelector('i'), v = bd[b.dataset.a] || 0; i.textContent = v; i.classList.toggle('v', v > 0); });
     mostraAba(o.id); }
@@ -839,7 +843,7 @@ async function montaDados(o) {
     rodovia: o.br || null, km: o.km || null, sentido: o.sentido || null,
     km_sugerido_gps: (() => { const g = o.gps_local; const s = g && sugereKm(g.lat, g.lon); return s && s.dist <= 500 ? { rodovia: s.br, km: kmTxt(s.km), distancia_eixo_m: Math.round(s.dist), sentido_pelo_lado: s.dist >= Math.max(3, g.precisao_m || 10) ? s.lado : null, base: 'SNV ' + baseKm.versao } : null; })(),
     tipo: tipoDe(o), blocos: [...new Set(its.map(blocoDe).filter(Boolean))].sort(),
-    legenda_blocos: 'V1 = veículo 1; V1-condutor; V1-pass1 = passageiro 1 do V1; T1 = testemunha; A1 = autor; VIT1 = vítima',
+    legenda_blocos: 'V1 = veículo 1; V1-condutor; V1-pass1 = passageiro 1 do V1; PED1 = pedestre atropelado; CIC1 = ciclista atropelado; CAV1 = cavaleiro atropelado; OUT1 = outro envolvido; T1 = testemunha; A1 = autor; VIT1 = vítima',
     itens: its.map(i => ({ arquivo: i.nome, bloco: blocoDe(i), categoria: i.cat, descricao: CATS[i.cat] || i.cat, hora: i.ts, gps: i.gps || null, importado: !!i.importado, drive_id: i.driveId || null }))
   };
 }
@@ -851,6 +855,10 @@ function nomeBloco(b) { let m;
   if ((m = b.match(/^VIT(\d+)$/))) return `Vítima ${m[1]}`;
   if ((m = b.match(/^A(\d+)$/))) return `Autor ${m[1]}`;
   if ((m = b.match(/^T(\d+)$/))) return `Testemunha ${m[1]}`;
+  if ((m = b.match(/^PED(\d+)$/))) return `Pedestre atropelado ${m[1]}`;
+  if ((m = b.match(/^CIC(\d+)$/))) return `Ciclista atropelado ${m[1]}`;
+  if ((m = b.match(/^CAV(\d+)$/))) return `Cavaleiro atropelado ${m[1]}`;
+  if ((m = b.match(/^OUT(\d+)$/))) return `Outro envolvido ${m[1]}`;
   if ((m = b.match(/^AM-P(\d+)$/))) return `Amarração, ponto ${m[1]}`;
   return b; }
 function montaMd(o, d) {
@@ -864,10 +872,10 @@ function montaMd(o, d) {
   if (d.km_sugerido_gps) L.push(`- **Sugestão pelo GPS:** ${d.km_sugerido_gps.rodovia} km ${d.km_sugerido_gps.km}${d.km_sugerido_gps.sentido_pelo_lado ? ' · ' + d.km_sugerido_gps.sentido_pelo_lado : ''} (${d.km_sugerido_gps.distancia_eixo_m} m do eixo)`);
   const gerais = d.itens.filter(i => !i.bloco); L.push('', ...(gerais.length ? lista(gerais) : ['- Sem fotos ou áudios do local.']), '');
   const blocos = [...new Set(d.itens.map(i => i.bloco).filter(b => b && !b.startsWith('AM-')))];
-  const ordem = b => [/^A\d/, /^VIT/, /^V\d/, /^T\d/].findIndex(re => re.test(b));
+  const ordem = b => [/^A\d/, /^VIT/, /^V\d/, /^PED/, /^CIC/, /^CAV/, /^OUT/, /^T\d/].findIndex(re => re.test(b));
   const raizes = [...new Set([...blocos.map(b => b.split('-')[0]), ...Object.entries(o.blocos || {}).filter(([k]) => !k.includes('-')).flatMap(([k, n]) => Array.from({ length: n }, (_, j) => k + (j + 1)))])]
     .sort((a, b) => ordem(a) - ordem(b) || a.localeCompare(b, 'pt', { numeric: true }));
-  if (raizes.length) L.push(tipoDe(o) === 'acidente' ? '## Veículos e testemunhas' : '## Pessoas e veículos', '');
+  if (raizes.length) L.push(tipoDe(o) === 'acidente' ? '## Veículos e pessoas' : '## Pessoas e veículos', '');
   for (const rz of raizes) {
     L.push(`### ${nomeBloco(rz)}`);
     const subs = [rz, ...blocos.filter(b => b.startsWith(rz + '-')).sort((a, b) => (a.includes('condutor') ? -1 : 0) - (b.includes('condutor') ? -1 : 0) || a.localeCompare(b, 'pt', { numeric: true }))];
