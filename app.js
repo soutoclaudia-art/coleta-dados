@@ -843,6 +843,49 @@ async function montaDados(o) {
     itens: its.map(i => ({ arquivo: i.nome, bloco: blocoDe(i), categoria: i.cat, descricao: CATS[i.cat] || i.cat, hora: i.ts, gps: i.gps || null, importado: !!i.importado, drive_id: i.driveId || null }))
   };
 }
+// resumo legível (resumo.md) na pasta da ocorrência, gerado junto com o dados.json
+function nomeBloco(b) { let m;
+  if ((m = b.match(/^(V\d+)-condutor$/))) return `Condutor do ${m[1]}`;
+  if ((m = b.match(/^(V\d+)-pass(\d+)$/))) return `Passageiro ${romano(+m[2])} de ${m[1]}`;
+  if ((m = b.match(/^V(\d+)$/))) return `Veículo V${m[1]}`;
+  if ((m = b.match(/^VIT(\d+)$/))) return `Vítima ${m[1]}`;
+  if ((m = b.match(/^A(\d+)$/))) return `Autor ${m[1]}`;
+  if ((m = b.match(/^T(\d+)$/))) return `Testemunha ${m[1]}`;
+  if ((m = b.match(/^AM-P(\d+)$/))) return `Amarração, ponto ${m[1]}`;
+  return b; }
+function montaMd(o, d) {
+  const L = [], gps = g => g ? `${g.lat}, ${g.lon} (±${g.precisao_m} m) — https://maps.google.com/?q=${g.lat},${g.lon}` : 'não marcado';
+  const hh = iso => iso ? iso.slice(11, 16) : '';
+  const lista = its => its.map(i => `- ${i.descricao}${i.importado ? ' (importado)' : ''} · ${hh(i.hora)} · ${i.arquivo}`);
+  L.push(`# ${nomePasta(o)}`, '', `- **Tipo:** ${TIPOS[tipoDe(o)].nome}`);
+  if (tipoDe(o) === 'acidente') L.push(`- **Nº da comunicação:** ${d.comunicacao || '—'}`);
+  L.push(`- **Hora do fato:** ${d.hora_fato || '—'}`, `- **Registro iniciado em:** ${fmtHora(d.criada_em)}`, `- **Responsável:** ${d.responsavel || '—'}`, `- **Apoio:** ${d.apoio.length ? d.apoio.join('; ') : '—'}`, '');
+  L.push('## Local', '', `- **GPS do local:** ${gps(d.gps_local)}`, `- **Rodovia / km / sentido:** ${[d.rodovia, d.km ? 'km ' + d.km : '', d.sentido].filter(Boolean).join(' · ') || '—'}`);
+  if (d.km_sugerido_gps) L.push(`- **Sugestão pelo GPS:** ${d.km_sugerido_gps.rodovia} km ${d.km_sugerido_gps.km}${d.km_sugerido_gps.sentido_pelo_lado ? ' · ' + d.km_sugerido_gps.sentido_pelo_lado : ''} (${d.km_sugerido_gps.distancia_eixo_m} m do eixo)`);
+  const gerais = d.itens.filter(i => !i.bloco); L.push('', ...(gerais.length ? lista(gerais) : ['- Sem fotos ou áudios do local.']), '');
+  const blocos = [...new Set(d.itens.map(i => i.bloco).filter(b => b && !b.startsWith('AM-')))];
+  const ordem = b => [/^A\d/, /^VIT/, /^V\d/, /^T\d/].findIndex(re => re.test(b));
+  const raizes = [...new Set([...blocos.map(b => b.split('-')[0]), ...Object.entries(o.blocos || {}).filter(([k]) => !k.includes('-')).flatMap(([k, n]) => Array.from({ length: n }, (_, j) => k + (j + 1)))])]
+    .sort((a, b) => ordem(a) - ordem(b) || a.localeCompare(b, 'pt', { numeric: true }));
+  if (raizes.length) L.push(tipoDe(o) === 'acidente' ? '## Veículos e testemunhas' : '## Pessoas e veículos', '');
+  for (const rz of raizes) {
+    L.push(`### ${nomeBloco(rz)}`);
+    const subs = [rz, ...blocos.filter(b => b.startsWith(rz + '-')).sort((a, b) => (a.includes('condutor') ? -1 : 0) - (b.includes('condutor') ? -1 : 0) || a.localeCompare(b, 'pt', { numeric: true }))];
+    for (const b of subs) { const its = d.itens.filter(i => i.bloco === b); if (b !== rz) L.push('', `**${nomeBloco(b)}**`); L.push(...(its.length ? lista(its) : ['- Sem fotos ou áudios.'])); }
+    L.push('');
+  }
+  if (d.amarracao && (d.amarracao.pontos.length || d.amarracao.ref || d.amarracao.gps)) { const a = d.amarracao, tri = a.metodo === 'triangulacao';
+    L.push('## Amarração', '', `- **Método:** ${tri ? 'Triangulação (A e B)' : 'Coordenadas cartesianas (X, Y)'}`, `- **Referência:** ${a.ref || '—'}`);
+    if (tri && a.dAB) L.push(`- **Distância A–B:** ${a.dAB} m`);
+    for (const [k, v] of Object.entries(a.gps || {})) L.push(`- **GPS ${k === 'origem' ? 'do zero (0,0)' : 'do ponto ' + k}:** ${gps(v)}`);
+    if (a.pontos.length) { L.push('', tri ? '| Ponto | Tipo | Veículo | Dist. A (m) | Dist. B (m) |' : '| Ponto | Tipo | Veículo | X (m) | Y (m) |', '|---|---|---|---|---|');
+      a.pontos.forEach(p => L.push(`| ${p.ponto} | ${p.tipo} | ${p.veiculo || '—'} | ${(tri ? p.dist_A_m : p.x_m) || '—'} | ${(tri ? p.dist_B_m : p.y_m) || '—'} |`)); }
+    const fa = d.itens.filter(i => (i.bloco || '').startsWith('AM-')); if (fa.length) L.push('', ...lista(fa));
+    L.push(''); }
+  const nF = d.itens.filter(i => !/^audio/.test(i.categoria) && i.categoria !== 'audio').length;
+  L.push('---', `${nF} foto(s) e ${d.itens.length - nF} áudio(s). Gerado em ${fmtHora(d.gerado_em)}. Dados completos em dados.json.`);
+  return L.join('\n') + '\n';
+}
 let sincronizando = false;
 // configuração pessoal (responsável e colegas): fica no celular e em config.json na pasta mãe do Drive
 async function sincConfig(mae) {
@@ -890,8 +933,9 @@ async function sincroniza(auto) {
         it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, null, it, () => put('itens', it));
         it.enviado = true; await put('itens', it);
       }
-      const dados = new Blob([JSON.stringify(await montaDados(o), null, 2)], { type: 'application/json' });
+      const dd = await montaDados(o), dados = new Blob([JSON.stringify(dd, null, 2)], { type: 'application/json' });
       o.dadosId = await upload({ name: 'dados.json', parents: [o.pastaId] }, dados, o.dadosId);
+      o.mdId = await upload({ name: 'resumo.md', parents: [o.pastaId] }, new Blob([montaMd(o, dd)], { type: 'text/markdown' }), o.mdId);
       o.dadosSujos = false; await put('ocorrencias', o);
     }
     if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
@@ -928,7 +972,7 @@ async function exportaZip() {
   const pasta = nomeArq(nomePasta(o)), ok = its.filter(i => !i.limpo), fora = its.length - ok.length;
   toast('Montando o arquivo…');
   const arqs = ok.map(i => ({ nome: `${pasta}/${i.nome}`, blob: i.blob }));
-  arqs.push({ nome: `${pasta}/dados.json`, blob: new Blob([JSON.stringify(await montaDados(o), null, 2)], { type: 'application/json' }) });
+  const dd = await montaDados(o); arqs.push({ nome: `${pasta}/dados.json`, blob: new Blob([JSON.stringify(dd, null, 2)], { type: 'application/json' }) }, { nome: `${pasta}/resumo.md`, blob: new Blob([montaMd(o, dd)], { type: 'text/markdown' }) });
   baixa(await fazZip(arqs), pasta + '.zip');
   toast(`Arquivo salvo na pasta Download: ${ok.length} itens` + (fora ? ` (${fora} só no Drive)` : ''), 5000);
 }
@@ -1030,6 +1074,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { ocu
   try { db = await openDB(); } catch (e) { toast('Armazenamento do celular indisponível', 8000); return; }
   try { await migraDB(); } catch (e) {}
   try { await recuperaAudio(); } catch (e) {}
+  if (!localStorage.getItem('md1')) { try { for (const o of await all('ocorrencias')) if (o.pastaId && !o.mdId) { o.dadosSujos = true; await put('ocorrencias', o); } localStorage.setItem('md1', '1'); } catch (e) {} }
   try { navigator.storage && navigator.storage.persist && await navigator.storage.persist(); } catch (e) {}
   if ('serviceWorker' in navigator) {
     const tinha = !!navigator.serviceWorker.controller;
