@@ -28,7 +28,7 @@ const idb = (p, fn) => p.evaluate(fn);
   ok((await p.textContent('#gps')) === 'GPS só no toque', 'GPS não liga sozinho (bateria)');
   await p.click('#bGpsLocal'); await p.waitForTimeout(1200); ok((await p.textContent('#gpsLocal')).startsWith('Local marcado'), 'GPS do local no toque');
   await p.click('.veic .slotw >> nth=0 >> .slot'); await p.setInputFiles('#fCam', FOTO); await p.waitForTimeout(1500);
-  ok(!dls.length, 'sem download automático a cada foto');
+  ok(dls.some(n => n.includes('V1_frente_01')), 'cópia automática da foto no celular');
   await p.click('#bFotosCel'); await p.waitForTimeout(300); await p.click('#confSim'); await p.waitForTimeout(1200);
   ok(dls.some(n => n.includes('V1_frente_01')), 'botão Fotos na Galeria salva as fotos');
   ok((await itens()).every(i => i.gps && i.gps.lat), 'foto leva a coordenada do local marcado');
