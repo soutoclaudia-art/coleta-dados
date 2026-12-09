@@ -147,6 +147,14 @@ function gpsStart() {
   }, e => { $('#gps').textContent = e.code === 1 ? 'GPS negado' : 'GPS sem sinal'; $('#gps').className = 'pill off'; },
   { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
 }
+// GPS só no toque (economia de bateria): pega uma posição e desliga
+function gpsUmaVez(maxAge) { return new Promise(r => { if (!navigator.geolocation) return r(null);
+  $('#gps').textContent = 'GPS buscando…'; $('#gps').className = 'pill';
+  navigator.geolocation.getCurrentPosition(p => { const c = p.coords;
+      fix = { lat: +c.latitude.toFixed(6), lon: +c.longitude.toFixed(6), precisao_m: Math.round(c.accuracy), rumo: null, velocidade_kmh: null, em: Date.now() };
+      $('#gps').textContent = `GPS ±${fix.precisao_m} m (desligado)`; $('#gps').className = 'pill ' + (fix.precisao_m <= 50 ? 'on' : ''); r(p); },
+    e => { $('#gps').textContent = e.code === 1 ? 'GPS negado' : 'GPS sem sinal'; $('#gps').className = 'pill off'; r(null); },
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: maxAge || 3000 }); }); }
 const fixAtual = () => fix && Date.now() - fix.em < 120000 ? { ...fix, em: undefined } : null;
 
 /* ---------- estado/telas ---------- */
@@ -171,7 +179,7 @@ async function atualizaBarra() {
 }
 
 async function telaHome() {
-  ocAtual = null; limpaUrls(); gpsStop(); try { localStorage.removeItem('ocAberta'); } catch (e) {}
+  ocAtual = null; limpaUrls(); gpsStop(); fix = null; try { localStorage.removeItem('ocAberta'); } catch (e) {}
   $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide');
   $('#ttl').textContent = 'COLETA DADOS';
   const ocs = (await all('ocorrencias')).sort((a, b) => b.criada.localeCompare(a.criada));
@@ -214,7 +222,7 @@ async function novaOc(tipo) {
 
 async function telaOc(id) {
   limpaUrls();
-  const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; gpsStart(); try { localStorage.setItem('ocAberta', id); } catch (e) {}
+  const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; if (!fix) { $('#gps').textContent = 'GPS só no toque'; $('#gps').className = 'pill'; } try { localStorage.setItem('ocAberta', id); } catch (e) {}
   $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide');
   $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
   all('ocorrencias').then(os => { const dl = $('#dlApoio'); dl.textContent = ''; [...new Set(os.map(x => x.apoio).filter(Boolean))].forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); });
@@ -417,7 +425,7 @@ function cardAmarracao(o, its) {
     const g = (a.gps || {})[k], b = document.createElement('button'); b.className = 'amfoto';
     b.textContent = g ? `${r} ✓ ${g.lat.toFixed(6)}, ${g.lon.toFixed(6)} (±${g.precisao_m} m${g.km != null ? ', ' + g.br + ' km ' + kmTxt(g.km) : ''}) · toque para refazer` : `Marcar ${r}`;
     b.onclick = async () => { b.disabled = true; b.textContent = 'Obtendo posição…'; const ocId = o.id;
-      const p = await new Promise(rr => navigator.geolocation ? navigator.geolocation.getCurrentPosition(rr, () => rr(null), { enableHighAccuracy: true, timeout: 20000, maximumAge: 3000 }) : rr(null));
+      const p = await gpsUmaVez(3000);
       const f = p ? { lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6), precisao_m: Math.round(p.coords.accuracy) } : fixAtual();
       if (!f) { toast('Sem sinal de GPS. Tente em área aberta.'); return refaz(ocId); }
       const sg = sugereKm(f.lat, f.lon), gg = { lat: f.lat, lon: f.lon, precisao_m: f.precisao_m, hora: isoLocal(new Date()) };
@@ -501,7 +509,7 @@ async function marcaGpsLocal() {
   const ocId = ocAtual && ocAtual.id; if (!ocId) return;
   const b = $('#bGpsLocal'); b.disabled = true; b.textContent = 'Obtendo posição…';
   const fr = fix && Date.now() - fix.em < 10000 && fix.precisao_m <= 30 ? fix : null;
-  const p = fr ? { coords: { latitude: fr.lat, longitude: fr.lon, accuracy: fr.precisao_m } } : await new Promise(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(r, () => r(null), { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }) : r(null));
+  const p = fr ? { coords: { latitude: fr.lat, longitude: fr.lon, accuracy: fr.precisao_m } } : await gpsUmaVez(5000);
   b.disabled = false;
   const g = p ? { lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6), precisao_m: Math.round(p.coords.accuracy), hora: isoLocal(new Date()) }
     : (fixAtual() ? { ...fixAtual(), hora: isoLocal(new Date()) } : null);
@@ -562,13 +570,14 @@ async function leExif(file) {
   } catch (e) {}
   return {};
 }
+async function gpsDoLocal(ocId) { const o = await get('ocorrencias', ocId); const g = o && o.gps_local; return g ? { lat: g.lat, lon: g.lon, precisao_m: g.precisao_m, origem: 'local marcado' } : null; }
 async function novoItem(cat, blob, mime, ext, quando, bloco, extra) {
   const ocId = (extra && extra.ocId) || (ocAtual && ocAtual.id); if (!ocId) return;
   const d = quando || new Date(); const its = await itensDe(ocId); bloco = bloco || null;
   const seq = its.filter(i => i.cat === cat && blocoDe(i) === bloco).length + 1;
   let nome = `${bloco ? bloco + '_' : ''}${cat}_${pad(seq)}_${hhmmss(d)}.${ext}`;
   if (await get('itens', `${ocId}/${nome}`)) nome = nome.replace(`.${ext}`, `-${Date.now() % 1000}.${ext}`);
-  await put('itens', { id: `${ocId}/${nome}`, ocId: ocId, bloco, cat, nome, mime, blob, ts: isoLocal(d), gps: extra && extra.importado ? (extra.gps || null) : fixAtual(), importado: !!(extra && extra.importado), enviado: false, driveId: null });
+  await put('itens', { id: `${ocId}/${nome}`, ocId: ocId, bloco, cat, nome, mime, blob, ts: isoLocal(d), gps: extra && extra.importado ? (extra.gps || null) : (fixAtual() || await gpsDoLocal(ocId)), importado: !!(extra && extra.importado), enviado: false, driveId: null });
   const o = await get('ocorrencias', ocId); o.dadosSujos = true; await put('ocorrencias', o);
   try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
   return nome;
