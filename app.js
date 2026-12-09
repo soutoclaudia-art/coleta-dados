@@ -81,7 +81,8 @@ function openDB() { return new Promise((res, rej) => { const r = indexedDB.open(
   r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 function tx(store, mode, fn) { return new Promise((res, rej) => { const t = db.transaction(store, mode); const s = t.objectStore(store);
   let out; const q = fn(s); if (q) q.onsuccess = () => out = q.result; t.oncomplete = () => res(out); t.onerror = () => rej(t.error); }); }
-const put = (st, v) => tx(st, 'readwrite', s => s.put(v));
+const put = (st, v) => { if (st === 'ocorrencias') { if (v.__sync) delete v.__sync; else if (v.dadosSujos) v.rev = (v.rev || 0) + 1; } return tx(st, 'readwrite', s => s.put(v)); };
+const patchOc = async (id, f) => { const x = await get('ocorrencias', id); if (!x) return null; Object.assign(x, f); x.__sync = true; await put('ocorrencias', x); return x; };
 const get = (st, k) => tx(st, 'readonly', s => s.get(k));
 const del = (st, k) => tx(st, 'readwrite', s => s.delete(k));
 const all = st => tx(st, 'readonly', s => s.getAll());
@@ -228,6 +229,7 @@ async function novaOc(tipo) {
 }
 
 async function telaOc(id) {
+  if (ocAtual && ocAtual.id === id) { try { await salvaCampos(); } catch (e) {} }
   limpaUrls();
   const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; if (!fix) { $('#gps').textContent = 'GPS só no toque'; $('#gps').className = 'pill'; } try { localStorage.setItem('ocAberta', id); } catch (e) {}
   $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide'); $('#bInicio').classList.remove('hide'); $('#abas').classList.remove('hide'); $('#uenv').classList.add('hide');
@@ -261,15 +263,16 @@ async function telaOc(id) {
       { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = ev => { ev.stopPropagation(); removeBloco(gr.k, v, gr.veiculo ? id : `${gr.titulo} ${v}`); }; h.append(x); }
       h.onclick = () => { vAberto[o.id] = vAberto[o.id] === id ? null : id; telaOc(o.id); };
       const corpo = document.createElement('div'); corpo.className = 'corpo';
+      if (!gr.veiculo && gr.k !== 'T') corpo.append(campoEstado(o, id));
       corpo.append(...secao(id, gr.slots, its.filter(i => blocoDe(i) === id), !gr.veiculo, gr.slots.filter(([c]) => !ESCOLHE.has(c)).length > 1));
       for (const f of gr.filhos || []) {
-        if (f.fixo) { const fid = `${id}-${f.fixo}`; corpo.append(caixaPessoa(subTitulo(`${f.titulo} do ${id}`), secao(fid, f.slots, its.filter(i => blocoDe(i) === fid), true), 'cond')); continue; }
+        if (f.fixo) { const fid = `${id}-${f.fixo}`; corpo.append(caixaPessoa(subTitulo(`${f.titulo} do ${id}`), [campoEstado(o, fid), ...secao(fid, f.slots, its.filter(i => blocoDe(i) === fid), true)], 'cond')); continue; }
         const pk = `${id}-${f.k}`, np = contagem(o, its, pk);
         for (let q = 1; q <= np; q++) {
           const fid = pk + q, mine = its.filter(i => blocoDe(i) === fid);
           const st = subTitulo(`${f.titulo} ${romano(q)} de ${id}`);
           { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = () => removeBloco(pk, q, `${f.titulo} ${romano(q)} de ${id}`); st.append(x); }
-          corpo.append(caixaPessoa(st, secao(fid, f.slots, mine, true), 'pass'));
+          corpo.append(caixaPessoa(st, [campoEstado(o, fid), ...secao(fid, f.slots, mine, true)], 'pass'));
         }
         const add = document.createElement('button'); add.className = 'btn sec addb sub'; add.textContent = `+ ${f.titulo} ${id}`;
         add.onclick = () => mudaBloco(pk, 1, id); corpo.append(add);
@@ -279,6 +282,7 @@ async function telaOc(id) {
     const add = document.createElement('button'); add.className = 'btn sec addb'; add.textContent = `+ ${gr.titulo === 'V' ? 'Veículo' : gr.titulo}`;
     add.onclick = () => mudaBloco(gr.k, 1); B.append(add);
   }
+  { const dl = $('#dlDest'); dl.textContent = ''; JSON.parse(localStorage.getItem('destinos') || '[]').forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); }
   const AMR = $('#amarr'); AMR.textContent = ''; if (tipoDe(o) === 'acidente') { AMR.append(cardAmarracao(o, its)); }
   { const ac = tipoDe(o) === 'acidente', fl0 = faltando(o, its), soma = f => fl0.filter(f).reduce((n, x) => n + x.f.length, 0);
     $('#abas [data-a="amarr"]').classList.toggle('hide', !ac); $('#lPess').textContent = 'Pessoas'; $('#tPess').textContent = ac ? 'Pessoas fora dos veículos' : 'Pessoas'; $('#abas').style.gridTemplateColumns = `repeat(${ac ? 5 : 4},1fr)`;
@@ -497,6 +501,21 @@ function campo(rot, val, salva, num) {
 }
 const romano = n => { let r = ''; for (const [v, l] of [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]) while (n >= v) { r += l; n -= v; } return r; };
 function subTitulo(t) { const h = document.createElement('h4'); h.className = 'subt'; h.append(ico('pes')); const sp = document.createElement('span'); sp.textContent = t; h.append(sp); return h; }
+// estado da pessoa (ileso/ferido/óbito) e destino (hospital): campo rápido por bloco
+const ESTADOS = ['Ileso', 'Ferido leve', 'Ferido grave', 'Óbito'];
+function campoEstado(o, bid) {
+  const p = (o.pessoas || {})[bid] || {}, d = document.createElement('div'); d.className = 'estado';
+  const chips = document.createElement('div'); chips.className = 'chips';
+  const dest = document.createElement('input'); dest.className = 'selc'; dest.placeholder = 'Destino / hospital (opcional)'; dest.value = p.destino || ''; dest.setAttribute('list', 'dlDest'); dest.dataset.bid = bid;
+  const salva = async f => { const x = await get('ocorrencias', o.id); if (!x) return; x.pessoas = x.pessoas || {}; const a = { ...(x.pessoas[bid] || {}), ...f };
+    if (!a.estado && !a.destino) delete x.pessoas[bid]; else x.pessoas[bid] = a; x.dadosSujos = true; await put('ocorrencias', x); ocAtual = x; };
+  const mostra = e => { chips.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === e)); dest.classList.toggle('hide', !e || e === 'Ileso'); };
+  for (const e of ESTADOS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = e;
+    b.onclick = async () => { const cur = ((ocAtual.pessoas || {})[bid] || {}).estado, nv = cur === e ? '' : e; mostra(nv); await salva({ estado: nv }); }; chips.append(b); }
+  let tm; dest.oninput = () => { clearTimeout(tm); tm = setTimeout(() => salva({ destino: dest.value.trim() }), 500); };
+  dest.onchange = () => { const v = dest.value.trim(); if (v) { const L = JSON.parse(localStorage.getItem('destinos') || '[]').filter(x => x !== v); L.unshift(v); localStorage.setItem('destinos', JSON.stringify(L.slice(0, 15))); } salva({ destino: v }); };
+  d.append(chips, dest); mostra(p.estado || ''); return d;
+}
 function caixaPessoa(h, partes, tipo) { const d = document.createElement('div'); d.className = 'pessoa ' + tipo; d.append(h, ...partes); return d; }
 function secao(id, slots, mine, audio, seq) {
   const sl = document.createElement('div'); sl.className = 'slots';
@@ -530,6 +549,7 @@ async function removeBloco(k, num, rotulo) {
   if (env.length) doDrive = await confirma(`Remover também do Drive os ${env.length} arquivo(s) já enviados?\n\n"Do Drive também": vão para a lixeira do Drive (recupera em até 30 dias).\n"Só do celular": continuam no Drive.`, 'Do Drive também', 'Só do celular');
   if (doDrive) { const L = JSON.parse(localStorage.getItem('lixoDrive') || '[]'); env.forEach(i => L.push(i.driveId)); localStorage.setItem('lixoDrive', JSON.stringify(L)); }
   for (const i of fam) await del('itens', i.id);
+  if (o.pessoas) for (const kk of Object.keys(o.pessoas)) if (daFamilia(kk, id)) delete o.pessoas[kk];
   const n = contagem(o, its, k); o.blocos = o.blocos || { V: o.veiculos || 0 }; for (const kk of Object.keys(o.blocos)) if (kk.startsWith(id + '-')) delete o.blocos[kk];
   for (let j = num + 1; j <= n; j++) { const ant = k + j, novo = k + (j - 1);
     for (const i of its.filter(x => daFamilia(blocoDe(x), ant))) {
@@ -537,6 +557,7 @@ async function removeBloco(k, num, rotulo) {
       await del('itens', i.id); await put('itens', { ...i, id: `${o.id}/${nome}`, bloco: b1, veic: undefined, nome, renomearDrive: i.enviado ? true : i.renomearDrive });
     }
     const bl = o.blocos || {}; for (const kk of Object.keys(bl)) if (kk.startsWith(ant + '-')) { bl[novo + kk.slice(ant.length)] = bl[kk]; delete bl[kk]; }
+    const ps = o.pessoas || {}; for (const kk of Object.keys(ps)) if (daFamilia(kk, ant)) { ps[novo + kk.slice(ant.length)] = ps[kk]; delete ps[kk]; }
     if (o.amarracao) o.amarracao.pontos.forEach(p => { if (p.veic === ant) p.veic = novo; });
   }
   if (o.amarracao) o.amarracao.pontos.forEach(p => { if (p.veic === id) p.veic = ''; });
@@ -565,7 +586,7 @@ async function marcaGpsLocal() {
 
 async function salvaCampos() {
   if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id); if (!o) return;
-  const r = $('#iRot').value.trim(), ob = $('#iObs').value.trim(), br = $('#iBr').value, se = $('#iSent').value, ap = $('#iApoio').value.trim(), cm = limpaCom($('#iCom').value), hf = $('#iHora').value;
+  const r = $('#iRot').value.trim(), ob = $('#iObs').value.trim(), br = $('#iBr').value, se = $('#iSent').value, ap = $('#iApoio').value.trim(), cm = limpaCom($('#iCom').value), hf = (v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '')($('#iHora').value.trim());
   let km = $('#iKm').value.trim().replace('.', ',');
   if (/^\d+(,\d*)?$/.test(km)) { const n = parseFloat(km.replace(',', '.')); km = n.toFixed(1).replace('.', ','); }
   $('#iKm').value = km;
@@ -714,6 +735,9 @@ async function wakeOn() { try { wl = await navigator.wakeLock.request('screen');
 function wakeOff() { try { wl && wl.release(); } catch (e) {} wl = null; }
 
 /* ---------- item ---------- */
+async function gira90(blob, sentido) { try { const bm = await createImageBitmap(blob); const c = document.createElement('canvas'); c.width = bm.height; c.height = bm.width;
+  const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate((sentido === -1 ? -1 : 1) * Math.PI / 2); x.drawImage(bm, -bm.width / 2, -bm.height / 2);
+  return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); } catch (e) { return null; } }
 async function verItem(it, op) {
   op = op || {}; const B = $('#itBody'); B.textContent = ''; const u = URL.createObjectURL(it.blob); urls.push(u);
   const foto = it.mime.startsWith('image/'), oQue = foto ? 'foto' : 'áudio';
@@ -725,6 +749,12 @@ async function verItem(it, op) {
   if (it.limpo) { const p = document.createElement('p'); p.style.fontWeight = '700'; p.textContent = 'Espaço liberado: no celular ficou só a miniatura. O original está no Drive.'; B.append(p); }
   const g = it.gps ? `${it.gps.lat}, ${it.gps.lon} (±${it.gps.precisao_m} m)` : 'sem GPS';
   for (const t of [it.nome + (it.importado ? ' (importado)' : ''), `${fmtHora(it.ts)} · ${g}`, it.enviado ? 'Enviado ao Drive' : 'Ainda não enviado']) { const p = document.createElement('p'); p.textContent = t; B.append(p); }
+  if (foto) { const gr = document.createElement('button'); gr.className = 'btn sec'; gr.style.marginTop = '8px'; gr.textContent = 'Girar 90° ↻';
+    gr.onclick = async () => { gr.disabled = true; const nb = await gira90(it.blob); if (!nb) { gr.disabled = false; return toast('Não foi possível girar'); }
+      const x = await get('itens', it.id); if (!x) return; x.blob = nb; x.enviado = false; x.limpo = false; await put('itens', x); const oo = await get('ocorrencias', x.ocId); oo.dadosSujos = true; await put('ocorrencias', oo);
+      $('#mItem').classList.remove('show'); toast(x.driveId ? 'Foto girada; será substituída no Drive no próximo envio' : 'Foto girada'); await telaOc(x.ocId);
+      verItem(x, op.grupo ? { ...op, grupo: op.grupo.map(y => y.id === x.id ? x : y) } : op); };
+    B.append(gr); }
   if (op.nova) { const n = document.createElement('button'); n.className = 'btn sec'; n.style.marginTop = '8px'; comIco(n, 'cam', 'Tirar outra foto'); n.onclick = () => { $('#mItem').classList.remove('show'); op.nova(); }; B.append(n); }
   $('#itDel').textContent = `Excluir ${oQue}`;
   $('#mItem').classList.add('show');
@@ -840,6 +870,7 @@ async function montaDados(o) {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
     gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v3',
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
+    pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     rodovia: o.br || null, km: o.km || null, sentido: o.sentido || null,
     km_sugerido_gps: (() => { const g = o.gps_local; const s = g && sugereKm(g.lat, g.lon); return s && s.dist <= 500 ? { rodovia: s.br, km: kmTxt(s.km), distancia_eixo_m: Math.round(s.dist), sentido_pelo_lado: s.dist >= Math.max(3, g.precisao_m || 10) ? s.lado : null, base: 'SNV ' + baseKm.versao } : null; })(),
     tipo: tipoDe(o), blocos: [...new Set(its.map(blocoDe).filter(Boolean))].sort(),
@@ -879,7 +910,8 @@ function montaMd(o, d) {
   for (const rz of raizes) {
     L.push(`### ${nomeBloco(rz)}`);
     const subs = [rz, ...blocos.filter(b => b.startsWith(rz + '-')).sort((a, b) => (a.includes('condutor') ? -1 : 0) - (b.includes('condutor') ? -1 : 0) || a.localeCompare(b, 'pt', { numeric: true }))];
-    for (const b of subs) { const its = d.itens.filter(i => i.bloco === b); if (b !== rz) L.push('', `**${nomeBloco(b)}**`); L.push(...(its.length ? lista(its) : ['- Sem fotos ou áudios.'])); }
+    const est = b => { const p = (d.pessoas || {})[b]; return p ? [`- **Estado:** ${p.estado || '—'}${p.destino ? ' · **Destino:** ' + p.destino : ''}`] : []; };
+    for (const b of [...new Set([...subs, ...Object.keys(d.pessoas || {}).filter(k => k.startsWith(rz + '-'))])]) { const its = d.itens.filter(i => i.bloco === b); if (b !== rz) L.push('', `**${nomeBloco(b)}**`); L.push(...est(b)); L.push(...(its.length ? lista(its) : ['- Sem fotos ou áudios.'])); }
     L.push('');
   }
   if (d.amarracao && (d.amarracao.pontos.length || d.amarracao.ref || d.amarracao.gps)) { const a = d.amarracao, tri = a.metodo === 'triangulacao';
@@ -931,20 +963,21 @@ async function sincroniza(auto) {
     for (const o of ocs) {
       const its = (await itensDe(o.id)).filter(i => !i.enviado);
       if (!its.length && !o.dadosSujos) continue;
-      if (!o.pastaId) { o.pastaId = await criaPasta(nomePasta(o), mae); await put('ocorrencias', o); }
-      else if (o.renomear) { await api(`${DRV}/${o.pastaId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nomePasta(o) }) }); o.renomear = false; await put('ocorrencias', o); }
+      if (!o.pastaId) { o.pastaId = await criaPasta(nomePasta(o), mae); await patchOc(o.id, { pastaId: o.pastaId, renomear: false }); }
+      else if (o.renomear) { const f = await get('ocorrencias', o.id), rv = f.rev; await api(`${DRV}/${o.pastaId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nomePasta(f) }) }); const g = await get('ocorrencias', o.id); if (g.rev === rv) await patchOc(o.id, { renomear: false }); }
       for (const it of (await itensDe(o.id)).filter(i => i.enviado && i.renomearDrive && i.driveId)) {
         try { await api(`${DRV}/${it.driveId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: it.nome }) }); } catch (e) { if (!/Drive 404/.test(e.message)) throw e; }
         it.renomearDrive = false; await put('itens', it); }
       for (const it of its) {
         b.textContent = `Enviando ${++n} de ${tot}…`;
-        it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, null, it, () => put('itens', it));
+        it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, it.driveId || null, it, () => put('itens', it));
         it.enviado = true; await put('itens', it);
       }
-      const dd = await montaDados(o), dados = new Blob([JSON.stringify(dd, null, 2)], { type: 'application/json' });
-      o.dadosId = await upload({ name: 'dados.json', parents: [o.pastaId] }, dados, o.dadosId);
-      o.mdId = await upload({ name: 'resumo.md', parents: [o.pastaId] }, new Blob([montaMd(o, dd)], { type: 'text/markdown' }), o.mdId);
-      o.dadosSujos = false; await put('ocorrencias', o);
+      const of = await get('ocorrencias', o.id); if (!of) continue; const rv = of.rev;
+      const dd = await montaDados(of), dados = new Blob([JSON.stringify(dd, null, 2)], { type: 'application/json' });
+      const dadosId = await upload({ name: 'dados.json', parents: [o.pastaId] }, dados, of.dadosId);
+      const mdId = await upload({ name: 'resumo.md', parents: [o.pastaId] }, new Blob([montaMd(of, dd)], { type: 'text/markdown' }), of.mdId);
+      const g = await get('ocorrencias', o.id); await patchOc(o.id, { dadosId, mdId, dadosSujos: !g || g.rev !== rv });
     }
     if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
     { const dl = +(localStorage.getItem('limpaDias') || 0); if (dl > 0) await liberaEspaco(dl); }
@@ -1008,7 +1041,8 @@ $('#tOk').onclick = async () => { const v = $('#tPin').value.trim(); if (!v) ret
   if (pinErros >= 5) { $('#tOk').disabled = true; setTimeout(() => { $('#tOk').disabled = false; pinErros = 0; }, 30000); } };
 $('#tPin').onkeydown = e => { if (e.key === 'Enter') $('#tOk').click(); };
 /* ---------- câmera em sequência ---------- */
-let cs = null;
+let cs = null, giroDisp = 0; // phone held sideways while the app is locked in portrait
+addEventListener('deviceorientation', e => { if (e.gamma == null || e.beta == null) return; giroDisp = Math.abs(e.beta) < 45 && Math.abs(e.gamma) > 50 ? (e.gamma < 0 ? -1 : 1) : 0; });
 async function camSequencia(id, slots, mine) {
   let lista = slots.filter(([c]) => !ESCOLHE.has(c)); const falta = lista.filter(([c]) => !mine.some(i => i.cat === c)); if (falta.length) lista = falta;
   if (!lista.length) return;
@@ -1027,6 +1061,10 @@ $('#csDisp').onclick = async () => {
     const tr = c0.st.getVideoTracks()[0]; let blob = null;
     if (window.ImageCapture) { try { blob = await new ImageCapture(tr).takePhoto(); } catch (e) {} }
     if (!blob) { const v = $('#csV'), cv = document.createElement('canvas'); cv.width = v.videoWidth || 1280; cv.height = v.videoHeight || 720; cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9)); }
+    { const v = $('#csV'); const im = await createImageBitmap(blob).catch(() => null);
+      if (im && v.videoWidth && (im.width > im.height) !== (v.videoWidth > v.videoHeight)) { // foto do sensor sem girar: usa o quadro do vídeo
+        const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext('2d').drawImage(v, 0, 0); blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); }
+      if (giroDisp) { const g = await gira90(blob, -giroDisp); if (g) blob = g; } }
     const b = await comprime(blob), [cat, r] = c0.lista[c0.i];
     const nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, c0.id, { ocId: c0.ocId }); copiaCel(b, c0.ocId, nm);
     $('#camSeq').classList.add('flash'); setTimeout(() => $('#camSeq').classList.remove('flash'), 150);
@@ -1052,6 +1090,9 @@ $('#bBack').onclick = async () => { if (gravando) gravando.rec.stop(); await sal
     if (fl.length) toast(`Atenção, fotos faltando: ${fl.map(x => x.id + ' (' + x.f.length + ')').join(', ')}`, 4500); } }
   telaHome(); };
 $('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos; $('#iHora').onchange = salvaCampos;
+let tCom = null; $('#iCom').addEventListener('input', () => { clearTimeout(tCom); tCom = setTimeout(salvaCampos, 500); });
+$('#iHora').addEventListener('input', () => { const d = $('#iHora').value.replace(/\D/g, '').slice(0, 4); $('#iHora').value = d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d;
+  if (d.length === 4) { if (+d.slice(0, 2) > 23 || +d.slice(2) > 59) { toast('Hora inválida'); return; } salvaCampos(); } });
 $('#bHoraAgora').onclick = () => { const d = new Date(); $('#iHora').value = `${pad(d.getHours())}:${pad(d.getMinutes())}`; salvaCampos(); };
 $('#bHoraLimpa').onclick = () => { $('#iHora').value = ''; salvaCampos(); };
 $('#iCom').addEventListener('paste', () => setTimeout(() => { $('#iCom').value = limpaCom($('#iCom').value); salvaCampos(); }, 0));
