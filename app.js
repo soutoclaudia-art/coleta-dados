@@ -955,7 +955,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { ocu
       history.replaceState(null, '', location.pathname);
       if (await confirma(`Importar configuração?\nResponsável: ${c.responsavel || '—'}\nColegas: ${(c.colegas || []).length}`)) {
         if (c.responsavel) localStorage.setItem('responsavel', c.responsavel);
-        localStorage.setItem('colegas', (c.colegas || []).join('\n'));
+        localStorage.setItem('colegas', [...new Set([...cfg().colegas, ...(c.colegas || [])])].join('\n')); // soma à lista do celular, não apaga ninguém
         localStorage.setItem('cfgAtualizada', String(Date.now())); toast('Configuração importada. Ela vai para o Drive na próxima sincronização.', 5000);
       } } catch (e) { toast('Link de configuração inválido'); } }
   setTimeout(() => sincroniza(true), 2000);
