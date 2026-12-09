@@ -152,11 +152,22 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
 #csDisp{width:78px;height:78px;border-radius:50%;border:6px solid #fff;background:var(--acc);padding:0}
 #trava{position:fixed;inset:0;background:var(--top);z-index:60;display:flex;align-items:center;justify-content:center;padding:24px}
 .tv{background:var(--card);border-radius:18px;padding:22px;width:100%;max-width:360px;border-top:6px solid var(--acc);text-align:center}.tv h2{margin:0 0 6px;color:var(--top)}.tv input{text-align:center;margin:10px 0}#tMsg{color:var(--bad);font-weight:700}
+header{flex-wrap:wrap}
+#pulos{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;margin:6px -4px 0;padding-bottom:2px;scrollbar-width:none}#pulos::-webkit-scrollbar{display:none}
+#pulos button{flex:1 0 auto;min-height:40px;padding:0 10px;border-radius:20px;border:2px solid #ffffff99;background:transparent;color:#fff;font-size:15px;font-weight:700}
+#pulos button:active{background:var(--acc);color:#000;border-color:var(--acc)}
+#cOc,#tBlocos,#tLocal,#amarr,#dEquipe{scroll-margin-top:130px}
+.foot{display:flex;gap:10px}.foot .btn{margin:0}#bInicio{flex:0 0 34%;max-width:200px}
+.veic:not(.fechado) h3{background:var(--top);color:#fff;margin:-6px -12px 12px;padding:0 12px;border-radius:13px 13px 0 0}
+.veic:not(.fechado) h3 small{color:#dbe4f0}.veic:not(.fechado) h3::after{color:var(--acc)}.veic:not(.fechado) h3 button{color:#ffb4ab}.veic:not(.fechado) h3 em.falta{color:#ffd84d}
+.veic.fechado{border-left:8px solid var(--top)}
+#vOc #uenv{display:none}
 #log{font-size:13px;color:var(--mut);white-space:pre-wrap;margin-top:10px}
 </style>
 </head>
 <body>
-<header><button id="bBack" class="hide hb" aria-label="Voltar ao início"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ttl">COLETA DADOS</h1><button id="bCfg" class="hb" aria-label="Configuração"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button></header>
+<header><button id="bBack" class="hide hb" aria-label="Voltar ao início"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ttl">COLETA DADOS</h1><button id="bCfg" class="hb" aria-label="Configuração"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
+<nav id="pulos" class="hide"><button data-p="cOc">Km</button><button data-p="tBlocos" id="pV">Veículos</button><button data-p="tLocal">Local</button><button data-p="amarr" id="pAm">Amarração</button><button data-p="dEquipe">Equipe</button></nav></header>
 <main>
   <div class="bar"><span id="net" class="pill">…</span><span id="gps" class="pill">GPS …</span><span id="pend" class="pill">0 pendentes</span></div>
   <p id="uenv"></p><div id="alerta" class="avisos hide"></div>
@@ -167,8 +178,10 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
   </section>
 
   <section id="vOc" class="hide">
-    <div class="card">
+    <div class="card" id="cOc">
       <h2 class="sec-t">Ocorrência</h2>
+      <button class="btn" id="bGpsLocal">Marcar GPS do local</button>
+      <p id="gpsLocal" class="nota" style="margin-bottom:10px"></p>
       <div id="wCom"><label for="iCom" style="margin-top:0">Nº da comunicação (opcional)</label>
       <input type="text" id="iCom" inputmode="numeric" autocomplete="off" placeholder="Ex.: 26071487"></div>
       <div class="brkm">
@@ -177,13 +190,11 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
         <label>Sentido<select id="iSent"><option value="">—</option><option>Crescente</option><option>Decrescente</option></select></label>
       </div>
       <p id="kmSug" class="hide"></p>
-      <button class="btn sec" id="bGpsLocal">Marcar GPS do local</button>
-      <p id="gpsLocal" class="nota"></p>
     </div>
     <h2 class="sec-t" id="tBlocos">Veículos e pessoas</h2>
     <details id="avisos" class="avisos hide"></details>
     <div id="blocos"></div>
-    <h2 class="sec-t">Fotos e áudio do local</h2>
+    <h2 class="sec-t" id="tLocal">Fotos e áudio do local</h2>
     <div class="card">
       <div class="grid" id="gLocal">
         <div id="gCats" style="display:contents"></div>
@@ -208,14 +219,14 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
     <div class="row" style="margin-top:10px"><button class="btn red" id="bApagaOc">Apagar do celular</button></div>
   </section>
 </main>
-<div class="foot"><button class="btn dark" id="bSync">Sincronizar com o Drive</button></div>
+<div class="foot"><button class="btn sec hide" id="bInicio">Início</button><button class="btn dark" id="bSync">Sincronizar com o Drive</button></div>
 
 <input type="file" id="fCam" accept="image/*" capture="environment" class="hide">
 <input type="file" id="fEsc" accept="image/*" multiple class="hide">
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 45</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 46</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>

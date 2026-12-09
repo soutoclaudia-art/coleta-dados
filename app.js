@@ -175,12 +175,12 @@ async function atualizaBarra() {
   if (n && horas >= 6) AV.textContent = `Atenção: há fotos ou áudios no celular há ${horas} h sem ir para o Drive. Se o celular for limpo, eles se perdem. Sincronize assim que tiver sinal.`;
   else if (n && syncEstado === 'falhou') AV.textContent = 'O envio automático não conseguiu entrar no Google. Toque em "Entrar e enviar".';
   AV.classList.toggle('hide', !AV.textContent);
-  if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Sincronizar com o Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && (syncEstado === 'falhou' || horas >= 6)); }
+  if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Enviar ao Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && (syncEstado === 'falhou' || horas >= 6)); }
 }
 
 async function telaHome() {
   ocAtual = null; limpaUrls(); gpsStop(); fix = null; try { localStorage.removeItem('ocAberta'); } catch (e) {}
-  $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide');
+  $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide'); $('#bInicio').classList.add('hide'); $('#pulos').classList.add('hide'); $('#uenv').classList.remove('hide');
   $('#ttl').textContent = 'COLETA DADOS';
   const ocs = (await all('ocorrencias')).sort((a, b) => b.criada.localeCompare(a.criada));
   const its = await all('itens'); const L = $('#lista'); L.textContent = '';
@@ -223,13 +223,13 @@ async function novaOc(tipo) {
 async function telaOc(id) {
   limpaUrls();
   const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; if (!fix) { $('#gps').textContent = 'GPS só no toque'; $('#gps').className = 'pill'; } try { localStorage.setItem('ocAberta', id); } catch (e) {}
-  $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide');
+  $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide'); $('#bInicio').classList.remove('hide'); $('#pulos').classList.remove('hide'); $('#uenv').classList.add('hide');
   $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
   all('ocorrencias').then(os => { const dl = $('#dlApoio'); dl.textContent = ''; [...new Set(os.map(x => x.apoio).filter(Boolean))].forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); });
   const g = o.gps_local;
   $('#gpsLocal').textContent = g ? `Local marcado: ${g.lat}, ${g.lon} (±${g.precisao_m} m) às ${fmtHora(g.hora)}` : '';
   mostraSugKm(o);
-  $('#bGpsLocal').textContent = g ? 'Remarcar GPS do local' : 'Marcar GPS do local';
+  comIco($('#bGpsLocal'), 'pin', g ? 'Remarcar GPS do local' : 'Marcar GPS do local'); $('#bGpsLocal').className = g ? 'btn sec' : 'btn';
   const its = (await itensDe(id)).sort((a, b) => a.ts.localeCompare(b.ts));
   const T = TIPOS[tipoDe(o)];
   { const m = o.id.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)/); $('#ttl').textContent = m ? `${T.nome} · ${m[3]}/${m[2]} ${m[4]}:${m[5]}` : T.nome; }
@@ -272,7 +272,7 @@ async function telaOc(id) {
     add.onclick = () => mudaBloco(gr.k, 1); B.append(add);
   }
   const AMR = $('#amarr'); AMR.textContent = ''; if (tipoDe(o) === 'acidente') { AMR.append(cardAmarracao(o, its)); }
-  $('#tBlocos').textContent = tipoDe(o) === 'acidente' ? 'Veículos e pessoas' : 'Pessoas e veículos';
+  $('#tBlocos').textContent = tipoDe(o) === 'acidente' ? 'Veículos e pessoas' : 'Pessoas e veículos'; $('#pV').textContent = tipoDe(o) === 'acidente' ? 'Veículos' : 'Pessoas'; $('#pAm').classList.toggle('hide', tipoDe(o) !== 'acidente');
   $('#resumoEq').textContent = o.apoio ? `${o.apoio.split(';').filter(x => x.trim()).length} de apoio` : '';
   const AV = $('#avisos'); AV.textContent = '';
   const fl = faltando(o, its);
@@ -880,7 +880,7 @@ async function sincroniza(auto) {
     if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
     { const dl = +(localStorage.getItem('limpaDias') || 0); if (dl > 0) await liberaEspaco(dl); }
   } catch (e) { syncEstado = 'falhou'; if (!auto) toast(e.message || String(e), 5000); }
-  finally { sincronizando = false; b.disabled = false; b.textContent = 'Sincronizar com o Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else atualizaBarra(); }
+  finally { sincronizando = false; b.disabled = false; b.textContent = 'Enviar ao Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else atualizaBarra(); }
 }
 
 /* ---------- cópia no celular e ZIP ---------- */
@@ -967,6 +967,8 @@ $('#csDisp').onclick = async () => {
 
 /* ---------- eventos ---------- */
 $('#bZip').onclick = exportaZip;
+$('#bInicio').onclick = () => $('#bBack').click();
+document.querySelectorAll('#pulos button').forEach(b => b.onclick = () => { const el = document.getElementById(b.dataset.p); if (el && el.tagName === 'DETAILS') el.open = true; el && el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('#bFotosCel').onclick = async () => { if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id);
   const fs = (await itensDe(o.id)).filter(i => i.mime.startsWith('image/') && !i.limpo && !i.importado);
   if (!fs.length) return toast('Nenhuma foto tirada pelo app nesta ocorrência');
