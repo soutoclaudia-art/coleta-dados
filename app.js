@@ -1082,10 +1082,10 @@ let giroVisto = false; addEventListener('devicemotion', e => { const g = e.accel
 // sequência = câmera do próprio celular, aberta de novo a cada foto; entre uma e outra só aparece "2 de 4"
 let seqNat = null;
 async function camSequencia(id, slots, mine) {
-  // Local: segue os quadros (pista crescente, decrescente…) e salva em cada um; veículos/pessoas: só "1 de 4", ordem livre
-  const base = slots.filter(([c]) => !ESCOLHE.has(c)); let lista;
-  if (!id) { lista = base.filter(([c]) => !mine.some(i => i.cat === c)); if (!lista.length) lista = base; }
-  else { const nf = mine.filter(i => i.cat === 'foto').length; let n = base.filter(([c]) => !mine.some(i => i.cat === c)).length - nf; if (n <= 0) n = base.length; lista = Array.from({ length: n }, () => ['foto', '']); }
+  // toda sequência segue os quadros, com o nome de cada foto, e salva cada uma no quadro certo (veículo: frente, lat. esquerda, lat. direita, traseira)
+  const ORD = ['frente', 'lateral-esquerda', 'lateral-direita', 'traseira'], pos = c => { const k = ORD.indexOf(c); return k < 0 ? 99 : k; };
+  const base = slots.filter(([c]) => !ESCOLHE.has(c)).map((x, k) => [x, k]).sort((a, b) => pos(a[0][0]) - pos(b[0][0]) || a[1] - b[1]).map(([x]) => x);
+  let lista = base.filter(([c]) => !mine.some(i => i.cat === c)); if (!lista.length) lista = base;
   if (!lista.length) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return tiraFoto(lista[0][0], id);
   let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 }, aspectRatio: { ideal: 4 / 3 } }, audio: false }); }
