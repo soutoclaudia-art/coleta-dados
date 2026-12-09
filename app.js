@@ -1088,7 +1088,7 @@ async function camSequencia(id, slots, mine) {
   let lista = base.filter(([c]) => !mine.some(i => i.cat === c)); if (!lista.length) lista = base;
   if (!lista.length) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return tiraFoto(lista[0][0], id);
-  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 }, aspectRatio: { ideal: 4 / 3 } }, audio: false }); }
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 }, aspectRatio: { ideal: 16 / 9 } }, audio: false }); }
   catch (e) { toast('Câmera negada; abrindo a câmera do celular'); return tiraFoto(lista[0][0], id); }
   cs = { st, id, lista, i: 0, ocId: ocAtual.id }; const v = $('#csV'); v.srcObject = st; $('#camSeq').classList.remove('hide'); v.play().catch(() => {}); wakeOn(); csMostra();
 }
