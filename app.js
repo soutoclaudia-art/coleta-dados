@@ -43,6 +43,10 @@ const fmtHora = iso => { const d = new Date(iso); return `${pad(d.getDate())}/${
 const isoLocal = d => { const o = -d.getTimezoneOffset(), s = o >= 0 ? '+' : '-';
   return `${localStamp(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${s}${pad(Math.floor(Math.abs(o)/60))}:${pad(Math.abs(o)%60)}`; };
 
+const SVG = { cam: '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="4"/>', gal: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+  mic: '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/>', imp: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', pin: '<path d="M12 21s-7-6.4-7-11a7 7 0 0 1 14 0c0 4.6-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>' };
+function ico(n) { const sp = document.createElement('span'); sp.className = 'ic'; sp.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SVG[n]}</svg>`; return sp; }
+function comIco(el, n, txt) { el.textContent = ''; el.append(ico(n), document.createTextNode(txt)); return el; }
 function toast(t, ms = 2500) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms); }
 function confirma(txt) { return new Promise(r => { $('#confTxt').textContent = txt; $('#mConf').classList.add('show');
   $('#confSim').onclick = () => { $('#mConf').classList.remove('show'); r(true); };
@@ -172,7 +176,8 @@ async function telaHome() {
   $('#ttl').textContent = 'COLETA DADOS';
   const ocs = (await all('ocorrencias')).sort((a, b) => b.criada.localeCompare(a.criada));
   const its = await all('itens'); const L = $('#lista'); L.textContent = '';
-  if (!ocs.length) { const p = document.createElement('p'); p.style.color = 'var(--mut)'; p.textContent = 'Nenhuma ocorrência no celular.'; L.append(p); }
+  if (!ocs.length) { const p = document.createElement('div'); p.className = 'vazio'; const b = document.createElement('b'); b.textContent = 'Nenhuma ocorrência no celular';
+    const t = document.createElement('p'); t.textContent = 'Toque em "+ Acidente" ou "+ BOP" no local. Tudo fica salvo no celular, mesmo sem sinal, e vai para o Drive sozinho quando houver internet.'; p.append(b, t); L.append(p); }
   else { const p = document.createElement('p'); p.style.cssText = 'color:var(--mut);font-size:14px;margin:0'; p.textContent = 'Para excluir, arraste a ocorrência para o lado.'; L.append(p); }
   for (const o of ocs) {
     const mine = its.filter(i => i.ocId === o.id), pend = mine.filter(i => !i.enviado).length;
@@ -219,7 +224,7 @@ async function telaOc(id) {
   $('#bGpsLocal').textContent = g ? 'Remarcar GPS do local' : 'Marcar GPS do local';
   const its = (await itensDe(id)).sort((a, b) => a.ts.localeCompare(b.ts));
   const T = TIPOS[tipoDe(o)];
-  $('#ttl').textContent = `${T.nome} ${o.id.replace('_', ' ')}`;
+  { const m = o.id.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)/); $('#ttl').textContent = m ? `${T.nome} · ${m[3]}/${m[2]} ${m[4]}:${m[5]}` : T.nome; }
   if (!g) $('#gpsLocal').textContent = `GPS do local ainda não marcado (fique no ${T.dica} e toque acima).`;
   if (vAberto[o.id] === undefined) { const g0 = T.grupos[0]; const n = contagem(o, its, g0.k); vAberto[o.id] = n ? g0.k + n : null; }
   const B = $('#blocos'); B.textContent = '';
@@ -231,7 +236,7 @@ async function telaOc(id) {
       const h = document.createElement('h3'); h.textContent = gr.veiculo ? id : `${gr.titulo} ${v}`;
       const nF = fam.filter(i => i.mime.startsWith('image/')).length, nA = fam.length - nF;
       const sm = document.createElement('small'); sm.textContent = `${nF} foto${nF === 1 ? '' : 's'} · ${nA} áudio${nA === 1 ? '' : 's'}`;
-      const fv = tipoDe(o) === 'acidente' && gr.veiculo ? (faltando(o, its).find(x => x.id === id) || { f: [] }).f : [];
+      const fv = (faltando(o, its).find(x => x.id === id) || { f: [] }).f;
       if (fv.length) { const w = document.createElement('em'); w.className = 'falta'; w.textContent = `falta ${fv.length}`; sm.append(' · ', w); }
       h.append(sm);
       if (!fam.length && v === n) { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = ev => { ev.stopPropagation(); mudaBloco(gr.k, -1); }; h.append(x); }
@@ -270,11 +275,11 @@ async function telaOc(id) {
   const GL = $('#gCats'); GL.textContent = '';
   for (const [cat, rot] of T.local) {
     const w = document.createElement('div'); w.className = 'slotw';
-    const b = document.createElement('button'); b.className = 'cap'; b.textContent = '📷 ' + rot;
-    const sp = document.createElement('span'); sp.textContent = gerais.filter(i => i.cat === cat).length + ' foto(s)'; b.append(sp);
+    const b = document.createElement('button'); b.className = 'cap'; comIco(b, 'cam', rot);
+    const sp = document.createElement('span'); sp.className = 'cnt'; const nn = gerais.filter(i => i.cat === cat).length; sp.textContent = nn ? `${nn} foto${nn > 1 ? 's' : ''}` : 'nenhuma'; b.append(sp); if (nn) b.classList.add('ok');
     b.onclick = () => tiraFoto(cat, null); w.append(b, galBtn(cat, null)); GL.append(w);
   }
-  document.querySelector('#gLocal [data-aud="0"] span').textContent = `${gerais.filter(i => i.cat === 'audio').length} áudios`;
+  document.querySelector('#gLocal [data-aud="0"] .cnt').textContent = `${gerais.filter(i => i.cat === 'audio').length} áudios`;
   const S = $('#secoes'); S.textContent = '';
   if (gerais.length) S.append(miniaturas(gerais));
   if (gravando) { const b = document.querySelector(`[data-aud="${gravando.veic}"]`); b && b.classList.add('rec'); }
@@ -300,23 +305,27 @@ function miniaturas(lst) {
   for (const it of lst) {
     const b = document.createElement('button'); b.className = 'th';
     if (it.mime.startsWith('image/')) { const u = URL.createObjectURL(it.blob); urls.push(u); const im = document.createElement('img'); im.src = u; im.alt = it.nome; b.append(im); }
-    else b.textContent = '🎙 ' + it.nome.replace(/\.[a-z0-9]+$/, '');
+    else { b.classList.add('aud'); comIco(b, 'mic', it.nome.replace(/\.[a-z0-9]+$/, '')); }
     const dot = document.createElement('i'); if (it.enviado) dot.className = 'ok'; b.append(dot);
     b.onclick = () => verItem(it); g.append(b);
   }
   return g;
 }
 function faltando(o, its) {
-  if (tipoDe(o) !== 'acidente') return [];
-  const gr = TIPOS.acidente.grupos[0], out = [], n = contagem(o, its, 'V');
-  for (let v = 1; v <= n; v++) {
-    const id = 'V' + v, tem = (b, c) => its.some(i => blocoDe(i) === b && i.cat === c);
-    const f = gr.slots.filter(([c]) => !tem(id, c)).map(([, r]) => r)
-      .concat(gr.filhos[0].slots.filter(([c]) => !tem(id + '-condutor', c)).map(([, r]) => r === 'Foto' ? 'Foto do condutor' : r));
-    if (f.length) out.push({ id, f });
+  const tp = tipoDe(o), T = TIPOS[tp], out = [], tem = (b, c) => its.some(i => blocoDe(i) === b && i.cat === c);
+  const EXIGE = tp === 'acidente' ? { V: null } : { A: ['doc-pessoal', 'pessoa'], VIT: ['doc-pessoal', 'pessoa'], T: ['doc-pessoal', 'pessoa'], V: ['frente', 'traseira', 'placa'] };
+  for (const gr of T.grupos) {
+    if (!(gr.k in EXIGE)) continue; const n = contagem(o, its, gr.k);
+    for (let v = 1; v <= n; v++) {
+      const id = gr.k + v, req = EXIGE[gr.k];
+      let f = gr.slots.filter(([c]) => (req ? req.includes(c) : true) && !tem(id, c)).map(([, r]) => r);
+      if (tp === 'acidente') f = f.concat(gr.filhos[0].slots.filter(([c]) => !tem(id + '-condutor', c)).map(([, r]) => r === 'Foto' ? 'Foto do condutor' : r));
+      if (f.length) out.push({ id, f });
+    }
   }
-  if (!its.some(i => !blocoDe(i) && i.cat === 'pista-crescente')) out.push({ id: 'Local', f: ['Pista crescente'] });
-  if (!its.some(i => !blocoDe(i) && i.cat === 'pista-decrescente')) out.push({ id: 'Local', f: ['Pista decrescente'] });
+  if (tp === 'acidente') { const fl = ['pista-crescente', 'pista-decrescente'].filter(c => !its.some(i => !blocoDe(i) && i.cat === c)).map(c => c === 'pista-crescente' ? 'Pista crescente' : 'Pista decrescente');
+    if (fl.length) out.push({ id: 'Local', f: fl }); }
+  else if (!its.some(i => !blocoDe(i) && i.cat === 'local')) out.push({ id: 'Local', f: ['Fotos do local'] });
   return out;
 }
 function mostraSugKm(o) {
@@ -441,8 +450,8 @@ function cardAmarracao(o, its) {
                campo(tri ? 'Dist. de B (m)' : 'Y (m)', pt.m2, v => amSalva(x => x.pontos[k].m2 = v), true));
     const fotos = its.filter(i => blocoDe(i) === `AM-P${pt.n}`);
     const fr = document.createElement('div'); fr.className = 'vrow';
-    const bf = document.createElement('button'); bf.textContent = `📷 Foto do ponto (${fotos.length})`; bf.onclick = () => tiraFoto('ponto', `AM-P${pt.n}`);
-    const bg = document.createElement('button'); bg.textContent = '🖼 Galeria'; bg.onclick = () => tiraFoto('ponto', `AM-P${pt.n}`, 'gal'); fr.append(bf, bg);
+    const bf = document.createElement('button'); comIco(bf, 'cam', `Foto do ponto (${fotos.length})`); bf.onclick = () => tiraFoto('ponto', `AM-P${pt.n}`);
+    const bg = document.createElement('button'); comIco(bg, 'gal', 'Galeria'); bg.onclick = () => tiraFoto('ponto', `AM-P${pt.n}`, 'gal'); fr.append(bf, bg);
     box.append(top, med, fr); if (fotos.length) box.append(miniaturas(fotos)); c.append(box);
   });
   const add = document.createElement('button'); add.className = 'btn sec addb sub'; add.textContent = '+ Ponto amarrado';
@@ -461,24 +470,24 @@ function campo(rot, val, salva, num) {
 function subTitulo(t) { const h = document.createElement('h4'); h.className = 'subt'; h.textContent = t; return h; }
 function secao(id, slots, mine, audio) {
   const sl = document.createElement('div'); sl.className = 'slots';
-  for (const [cat, rot] of slots) {
-    const fs = mine.filter(i => i.cat === cat);
+  for (const [cat, rot] of [...slots, ['mais-fotos', 'Outras fotos']]) {
+    const fs = mine.filter(i => i.cat === cat), print = ESCOLHE.has(cat);
     const w = document.createElement('div'); w.className = 'slotw';
-    const b = document.createElement('button'); b.className = 'slot' + (fs.length ? ' ok' : '');
-    if (fs.length) { const u = URL.createObjectURL(fs[fs.length - 1].blob); urls.push(u); const im = document.createElement('img'); im.src = u; im.alt = ''; b.append(im); }
-    const t = document.createElement('b'); t.textContent = rot + (fs.length > 1 ? ` (${fs.length})` : ''); b.append(t);
-    if (ESCOLHE.has(cat)) t.textContent = '🖼 ' + t.textContent;
-    b.onclick = () => tiraFoto(cat, id); w.append(b); if (!ESCOLHE.has(cat)) w.append(galBtn(cat, id)); sl.append(w);
+    const b = document.createElement('button'); b.className = 'slot' + (fs.length ? ' ok' : '') + (cat === 'mais-fotos' ? ' mais' : '');
+    if (fs.length && cat !== 'mais-fotos') { const u = URL.createObjectURL(fs[fs.length - 1].blob); urls.push(u); const im = document.createElement('img'); im.src = u; im.alt = ''; b.append(im); }
+    else b.append(ico(print ? 'gal' : 'cam'));
+    const t = document.createElement('b'); t.textContent = rot + (fs.length > 1 || (cat === 'mais-fotos' && fs.length) ? ` (${fs.length})` : ''); b.append(t);
+    b.setAttribute('aria-label', (print ? 'Galeria: ' : 'Câmera: ') + rot);
+    b.onclick = () => tiraFoto(cat, id); w.append(b); if (!print) w.append(galBtn(cat, id)); sl.append(w);
   }
-  const row = document.createElement('div'); row.className = 'vrow';
-  const bm = document.createElement('button'); bm.textContent = '📷 + Foto'; bm.onclick = () => tiraFoto('mais-fotos', id);
-  const bg = document.createElement('button'); bg.textContent = '🖼 Galeria'; bg.onclick = () => tiraFoto('mais-fotos', id, 'gal');
-  row.append(bm, bg);
-  if (audio) { const ba = document.createElement('button'); ba.className = 'audio'; ba.dataset.aud = id;
-    ba.textContent = `🎙 Gravar áudio (${mine.filter(i => i.cat === 'audio').length})`; ba.onclick = () => gravarAudio(id); row.append(ba);
-    const bi = document.createElement('button'); bi.className = 'impaud'; bi.textContent = 'Importar áudio (WhatsApp ou arquivo)'; bi.onclick = () => importaAudio(id); row.append(bi); }
+  const out = [sl];
+  if (audio) { const row = document.createElement('div'); row.className = 'vrow';
+    const ba = document.createElement('button'); ba.className = 'audio'; ba.dataset.aud = id;
+    comIco(ba, 'mic', `Gravar áudio (${mine.filter(i => i.cat === 'audio').length})`); ba.onclick = () => gravarAudio(id);
+    const bi = document.createElement('button'); bi.className = 'impaud'; comIco(bi, 'imp', 'Importar áudio'); bi.onclick = () => importaAudio(id); row.append(ba, bi); out.push(row); }
   const extra = mine.filter(i => !slots.some(([c]) => c === i.cat));
-  return extra.length ? [sl, row, miniaturas(extra)] : [sl, row];
+  if (extra.length) out.push(miniaturas(extra));
+  return out;
 }
 async function mudaBloco(k, d, abrir) {
   const o = await get('ocorrencias', ocAtual.id); const its = await itensDe(o.id);
@@ -566,7 +575,7 @@ const fonte = {}; // bloco raiz (ex.: 'V1') -> 'cam' | 'gal'
 function tiraFoto(cat, veic, src) { catPendente = { cat, veic: veic || null };
   const gal = ESCOLHE.has(cat) || src === 'gal';
   const inp = gal ? $('#fEsc') : $('#fCam'); inp.value = ''; inp.click(); }
-function galBtn(cat, veic) { const g = document.createElement('button'); g.type = 'button'; g.className = 'sg'; g.textContent = '🖼'; g.title = 'Da galeria'; g.setAttribute('aria-label', 'Da galeria');
+function galBtn(cat, veic) { const g = document.createElement('button'); g.type = 'button'; g.className = 'sg'; g.append(ico('gal')); g.title = 'Da galeria'; g.setAttribute('aria-label', 'Da galeria');
   g.onclick = ev => { ev.stopPropagation(); tiraFoto(cat, veic, 'gal'); }; return g; }
 function chaveFonte(id) {
   const w = document.createElement('div'); w.className = 'chave';
@@ -627,7 +636,7 @@ async function gravarAudio(veic) {
     gravando = { rec, veic, tm: setInterval(() => { const s = Math.round((Date.now() - ini) / 1000);
       const el = document.querySelector(`[data-aud="${veic}"]`); if (!el) return; el.classList.add('rec');
       const t = `Gravando ${veic ? veic + ' ' : ''}${Math.floor(s/60)}:${pad(s%60)} · parar`;
-      const sp = el.querySelector('span'); sp ? sp.textContent = t : el.textContent = t; }, 500) };
+      const sp = el.querySelector('.cnt'); if (sp) sp.textContent = t; else comIco(el, 'mic', t); }, 500) };
   } catch (e) { toast('Microfone negado ou indisponível'); }
 };
 async function limpaRascunho() { const ks = (await all('meta')).filter(m => m.k.startsWith('ra:')).map(m => m.k); for (const k of ks) await del('meta', k); }
