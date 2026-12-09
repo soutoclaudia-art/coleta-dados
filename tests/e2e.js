@@ -33,7 +33,7 @@ const idb = (p, fn) => p.evaluate(fn);
   await p.click('#abas [data-a="equipe"]'); await p.click('#bFotosCel'); await p.waitForTimeout(300); await p.click('#confSim'); await p.waitForTimeout(1200);
   ok(dls.some(n => n.includes('V1_frente_01')), 'botão Fotos na Galeria salva as fotos'); await p.click('#abas [data-a="veic"]');
   ok((await itens()).every(i => i.gps && i.gps.lat), 'foto leva a coordenada do local marcado');
-  await p.click('.seqb'); await p.waitForTimeout(1500);
+  await p.click('.veic .seqb'); await p.waitForTimeout(1500);
   ok((await p.textContent('#csT')).includes('Traseira'), 'sequência começa no primeiro quadro que falta');
   await p.click('#csDisp'); await p.waitForTimeout(1500); await p.click('#csX'); await p.waitForTimeout(800);
   ok((await itens()).some(i => i.nome.startsWith('V1_traseira')), 'foto da sequência salva');
