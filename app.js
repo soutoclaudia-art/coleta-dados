@@ -263,8 +263,8 @@ async function telaOc(id) {
         const pk = `${id}-${f.k}`, np = contagem(o, its, pk);
         for (let q = 1; q <= np; q++) {
           const fid = pk + q, mine = its.filter(i => blocoDe(i) === fid);
-          const st = subTitulo(`${f.titulo} ${q}`);
-          { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = () => removeBloco(pk, q, `${f.titulo} ${q} ${id}`); st.append(x); }
+          const st = subTitulo(`${f.titulo} ${romano(q)} de ${id}`);
+          { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = () => removeBloco(pk, q, `${f.titulo} ${romano(q)} de ${id}`); st.append(x); }
           corpo.append(caixaPessoa(st, secao(fid, f.slots, mine, true), 'pass'));
         }
         const add = document.createElement('button'); add.className = 'btn sec addb sub'; add.textContent = `+ ${f.titulo} ${id}`;
@@ -489,6 +489,7 @@ function campo(rot, val, salva, num) {
   const i = document.createElement('input'); i.type = 'text'; i.value = val || ''; if (num) { i.inputMode = 'decimal'; i.placeholder = '0,00'; }
   i.onchange = () => salva(i.value.trim()); l.append(sp, i); return l;
 }
+const romano = n => { let r = ''; for (const [v, l] of [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]) while (n >= v) { r += l; n -= v; } return r; };
 function subTitulo(t) { const h = document.createElement('h4'); h.className = 'subt'; h.append(ico('pes')); const sp = document.createElement('span'); sp.textContent = t; h.append(sp); return h; }
 function caixaPessoa(h, partes, tipo) { const d = document.createElement('div'); d.className = 'pessoa ' + tipo; d.append(h, ...partes); return d; }
 function secao(id, slots, mine, audio, seq) {
@@ -534,7 +535,7 @@ async function removeBloco(k, num, rotulo) {
   }
   if (o.amarracao) o.amarracao.pontos.forEach(p => { if (p.veic === id) p.veic = ''; });
   o.blocos = { ...(o.blocos || { V: o.veiculos || 0 }), [k]: Math.max(0, n - 1) };
-  o.dadosSujos = true; vAberto[o.id] = null; await put('ocorrencias', o);
+  o.dadosSujos = true; vAberto[o.id] = k.includes('-') ? k.split('-')[0] : null; await put('ocorrencias', o);
   toast(`${rotulo} removido` + (doDrive ? '; sai do Drive na próxima sincronização' : ''), 4000); await telaOc(o.id); if (doDrive) sincroniza(true);
 }
 async function mudaBloco(k, d, abrir) {
