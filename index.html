@@ -146,6 +146,7 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
 #camSeq{position:fixed;inset:0;background:#000;z-index:40;display:grid;grid-template-columns:auto minmax(0,1fr)}
 #camSeq video{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;background:#000}
 #camSeq.flash video{opacity:.3}
+#seqTela{position:fixed;inset:0;z-index:45;background:var(--top);display:flex;flex-direction:column}#stGo{flex:1;border:0;background:transparent;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}#stGo b{font-size:64px;color:var(--acc)}#stGo small{font-size:18px;opacity:.85}#stPara{margin:0 16px calc(env(safe-area-inset-bottom) + 16px);min-height:52px;border:2px solid #fff;border-radius:12px;background:transparent;color:#fff;font-size:17px;font-weight:700}
 /* celular em pé no app, mas a foto é tirada com o celular deitado (topo para a esquerda): a faixa da esquerda vira a de baixo e o texto é escrito girado */
 .cspanel{writing-mode:vertical-rl;background:#000;border-left:0;border-right:4px solid var(--acc);display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom) 8px;color:#fff}
 .csinfo{text-align:center}.csinfo b{display:block;font-size:22px;line-height:1.2}.csinfo small{display:block;font-size:16px;color:#ffd84d;font-weight:700}
@@ -250,7 +251,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 60</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 61</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>
@@ -293,6 +294,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
 </div></div>
 
 <div id="camSeq" class="hide"><div class="cspanel"><div class="csinfo"><b id="csT"></b><small id="csN"></small></div><div class="csctl"><button id="csX">Fechar</button><button id="csDisp" aria-label="Fotografar"></button><button id="csPula">Pular</button></div></div><video id="csV" playsinline muted autoplay></video></div>
+<div id="seqTela" class="hide"><button id="stGo"><b id="stN">2 de 4</b><small>toque para a próxima foto</small></button><button id="stPara">Parar</button></div>
 <div id="trava" class="hide"><div class="tv"><h2>COLETA DADOS</h2><p>Digite o PIN para abrir</p>
   <input type="password" id="tPin" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="PIN"><button class="btn" id="tOk">Entrar</button><p id="tMsg"></p></div></div>
 <div id="toast"></div>
