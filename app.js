@@ -724,14 +724,31 @@ async function pastaMae() {
   const nid = j.files && j.files[0] ? j.files[0].id : await criaPasta(nome, null);
   localStorage.setItem('pastaMaeId', nid); localStorage.setItem('pastaMaeNome', nome); return nid;
 }
-async function upload(meta, blob, fileId) {
-  const ini = await api(fileId ? `${UP}/${fileId}?uploadType=resumable` : `${UP}?uploadType=resumable&fields=id`, {
-    method: fileId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': blob.type || 'application/octet-stream' },
-    body: JSON.stringify(fileId ? {} : meta) });
-  const loc = ini.headers.get('Location'); if (!loc) throw new Error('Drive não devolveu URL de envio');
-  const r = await fetch(loc, { method: 'PUT', body: blob });
-  if (!r.ok) throw new Error(`Envio falhou (${r.status})`);
-  return (await r.json()).id;
+// envio retomável: guarda a URL da sessão (st.sess) e retoma do ponto em que parou; se a sessão já tinha terminado, só pega o id (sem duplicar)
+const PEDACO = 2 * 1024 * 1024; // múltiplo de 256 KiB
+const fimRange = r => { const m = (r.headers.get('Range') || '').match(/bytes=0-(\d+)/); return m ? +m[1] + 1 : 0; };
+async function upload(meta, blob, fileId, st, salva) {
+  const tam = blob.size; let pos = 0, loc = st && st.sess;
+  if (loc) { try {
+      const r = await fetch(loc, { method: 'PUT', headers: { 'Content-Range': `bytes */${tam}` } });
+      if (r.status === 200 || r.status === 201) { const id = (await r.json()).id; if (st) { st.sess = null; if (salva) await salva(); } return id; }
+      if (r.status === 308) pos = fimRange(r); else loc = null;
+    } catch (e) { loc = null; } }
+  if (!loc) {
+    const ini = await api(fileId ? `${UP}/${fileId}?uploadType=resumable` : `${UP}?uploadType=resumable&fields=id`, {
+      method: fileId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': blob.type || 'application/octet-stream', 'X-Upload-Content-Length': String(tam) },
+      body: JSON.stringify(fileId ? {} : meta) });
+    loc = ini.headers.get('Location'); if (!loc) throw new Error('Drive não devolveu URL de envio');
+    pos = 0; if (st) { st.sess = loc; if (salva) await salva(); }
+  }
+  for (;;) {
+    const fim = Math.min(pos + PEDACO, tam);
+    const r = await fetch(loc, { method: 'PUT', headers: tam ? { 'Content-Range': `bytes ${pos}-${fim - 1}/${tam}` } : {}, body: blob.slice(pos, fim) });
+    if (r.status === 308) { const np = fimRange(r); pos = np > pos ? np : fim; continue; }
+    if (r.status === 404 || r.status === 410) { if (st) { st.sess = null; if (salva) await salva(); } throw new Error('Sessão de envio expirou; tente de novo'); }
+    if (!r.ok) throw new Error(`Envio falhou (${r.status})`);
+    const id = (await r.json()).id; if (st) { st.sess = null; if (salva) await salva(); } return id;
+  }
 }
 async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
@@ -782,7 +799,7 @@ async function sincroniza(auto) {
       else if (o.renomear) { await api(`${DRV}/${o.pastaId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nomePasta(o) }) }); o.renomear = false; await put('ocorrencias', o); }
       for (const it of its) {
         b.textContent = `Enviando ${++n} de ${tot}…`;
-        it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob);
+        it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, null, it, () => put('itens', it));
         it.enviado = true; await put('itens', it);
       }
       const dados = new Blob([JSON.stringify(await montaDados(o), null, 2)], { type: 'application/json' });
