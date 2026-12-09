@@ -234,6 +234,9 @@ async function telaOc(id) {
   const T = TIPOS[tipoDe(o)];
   { const m = o.id.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)(\d\d)/); $('#ttl').textContent = m ? `${T.nome} · ${m[3]}/${m[2]} ${m[4]}:${m[5]}` : T.nome; }
   if (!g) $('#gpsLocal').textContent = `GPS do local ainda não marcado (fique no ${T.dica} e toque acima).`;
+  else { const xg = document.createElement('button'); xg.className = 'lnk'; xg.style.color = 'var(--bad)'; xg.textContent = 'Apagar GPS do local';
+    xg.onclick = async () => { if (!await confirma('Apagar o GPS do local?', 'Apagar', 'Cancelar')) return; const oo = await get('ocorrencias', o.id); oo.gps_local = null; oo.dadosSujos = true; await put('ocorrencias', oo); telaOc(o.id); };
+    $('#gpsLocal').append(document.createElement('br'), xg); }
   if (vAberto[o.id] === undefined) { const g0 = T.grupos[0]; const n = contagem(o, its, g0.k); vAberto[o.id] = n ? g0.k + n : null; }
   const B = $('#blocos'); B.textContent = '';
   for (const gr of T.grupos) {
@@ -247,7 +250,7 @@ async function telaOc(id) {
       const fv = (faltando(o, its).find(x => x.id === id) || { f: [] }).f;
       if (fv.length) { const w = document.createElement('em'); w.className = 'falta'; w.textContent = `falta ${fv.length}`; sm.append(' · ', w); }
       h.append(sm);
-      if (!fam.length && v === n) { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = ev => { ev.stopPropagation(); mudaBloco(gr.k, -1); }; h.append(x); }
+      { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = ev => { ev.stopPropagation(); removeBloco(gr.k, v, gr.veiculo ? id : `${gr.titulo} ${v}`); }; h.append(x); }
       h.onclick = () => { vAberto[o.id] = vAberto[o.id] === id ? null : id; telaOc(o.id); };
       const corpo = document.createElement('div'); corpo.className = 'corpo';
       corpo.append(...secao(id, gr.slots, its.filter(i => blocoDe(i) === id), !gr.veiculo, gr.veiculo));
@@ -257,7 +260,7 @@ async function telaOc(id) {
         for (let q = 1; q <= np; q++) {
           const fid = pk + q, mine = its.filter(i => blocoDe(i) === fid);
           const st = subTitulo(`${f.titulo} ${q} ${id}`);
-          if (!mine.length && q === np) { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = () => mudaBloco(pk, -1); st.append(x); }
+          { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = () => removeBloco(pk, q, `${f.titulo} ${q} ${id}`); st.append(x); }
           corpo.append(st, ...secao(fid, f.slots, mine, true));
         }
         const add = document.createElement('button'); add.className = 'btn sec addb sub'; add.textContent = `+ ${f.titulo} ${id}`;
@@ -433,6 +436,8 @@ function cardAmarracao(o, its) {
       if (!ocAtual || ocAtual.id !== ocId) return; await amSalva(x => { x.gps = x.gps || {}; x.gps[k] = gg; });
       toast(`${r} marcado (±${gg.precisao_m} m)`); refaz(ocId); };
     gw.append(b);
+    if (g) { const xg = document.createElement('button'); xg.className = 'amfoto'; xg.style.color = 'var(--bad)'; xg.style.borderColor = 'var(--bad)'; xg.textContent = `Apagar ${r}`;
+      xg.onclick = async () => { if (!await confirma(`Apagar ${r}?`, 'Apagar', 'Cancelar')) return; await amSalva(x => { if (x.gps) delete x.gps[k]; }); refaz(o.id); }; gw.append(xg); }
   }
   c.append(gw);
   const gd = document.createElement('p'); gd.className = 'amdica'; gd.textContent = 'O GPS só ajuda a achar o lugar depois (erra uns 5 m). A medida de verdade é sempre a da trena, a partir da marca de giz.'; c.append(gd);
@@ -498,6 +503,29 @@ function secao(id, slots, mine, audio, seq) {
   const extra = mine.filter(i => !slots.some(([c]) => c === i.cat));
   if (extra.length) out.push(miniaturas(extra));
   return out;
+}
+// remove um bloco inteiro (veículo, pessoa, passageiro…) com fotos e áudios; renumera os seguintes (V3 vira V2)
+async function removeBloco(k, num, rotulo) {
+  const o = await get('ocorrencias', ocAtual.id); let its = await itensDe(o.id);
+  const id = k + num, fam = its.filter(i => daFamilia(blocoDe(i), id)), env = fam.filter(i => i.enviado && i.driveId);
+  if (!await confirma(fam.length ? `Remover ${rotulo} e ${fam.length} foto(s)/áudio(s) dele(a)?` + (fam.length > env.length ? `\n${fam.length - env.length} ainda NÃO foram enviados ao Drive e se perdem.` : '') : `Remover ${rotulo}?`, 'Remover', 'Cancelar')) return;
+  let doDrive = false;
+  if (env.length) doDrive = await confirma(`Remover também do Drive os ${env.length} arquivo(s) já enviados?\n\n"Do Drive também": vão para a lixeira do Drive (recupera em até 30 dias).\n"Só do celular": continuam no Drive.`, 'Do Drive também', 'Só do celular');
+  if (doDrive) { const L = JSON.parse(localStorage.getItem('lixoDrive') || '[]'); env.forEach(i => L.push(i.driveId)); localStorage.setItem('lixoDrive', JSON.stringify(L)); }
+  for (const i of fam) await del('itens', i.id);
+  const n = contagem(o, its, k); o.blocos = o.blocos || { V: o.veiculos || 0 }; for (const kk of Object.keys(o.blocos)) if (kk.startsWith(id + '-')) delete o.blocos[kk];
+  for (let j = num + 1; j <= n; j++) { const ant = k + j, novo = k + (j - 1);
+    for (const i of its.filter(x => daFamilia(blocoDe(x), ant))) {
+      const b0 = blocoDe(i), b1 = novo + b0.slice(ant.length), nome = i.nome.startsWith(b0 + '_') ? b1 + i.nome.slice(b0.length) : i.nome;
+      await del('itens', i.id); await put('itens', { ...i, id: `${o.id}/${nome}`, bloco: b1, veic: undefined, nome, renomearDrive: i.enviado ? true : i.renomearDrive });
+    }
+    const bl = o.blocos || {}; for (const kk of Object.keys(bl)) if (kk.startsWith(ant + '-')) { bl[novo + kk.slice(ant.length)] = bl[kk]; delete bl[kk]; }
+    if (o.amarracao) o.amarracao.pontos.forEach(p => { if (p.veic === ant) p.veic = novo; });
+  }
+  if (o.amarracao) o.amarracao.pontos.forEach(p => { if (p.veic === id) p.veic = ''; });
+  o.blocos = { ...(o.blocos || { V: o.veiculos || 0 }), [k]: Math.max(0, n - 1) };
+  o.dadosSujos = true; vAberto[o.id] = null; await put('ocorrencias', o);
+  toast(`${rotulo} removido` + (doDrive ? '; sai do Drive na próxima sincronização' : ''), 4000); await telaOc(o.id); if (doDrive) sincroniza(true);
 }
 async function mudaBloco(k, d, abrir) {
   const o = await get('ocorrencias', ocAtual.id); const its = await itensDe(o.id);
@@ -837,6 +865,9 @@ async function sincroniza(auto) {
       if (!its.length && !o.dadosSujos) continue;
       if (!o.pastaId) { o.pastaId = await criaPasta(nomePasta(o), mae); await put('ocorrencias', o); }
       else if (o.renomear) { await api(`${DRV}/${o.pastaId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nomePasta(o) }) }); o.renomear = false; await put('ocorrencias', o); }
+      for (const it of (await itensDe(o.id)).filter(i => i.enviado && i.renomearDrive && i.driveId)) {
+        try { await api(`${DRV}/${it.driveId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: it.nome }) }); } catch (e) { if (!/Drive 404/.test(e.message)) throw e; }
+        it.renomearDrive = false; await put('itens', it); }
       for (const it of its) {
         b.textContent = `Enviando ${++n} de ${tot}…`;
         it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, null, it, () => put('itens', it));
