@@ -139,7 +139,7 @@ details.avisos div{padding:4px 0;border-top:1px solid #e0c766}
 .sheet h4{margin:16px 0 4px;color:var(--top);font-size:17px}
 .sheet img,.sheet audio{width:100%;border-radius:10px;margin:8px 0}
 .sheet p{margin:6px 0;font-size:14px;color:var(--mut)}
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%);background:#000;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;font-weight:600;display:none;z-index:30;max-width:92vw;border:2px solid var(--acc)}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 160px);transform:translateX(-50%);background:#000;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;font-weight:600;display:none;z-index:30;max-width:92vw;border:2px solid var(--acc)}
 input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-height:50px;letter-spacing:.3em}
 .ck{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--ink);font-weight:600}.ck input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--top)}
 .seqb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0 0 10px;border-radius:12px;border:2px solid var(--acc2);background:var(--acc);color:#000;font-size:16px;font-weight:800}
@@ -153,11 +153,16 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
 #trava{position:fixed;inset:0;background:var(--top);z-index:60;display:flex;align-items:center;justify-content:center;padding:24px}
 .tv{background:var(--card);border-radius:18px;padding:22px;width:100%;max-width:360px;border-top:6px solid var(--acc);text-align:center}.tv h2{margin:0 0 6px;color:var(--top)}.tv input{text-align:center;margin:10px 0}#tMsg{color:var(--bad);font-weight:700}
 header{flex-wrap:wrap}
-#pulos{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;margin:6px -4px 0;padding-bottom:2px;scrollbar-width:none}#pulos::-webkit-scrollbar{display:none}
-#pulos button{flex:1 0 auto;min-height:40px;padding:0 10px;border-radius:20px;border:2px solid #ffffff99;background:transparent;color:#fff;font-size:15px;font-weight:700}
-#pulos button:active{background:var(--acc);color:#000;border-color:var(--acc)}
-#cOc,#tBlocos,#tLocal,#amarr,#dEquipe{scroll-margin-top:130px}
-.foot{display:flex;gap:10px}.foot .btn{margin:0}#bInicio{flex:0 0 34%;max-width:200px}
+.fbot{display:flex;gap:10px;max-width:720px;margin:0 auto}.foot .btn{margin:0;min-height:52px}#bInicio{flex:0 0 34%;max-width:200px}
+.foot{padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
+#abas{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;max-width:720px;margin:8px auto 0}
+#abas button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;border:0;border-radius:12px;background:transparent;color:var(--mut);font-size:12.5px;font-weight:800;padding:4px 0}
+#abas button .ic{width:26px;height:26px}
+#abas button.on{background:var(--top);color:#fff}#abas button.on .ic{color:var(--acc)}
+#abas i{position:absolute;top:2px;right:8px;min-width:20px;height:20px;border-radius:10px;background:var(--bad);color:#fff;font-style:normal;font-size:12px;line-height:20px;text-align:center;padding:0 5px;display:none}
+#abas i.v{display:block}
+#vOc .aba{display:none}#vOc .aba.on{display:block}
+main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
 .veic:not(.fechado) h3{background:var(--top);color:#fff;margin:-6px -12px 12px;padding:0 12px;border-radius:13px 13px 0 0}
 .veic:not(.fechado) h3 small{color:#dbe4f0}.veic:not(.fechado) h3::after{color:var(--acc)}.veic:not(.fechado) h3 button{color:#ffb4ab}.veic:not(.fechado) h3 em.falta{color:#ffd84d}
 .veic.fechado{border-left:8px solid var(--top)}
@@ -166,8 +171,7 @@ header{flex-wrap:wrap}
 </style>
 </head>
 <body>
-<header><button id="bBack" class="hide hb" aria-label="Voltar ao início"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ttl">COLETA DADOS</h1><button id="bCfg" class="hb" aria-label="Configuração"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
-<nav id="pulos" class="hide"><button data-p="cOc">Km</button><button data-p="tBlocos" id="pV">Veículos</button><button data-p="tLocal">Local</button><button data-p="amarr" id="pAm">Amarração</button><button data-p="dEquipe">Equipe</button></nav></header>
+<header><button id="bBack" class="hide hb" aria-label="Voltar ao início"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ttl">COLETA DADOS</h1><button id="bCfg" class="hb" aria-label="Configuração"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button></header>
 <main>
   <div class="bar"><span id="net" class="pill">…</span><span id="gps" class="pill">GPS …</span><span id="pend" class="pill">0 pendentes</span></div>
   <p id="uenv"></p><div id="alerta" class="avisos hide"></div>
@@ -178,6 +182,8 @@ header{flex-wrap:wrap}
   </section>
 
   <section id="vOc" class="hide">
+   <div class="aba" data-aba="local">
+    <details id="avisos" class="avisos hide"></details>
     <div class="card" id="cOc">
       <h2 class="sec-t">Ocorrência</h2>
       <button class="btn" id="bGpsLocal">Marcar GPS do local</button>
@@ -191,9 +197,6 @@ header{flex-wrap:wrap}
       </div>
       <p id="kmSug" class="hide"></p>
     </div>
-    <h2 class="sec-t" id="tBlocos">Veículos e pessoas</h2>
-    <details id="avisos" class="avisos hide"></details>
-    <div id="blocos"></div>
     <h2 class="sec-t" id="tLocal">Fotos e áudio do local</h2>
     <div class="card">
       <div class="grid" id="gLocal">
@@ -203,8 +206,12 @@ header{flex-wrap:wrap}
       <button class="lnkb" id="bAudImp"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg></span>Importar áudio (WhatsApp ou arquivo)</button>
       <div id="secoes"></div>
     </div>
-    <div id="amarr"></div>
-    <details class="card dobra" id="dEquipe"><summary>Equipe <small id="resumoEq"></small></summary>
+   </div>
+   <div class="aba" data-aba="veic"><h2 class="sec-t">Veículos</h2><div id="blocosV"></div></div>
+   <div class="aba" data-aba="pess"><h2 class="sec-t">Pessoas</h2><div id="blocosP"></div></div>
+   <div class="aba" data-aba="amarr"><div id="amarr"></div></div>
+   <div class="aba" data-aba="equipe">
+    <details class="card dobra" id="dEquipe" open><summary>Equipe <small id="resumoEq"></small></summary>
       <p id="resp" class="nota"></p>
       <label for="sApoio">Apoio (pode escolher vários)</label>
       <select id="sApoio" class="selc"></select>
@@ -217,16 +224,18 @@ header{flex-wrap:wrap}
     <h2 class="sec-t">Cópia no celular</h2>
     <div class="row" style="margin-top:0"><button class="btn sec" id="bFotosCel">Fotos na Galeria</button><button class="btn sec" id="bZip">Tudo em ZIP</button></div>
     <div class="row" style="margin-top:10px"><button class="btn red" id="bApagaOc">Apagar do celular</button></div>
+   </div>
   </section>
 </main>
-<div class="foot"><button class="btn sec hide" id="bInicio">Início</button><button class="btn dark" id="bSync">Sincronizar com o Drive</button></div>
+<div class="foot"><div class="fbot"><button class="btn sec hide" id="bInicio">Início</button><button class="btn dark" id="bSync">Enviar ao Drive</button></div>
+<nav id="abas" class="hide"><button data-a="local"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.4-7-11a7 7 0 0 1 14 0c0 4.6-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>Local<i></i></button><button data-a="veic"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM5 11h14"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg></span>Veículos<i></i></button><button data-a="pess"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6"/></svg></span>Pessoas<i></i></button><button data-a="amarr"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16M4 20l12-10"/><circle cx="16" cy="10" r="2"/></svg></span>Amarração<i></i></button><button data-a="equipe"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.8 3.5-5.5 6.5-5.5s5.7 1.7 6.5 5.5M15.5 14.5c2.8 0 5 1.5 6 4.5"/></svg></span>Equipe<i></i></button></nav></div>
 
 <input type="file" id="fCam" accept="image/*" capture="environment" class="hide">
 <input type="file" id="fEsc" accept="image/*" multiple class="hide">
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 46</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 47</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>

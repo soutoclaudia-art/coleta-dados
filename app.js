@@ -152,13 +152,16 @@ function gpsUmaVez(maxAge) { return new Promise(r => { if (!navigator.geolocatio
   $('#gps').textContent = 'GPS buscando…'; $('#gps').className = 'pill';
   navigator.geolocation.getCurrentPosition(p => { const c = p.coords;
       fix = { lat: +c.latitude.toFixed(6), lon: +c.longitude.toFixed(6), precisao_m: Math.round(c.accuracy), rumo: null, velocidade_kmh: null, em: Date.now() };
-      $('#gps').textContent = `GPS ±${fix.precisao_m} m (desligado)`; $('#gps').className = 'pill ' + (fix.precisao_m <= 50 ? 'on' : ''); r(p); },
+      $('#gps').textContent = `GPS ±${fix.precisao_m} m`; $('#gps').className = 'pill ' + (fix.precisao_m <= 50 ? 'on' : ''); r(p); },
     e => { $('#gps').textContent = e.code === 1 ? 'GPS negado' : 'GPS sem sinal'; $('#gps').className = 'pill off'; r(null); },
     { enableHighAccuracy: true, timeout: 20000, maximumAge: maxAge || 3000 }); }); }
 const fixAtual = () => fix && Date.now() - fix.em < 120000 ? { ...fix, em: undefined } : null;
 
 /* ---------- estado/telas ---------- */
 let ocAtual = null;
+const abaAtual = {}; // ocorrência -> aba (local, veic, pess, amarr, equipe)
+function mostraAba(id) { const a = abaAtual[id] || 'local';
+  document.querySelectorAll('#vOc .aba').forEach(x => x.classList.toggle('on', x.dataset.aba === a)); document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.a === a)); }
 const vAberto = {}; // ocorrência -> bloco aberto (ex.: 'V1')
 const urls = [];
 function limpaUrls() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
@@ -180,7 +183,7 @@ async function atualizaBarra() {
 
 async function telaHome() {
   ocAtual = null; limpaUrls(); gpsStop(); fix = null; try { localStorage.removeItem('ocAberta'); } catch (e) {}
-  $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide'); $('#bInicio').classList.add('hide'); $('#pulos').classList.add('hide'); $('#uenv').classList.remove('hide');
+  $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide'); $('#bInicio').classList.add('hide'); $('#abas').classList.add('hide'); $('#uenv').classList.remove('hide');
   $('#ttl').textContent = 'COLETA DADOS';
   const ocs = (await all('ocorrencias')).sort((a, b) => b.criada.localeCompare(a.criada));
   const its = await all('itens'); const L = $('#lista'); L.textContent = '';
@@ -223,7 +226,7 @@ async function novaOc(tipo) {
 async function telaOc(id) {
   limpaUrls();
   const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; if (!fix) { $('#gps').textContent = 'GPS só no toque'; $('#gps').className = 'pill'; } try { localStorage.setItem('ocAberta', id); } catch (e) {}
-  $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide'); $('#bInicio').classList.remove('hide'); $('#pulos').classList.remove('hide'); $('#uenv').classList.add('hide');
+  $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide'); $('#bInicio').classList.remove('hide'); $('#abas').classList.remove('hide'); $('#uenv').classList.add('hide');
   $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
   all('ocorrencias').then(os => { const dl = $('#dlApoio'); dl.textContent = ''; [...new Set(os.map(x => x.apoio).filter(Boolean))].forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); });
   const g = o.gps_local;
@@ -238,8 +241,9 @@ async function telaOc(id) {
     xg.onclick = async () => { if (!await confirma('Apagar o GPS do local?', 'Apagar', 'Cancelar')) return; const oo = await get('ocorrencias', o.id); oo.gps_local = null; oo.dadosSujos = true; await put('ocorrencias', oo); telaOc(o.id); };
     $('#gpsLocal').append(document.createElement('br'), xg); }
   if (vAberto[o.id] === undefined) { const g0 = T.grupos[0]; const n = contagem(o, its, g0.k); vAberto[o.id] = n ? g0.k + n : null; }
-  const B = $('#blocos'); B.textContent = '';
+  const BV = $('#blocosV'), BP = $('#blocosP'); BV.textContent = ''; BP.textContent = '';
   for (const gr of T.grupos) {
+    const B = gr.veiculo ? BV : BP;
     const n = contagem(o, its, gr.k);
     for (let v = 1; v <= n; v++) {
       const id = gr.k + v, fam = its.filter(i => daFamilia(blocoDe(i), id));
@@ -272,13 +276,18 @@ async function telaOc(id) {
     add.onclick = () => mudaBloco(gr.k, 1); B.append(add);
   }
   const AMR = $('#amarr'); AMR.textContent = ''; if (tipoDe(o) === 'acidente') { AMR.append(cardAmarracao(o, its)); }
-  $('#tBlocos').textContent = tipoDe(o) === 'acidente' ? 'Veículos e pessoas' : 'Pessoas e veículos'; $('#pV').textContent = tipoDe(o) === 'acidente' ? 'Veículos' : 'Pessoas'; $('#pAm').classList.toggle('hide', tipoDe(o) !== 'acidente');
+  { const ac = tipoDe(o) === 'acidente', fl0 = faltando(o, its), soma = f => fl0.filter(f).reduce((n, x) => n + x.f.length, 0);
+    $('#abas [data-a="amarr"]').classList.toggle('hide', !ac); $('#abas').style.gridTemplateColumns = `repeat(${ac ? 5 : 4},1fr)`;
+    const bd = { local: soma(x => x.id === 'Local'), veic: soma(x => /^V\d/.test(x.id)), pess: soma(x => x.id !== 'Local' && !/^V\d/.test(x.id)) };
+    document.querySelectorAll('#abas button').forEach(b => { const i = b.querySelector('i'), v = bd[b.dataset.a] || 0; i.textContent = v; i.classList.toggle('v', v > 0); });
+    mostraAba(o.id); }
   $('#resumoEq').textContent = o.apoio ? `${o.apoio.split(';').filter(x => x.trim()).length} de apoio` : '';
   const AV = $('#avisos'); AV.textContent = '';
   const fl = faltando(o, its);
   if (fl.length) { const ag = {}; fl.forEach(x => (ag[x.id] = ag[x.id] || []).push(...x.f));
-    const t = document.createElement('summary'); t.textContent = `⚠ Fotos faltando: ${fl.reduce((n, x) => n + x.f.length, 0)} (toque para ver; não obrigatório)`; AV.append(t);
-    for (const [k, v] of Object.entries(ag)) { const d = document.createElement('div'); d.textContent = `${k}: ${v.join(', ')}`; AV.append(d); }
+    const t = document.createElement('summary'); t.textContent = `⚠ Pendências: ${fl.reduce((n, x) => n + x.f.length, 0)} foto(s) faltando (toque para ver; não obrigatório)`; AV.append(t);
+    for (const [k, v] of Object.entries(ag)) { const d = document.createElement('div'); d.textContent = `${k}: ${v.join(', ')}`; d.style.cursor = 'pointer'; d.style.minHeight = '40px';
+      if (k !== 'Local') { d.textContent += '  ›'; d.onclick = () => { abaAtual[o.id] = /^V\d/.test(k) ? 'veic' : 'pess'; vAberto[o.id] = k; telaOc(o.id); scrollTo(0, 0); }; } AV.append(d); }
     AV.classList.remove('hide'); } else AV.classList.add('hide');
   // local
   const gerais = its.filter(i => !blocoDe(i));
@@ -968,7 +977,7 @@ $('#csDisp').onclick = async () => {
 /* ---------- eventos ---------- */
 $('#bZip').onclick = exportaZip;
 $('#bInicio').onclick = () => $('#bBack').click();
-document.querySelectorAll('#pulos button').forEach(b => b.onclick = () => { const el = document.getElementById(b.dataset.p); if (el && el.tagName === 'DETAILS') el.open = true; el && el.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+document.querySelectorAll('#abas button').forEach(b => b.onclick = () => { if (!ocAtual) return; abaAtual[ocAtual.id] = b.dataset.a; mostraAba(ocAtual.id); scrollTo(0, 0); });
 $('#bFotosCel').onclick = async () => { if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id);
   const fs = (await itensDe(o.id)).filter(i => i.mime.startsWith('image/') && !i.limpo && !i.importado);
   if (!fs.length) return toast('Nenhuma foto tirada pelo app nesta ocorrência');
