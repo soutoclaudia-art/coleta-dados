@@ -277,7 +277,7 @@ async function telaOc(id) {
   }
   const AMR = $('#amarr'); AMR.textContent = ''; if (tipoDe(o) === 'acidente') { AMR.append(cardAmarracao(o, its)); }
   { const ac = tipoDe(o) === 'acidente', fl0 = faltando(o, its), soma = f => fl0.filter(f).reduce((n, x) => n + x.f.length, 0);
-    $('#abas [data-a="amarr"]').classList.toggle('hide', !ac); $('#abas').style.gridTemplateColumns = `repeat(${ac ? 5 : 4},1fr)`;
+    $('#abas [data-a="amarr"]').classList.toggle('hide', !ac); $('#lPess').textContent = ac ? 'Testemunhas' : 'Pessoas'; $('#tPess').textContent = ac ? 'Testemunhas' : 'Pessoas'; $('#abas').style.gridTemplateColumns = `repeat(${ac ? 5 : 4},1fr)`;
     const bd = { local: soma(x => x.id === 'Local'), veic: soma(x => /^V\d/.test(x.id)), pess: soma(x => x.id !== 'Local' && !/^V\d/.test(x.id)) };
     document.querySelectorAll('#abas button').forEach(b => { const i = b.querySelector('i'), v = bd[b.dataset.a] || 0; i.textContent = v; i.classList.toggle('v', v > 0); });
     mostraAba(o.id); }

@@ -159,6 +159,7 @@ header{flex-wrap:wrap}
 #abas button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;border:0;border-radius:12px;background:transparent;color:var(--mut);font-size:12.5px;font-weight:800;padding:4px 0}
 #abas button .ic{width:26px;height:26px}
 #abas button.on{background:var(--top);color:#fff}#abas button.on .ic{color:var(--acc)}
+#abas b{font-weight:800;font-size:11.5px;letter-spacing:-.3px}
 #abas i{position:absolute;top:2px;right:8px;min-width:20px;height:20px;border-radius:10px;background:var(--bad);color:#fff;font-style:normal;font-size:12px;line-height:20px;text-align:center;padding:0 5px;display:none}
 #abas i.v{display:block}
 #vOc .aba{display:none}#vOc .aba.on{display:block}
@@ -213,7 +214,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
     </div>
    </div>
    <div class="aba" data-aba="veic"><h2 class="sec-t">Veículos</h2><div id="blocosV"></div></div>
-   <div class="aba" data-aba="pess"><h2 class="sec-t">Pessoas</h2><div id="blocosP"></div></div>
+   <div class="aba" data-aba="pess"><h2 class="sec-t" id="tPess">Pessoas</h2><div id="blocosP"></div></div>
    <div class="aba" data-aba="amarr"><div id="amarr"></div></div>
    <div class="aba" data-aba="equipe">
     <details class="card dobra" id="dEquipe" open><summary>Equipe <small id="resumoEq"></small></summary>
@@ -233,14 +234,14 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
   </section>
 </main>
 <div class="foot"><div class="fbot"><button class="btn sec hide" id="bInicio">Início</button><button class="btn dark" id="bSync">Enviar ao Drive</button></div>
-<nav id="abas" class="hide"><button data-a="local"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.4-7-11a7 7 0 0 1 14 0c0 4.6-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>Local<i></i></button><button data-a="veic"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM5 11h14"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg></span>Veículos<i></i></button><button data-a="pess"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6"/></svg></span>Pessoas<i></i></button><button data-a="amarr"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16M4 20l12-10"/><circle cx="16" cy="10" r="2"/></svg></span>Amarração<i></i></button><button data-a="equipe"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.8 3.5-5.5 6.5-5.5s5.7 1.7 6.5 5.5M15.5 14.5c2.8 0 5 1.5 6 4.5"/></svg></span>Equipe<i></i></button></nav></div>
+<nav id="abas" class="hide"><button data-a="local"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.4-7-11a7 7 0 0 1 14 0c0 4.6-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>Local<i></i></button><button data-a="veic"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM5 11h14"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg></span>Veículos<i></i></button><button data-a="pess"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6"/></svg></span><b id="lPess">Pessoas</b><i></i></button><button data-a="amarr"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16M4 20l12-10"/><circle cx="16" cy="10" r="2"/></svg></span>Amarração<i></i></button><button data-a="equipe"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.8 3.5-5.5 6.5-5.5s5.7 1.7 6.5 5.5M15.5 14.5c2.8 0 5 1.5 6 4.5"/></svg></span>Equipe<i></i></button></nav></div>
 
 <input type="file" id="fCam" accept="image/*" capture="environment" class="hide">
 <input type="file" id="fEsc" accept="image/*" multiple class="hide">
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 48</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 49</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>
