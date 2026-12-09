@@ -718,7 +718,7 @@ async function montaDados(o) {
     gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v3',
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     rodovia: o.br || null, km: o.km || null, sentido: o.sentido || null,
-    km_sugerido_gps: (() => { const g = o.gps_local; const s = g && sugereKm(g.lat, g.lon); return s && s.dist <= 500 ? { rodovia: s.br, km: kmTxt(s.km), distancia_eixo_m: Math.round(s.dist), base: 'SNV ' + baseKm.versao } : null; })(),
+    km_sugerido_gps: (() => { const g = o.gps_local; const s = g && sugereKm(g.lat, g.lon); return s && s.dist <= 500 ? { rodovia: s.br, km: kmTxt(s.km), distancia_eixo_m: Math.round(s.dist), sentido_pelo_lado: s.dist >= Math.max(3, g.precisao_m || 10) ? s.lado : null, base: 'SNV ' + baseKm.versao } : null; })(),
     tipo: tipoDe(o), blocos: [...new Set(its.map(blocoDe).filter(Boolean))].sort(),
     legenda_blocos: 'V1 = veículo 1; V1-condutor; V1-pass1 = passageiro 1 do V1; T1 = testemunha; A1 = autor; VIT1 = vítima',
     itens: its.map(i => ({ arquivo: i.nome, bloco: blocoDe(i), categoria: i.cat, descricao: CATS[i.cat] || i.cat, hora: i.ts, gps: i.gps || null, importado: !!i.importado, drive_id: i.driveId || null }))
