@@ -44,7 +44,7 @@ const isoLocal = d => { const o = -d.getTimezoneOffset(), s = o >= 0 ? '+' : '-'
   return `${localStamp(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${s}${pad(Math.floor(Math.abs(o)/60))}:${pad(Math.abs(o)%60)}`; };
 
 const SVG = { cam: '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="4"/>', gal: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
-  mic: '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/>', imp: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', pin: '<path d="M12 21s-7-6.4-7-11a7 7 0 0 1 14 0c0 4.6-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>' };
+  mic: '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/>', imp: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', pes: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6"/>', pin: '<path d="M12 21s-7-6.4-7-11a7 7 0 0 1 14 0c0 4.6-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>' };
 function ico(n) { const sp = document.createElement('span'); sp.className = 'ic'; sp.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SVG[n]}</svg>`; return sp; }
 function comIco(el, n, txt) { el.textContent = ''; el.append(ico(n), document.createTextNode(txt)); return el; }
 function toast(t, ms = 2500) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms); }
@@ -259,13 +259,13 @@ async function telaOc(id) {
       const corpo = document.createElement('div'); corpo.className = 'corpo';
       corpo.append(...secao(id, gr.slots, its.filter(i => blocoDe(i) === id), !gr.veiculo, gr.veiculo));
       for (const f of gr.filhos || []) {
-        if (f.fixo) { const fid = `${id}-${f.fixo}`; corpo.append(subTitulo(`${f.titulo} ${id}`), ...secao(fid, f.slots, its.filter(i => blocoDe(i) === fid), true)); continue; }
+        if (f.fixo) { const fid = `${id}-${f.fixo}`; corpo.append(caixaPessoa(subTitulo(`${f.titulo} do ${id}`), secao(fid, f.slots, its.filter(i => blocoDe(i) === fid), true), 'cond')); continue; }
         const pk = `${id}-${f.k}`, np = contagem(o, its, pk);
         for (let q = 1; q <= np; q++) {
           const fid = pk + q, mine = its.filter(i => blocoDe(i) === fid);
-          const st = subTitulo(`${f.titulo} ${q} ${id}`);
+          const st = subTitulo(`${f.titulo} ${q}`);
           { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = () => removeBloco(pk, q, `${f.titulo} ${q} ${id}`); st.append(x); }
-          corpo.append(st, ...secao(fid, f.slots, mine, true));
+          corpo.append(caixaPessoa(st, secao(fid, f.slots, mine, true), 'pass'));
         }
         const add = document.createElement('button'); add.className = 'btn sec addb sub'; add.textContent = `+ ${f.titulo} ${id}`;
         add.onclick = () => mudaBloco(pk, 1, id); corpo.append(add);
@@ -489,7 +489,8 @@ function campo(rot, val, salva, num) {
   const i = document.createElement('input'); i.type = 'text'; i.value = val || ''; if (num) { i.inputMode = 'decimal'; i.placeholder = '0,00'; }
   i.onchange = () => salva(i.value.trim()); l.append(sp, i); return l;
 }
-function subTitulo(t) { const h = document.createElement('h4'); h.className = 'subt'; h.textContent = t; return h; }
+function subTitulo(t) { const h = document.createElement('h4'); h.className = 'subt'; h.append(ico('pes')); const sp = document.createElement('span'); sp.textContent = t; h.append(sp); return h; }
+function caixaPessoa(h, partes, tipo) { const d = document.createElement('div'); d.className = 'pessoa ' + tipo; d.append(h, ...partes); return d; }
 function secao(id, slots, mine, audio, seq) {
   const sl = document.createElement('div'); sl.className = 'slots';
   const pre = [];
