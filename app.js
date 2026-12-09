@@ -1,0 +1,813 @@
+{
+'use strict';
+const $ = s => document.querySelector(s);
+const CATS = {
+  'frente': 'Frente', 'traseira': 'Traseira', 'lateral-esquerda': 'Lateral esquerda', 'lateral-direita': 'Lateral direita',
+  'cnh': 'Habilitação (CNH)', 'origem': 'Amarração: origem (0,0)', 'ref-a': 'Amarração: ponto A', 'ref-b': 'Amarração: ponto B', 'ponto': 'Amarração: ponto', 'galeria': 'Arquivo importado', 'doc-pessoal': 'Documento pessoal', 'pessoa': 'Foto da pessoa', 'consulta': 'Print de consulta', 'placa': 'Placa',
+  'envolvido-outras': 'Outras fotos do envolvido', 'apreensao': 'Material apreendido', 'local': 'Fotos do local', 'senatran': 'Print da consulta SENATRAN', 'crlv': 'Documento do veículo (CRLV)', 'veiculo-outras': 'Outras fotos do veículo', 'mais-fotos': 'Fotos adicionais',
+  'pista-crescente': 'Pista sentido crescente', 'pista-decrescente': 'Pista sentido decrescente',
+  'outros': 'Outras fotos', 'audio': 'Áudios', 'carro': 'Fotos dos carros', 'documento': 'Documentos'
+};
+const PESSOA = [['doc-pessoal', 'Documento'], ['pessoa', 'Foto']];
+const PESSOA_BOP = [['doc-pessoal', 'Documento'], ['pessoa', 'Foto'], ['consulta', 'Print consulta']];
+const TIPOS = {
+  acidente: { nome: 'Acidente', dica: 'ponto do acidente', iniciais: { V: 1 },
+    grupos: [
+      { k: 'V', nome: 'veículo', titulo: 'V', veiculo: true, slots: [['frente', 'Frente'], ['traseira', 'Traseira'], ['lateral-esquerda', 'Lat. esquerda'], ['lateral-direita', 'Lat. direita'], ['crlv', 'Documento'], ['senatran', 'Print SENATRAN']],
+        filhos: [{ fixo: 'condutor', titulo: 'Condutor', slots: [['cnh', 'Habilitação'], ['pessoa', 'Foto']] },
+                 { k: 'pass', nome: 'passageiro', titulo: 'Passageiro', slots: PESSOA }] },
+      { k: 'T', nome: 'testemunha', titulo: 'Testemunha', slots: PESSOA }],
+    local: [['pista-crescente', 'Pista crescente'], ['pista-decrescente', 'Pista decrescente'], ['outros', 'Outras fotos']] },
+  bop: { nome: 'BOP', dica: 'local da ocorrência', iniciais: { A: 1 },
+    grupos: [
+      { k: 'A', nome: 'autor', titulo: 'Autor', slots: PESSOA_BOP },
+      { k: 'VIT', nome: 'vítima', titulo: 'Vítima', slots: PESSOA_BOP },
+      { k: 'T', nome: 'testemunha', titulo: 'Testemunha', slots: PESSOA_BOP },
+      { k: 'V', nome: 'veículo', titulo: 'V', veiculo: true, slots: [['frente', 'Frente'], ['traseira', 'Traseira'], ['placa', 'Placa'], ['crlv', 'Documento'], ['consulta', 'Print consulta']] }],
+    local: [['apreensao', 'Apreensões'], ['local', 'Fotos do local'], ['outros', 'Outras fotos']] }
+};
+const ESCOLHE = new Set(['senatran', 'consulta']); // prints: abrem a galeria; demais: câmera direto
+const tipoDe = o => TIPOS[o.tipo] ? o.tipo : 'acidente';
+const blocoDe = i => i.bloco || (i.veic ? 'V' + i.veic : null);
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// quantos blocos "prefixo + número" existem (ex.: V -> V1,V2; V1-pass -> V1-pass1)
+const contagem = (o, its, k) => { const re = new RegExp('^' + reEsc(k) + '(\\d+)$');
+  return Math.max(o.blocos && k in o.blocos ? o.blocos[k] : (k === 'V' ? o.veiculos || 0 : 0),
+    ...its.map(i => { const m = (blocoDe(i) || '').match(re); return m ? +m[1] : 0; })); };
+const daFamilia = (b, id) => b === id || (b || '').startsWith(id + '-');
+const pad = n => String(n).padStart(2, '0');
+const localStamp = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const hhmm = d => `${pad(d.getHours())}${pad(d.getMinutes())}`;
+const hhmmss = d => `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+const fmtHora = iso => { const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const isoLocal = d => { const o = -d.getTimezoneOffset(), s = o >= 0 ? '+' : '-';
+  return `${localStamp(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${s}${pad(Math.floor(Math.abs(o)/60))}:${pad(Math.abs(o)%60)}`; };
+
+function toast(t, ms = 2500) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms); }
+function confirma(txt) { return new Promise(r => { $('#confTxt').textContent = txt; $('#mConf').classList.add('show');
+  $('#confSim').onclick = () => { $('#mConf').classList.remove('show'); r(true); };
+  $('#confNao').onclick = () => { $('#mConf').classList.remove('show'); r(false); }; }); }
+
+/* ---------- config ---------- */
+const cfg = () => ({
+  clientId: localStorage.getItem('clientId') || window.COLETA_CONFIG.clientId || '',
+  pastaMae: localStorage.getItem('pastaMae') || localStorage.getItem('pastaMaeNome') || window.COLETA_CONFIG.pastaMae || 'Coletas de Campo',
+  responsavel: localStorage.getItem('responsavel') || '',
+  colegas: (localStorage.getItem('colegas') || '').split('\n').map(x => x.trim()).filter(Boolean)
+});
+
+/* ---------- IndexedDB ---------- */
+let db; const DBN = 'coleta-campo';
+// copia dados de um banco com nome antigo (versões anteriores) e apaga o antigo
+async function migraDB() { if (!indexedDB.databases) return; const lst = (await indexedDB.databases()).filter(d => d.name && d.name.startsWith('coleta-') && d.name !== DBN);
+  for (const v of lst) { const od = await new Promise((r, j) => { const q = indexedDB.open(v.name); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); });
+    for (const st of ['ocorrencias', 'itens', 'meta']) { if (!od.objectStoreNames.contains(st)) continue;
+      const all0 = await new Promise(r => { const q = od.transaction(st).objectStore(st).getAll(); q.onsuccess = () => r(q.result); });
+      for (const x of all0) if (!(await get(st, st === 'meta' ? x.k : x.id))) await put(st, x); }
+    od.close(); await new Promise(r => { const q = indexedDB.deleteDatabase(v.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); } }
+function openDB() { return new Promise((res, rej) => { const r = indexedDB.open(DBN, 2);
+  r.onupgradeneeded = () => { const d = r.result;
+    if (!d.objectStoreNames.contains('ocorrencias')) d.createObjectStore('ocorrencias', { keyPath: 'id' });
+    if (!d.objectStoreNames.contains('itens')) { const it = d.createObjectStore('itens', { keyPath: 'id' }); it.createIndex('oc', 'ocId'); }
+    if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'k' }); };
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function tx(store, mode, fn) { return new Promise((res, rej) => { const t = db.transaction(store, mode); const s = t.objectStore(store);
+  let out; const q = fn(s); if (q) q.onsuccess = () => out = q.result; t.oncomplete = () => res(out); t.onerror = () => rej(t.error); }); }
+const put = (st, v) => tx(st, 'readwrite', s => s.put(v));
+const get = (st, k) => tx(st, 'readonly', s => s.get(k));
+const del = (st, k) => tx(st, 'readwrite', s => s.delete(k));
+const all = st => tx(st, 'readonly', s => s.getAll());
+const itensDe = ocId => tx('itens', 'readonly', s => s.index('oc').getAll(ocId));
+
+/* ---------- base de km (SNV/DNIT, BR-101 e BR-282 em SC) ---------- */
+let baseKm = null;
+const R_T = 6371000, rad = x => x * Math.PI / 180;
+const distM = (a, b, c, d) => { const x = rad(d - b) * Math.cos(rad((a + c) / 2)), y = rad(c - a); return Math.sqrt(x * x + y * y) * R_T; };
+async function carregaBaseKm() { try { const m = await get('meta', 'snv'); if (m) baseKm = m; } catch (e) {} return baseKm; }
+async function baixaBaseKm(silencioso) {
+  if (!navigator.onLine) { if (!silencioso) toast('Sem sinal para baixar a base de km.'); return; }
+  try {
+    if (!silencioso) toast('Baixando base de km do DNIT…', 8000);
+    const hoje = localStamp(new Date());
+    const q = encodeURIComponent(`Unidade_Federacao='SC' AND Codigo_BR IN ('101','282') AND dt_ini <= '${hoje}' AND dt_fim > '${hoje}'`);
+    const r = await fetch('https://servicos.dnit.gov.br/dnitgeo/geoserver/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=vgeo:vw_snv_rod&outputFormat=application/json&srsName=EPSG:4326&propertyName=Codigo_BR,Sigla_Tipo_Trecho,Quilometragem_Inicio,Quilometragem_Fim,Versao_SNV,geom&CQL_FILTER=' + q);
+    if (!r.ok) throw new Error('DNIT ' + r.status);
+    const j = await r.json(); if (!j.features || !j.features.length) throw new Error('base vazia');
+    const tr = [];
+    for (const f of j.features) {
+      const P = f.properties, k0 = +P.Quilometragem_Inicio, k1 = +P.Quilometragem_Fim;
+      const linhas = f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [f.geometry.coordinates];
+      let tot = 0; const acum = linhas.map(l => { const a = [0]; for (let i = 1; i < l.length; i++) { tot += distM(l[i - 1][1], l[i - 1][0], l[i][1], l[i][0]); a.push(tot); } return a; });
+      let base = 0; linhas.forEach((l, li) => {
+        const pts = []; for (let i = 0; i < l.length; i++) pts.push(+l[i][1].toFixed(5), +l[i][0].toFixed(5), +(k0 + (k1 - k0) * (tot ? acum[li][i] / tot : 0)).toFixed(3));
+        tr.push({ br: 'BR-' + P.Codigo_BR, t: P.Sigla_Tipo_Trecho, p: pts });
+      });
+    }
+    baseKm = { k: 'snv', versao: j.features[0].properties.Versao_SNV, baixada: isoLocal(new Date()), tr };
+    await put('meta', baseKm);
+    if (!silencioso) toast(`Base de km atualizada (SNV ${baseKm.versao})`);
+    if (ocAtual) telaOc(ocAtual.id);
+  } catch (e) { if (!silencioso) toast('Não consegui baixar a base de km: ' + e.message, 5000); }
+}
+// ponto mais próximo do eixo: {br, km, dist, tipo, rumoCresc}
+function sugereKm(lat, lon) {
+  if (!baseKm) return null; let mel = null;
+  const kx = Math.cos(rad(lat)) * R_T * Math.PI / 180, ky = R_T * Math.PI / 180;
+  for (const t of baseKm.tr) { const p = t.p;
+    for (let i = 0; i + 5 < p.length; i += 3) {
+      const ax = (p[i + 1] - lon) * kx, ay = (p[i] - lat) * ky, bx = (p[i + 4] - lon) * kx, by = (p[i + 3] - lat) * ky;
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy; let u = L2 ? -(ax * dx + ay * dy) / L2 : 0; u = Math.max(0, Math.min(1, u));
+      const px = ax + u * dx, py = ay + u * dy, d = Math.sqrt(px * px + py * py);
+      if (!mel || d < mel.dist) { const km = p[i + 2] + u * (p[i + 5] - p[i + 2]); let rumo = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360; if (p[i + 5] < p[i + 2]) rumo = (rumo + 180) % 360;
+        mel = { br: t.br, tipo: t.t, km, dist: d, rumoCresc: rumo }; }
+    } }
+  return mel;
+}
+const kmTxt = k => k.toFixed(1).replace('.', ',');
+function sentidoPorRumo(sug, rumo) { if (rumo == null || !sug) return null; const d = Math.abs(((rumo - sug.rumoCresc) + 540) % 360 - 180); return d < 60 ? 'Crescente' : d > 120 ? 'Decrescente' : null; }
+
+/* ---------- GPS ---------- */
+let fix = null;
+function gpsStart() {
+  if (!('geolocation' in navigator)) { $('#gps').textContent = 'Sem GPS'; return; }
+  navigator.geolocation.watchPosition(p => {
+    const c = p.coords;
+    fix = { lat: +c.latitude.toFixed(6), lon: +c.longitude.toFixed(6), precisao_m: Math.round(c.accuracy),
+      rumo: c.heading == null || isNaN(c.heading) ? null : Math.round(c.heading),
+      velocidade_kmh: c.speed == null || isNaN(c.speed) ? null : Math.round(c.speed * 3.6), em: Date.now() };
+    $('#gps').textContent = `GPS ±${fix.precisao_m} m`; $('#gps').className = 'pill ' + (fix.precisao_m <= 50 ? 'on' : '');
+  }, e => { $('#gps').textContent = e.code === 1 ? 'GPS negado' : 'GPS sem sinal'; $('#gps').className = 'pill off'; },
+  { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+}
+const fixAtual = () => fix && Date.now() - fix.em < 120000 ? { ...fix, em: undefined } : null;
+
+/* ---------- estado/telas ---------- */
+let ocAtual = null;
+const vAberto = {}; // ocorrência -> bloco aberto (ex.: 'V1')
+const urls = [];
+function limpaUrls() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
+
+async function atualizaBarra() {
+  const on = navigator.onLine; $('#net').textContent = on ? 'Com sinal' : 'Sem sinal'; $('#net').className = 'pill ' + (on ? 'on' : 'off');
+  const its = await all('itens'); const ocs = await all('ocorrencias');
+  const n = its.filter(i => !i.enviado).length + ocs.filter(o => o.dadosSujos).length;
+  $('#pend').textContent = `${n} pendente${n === 1 ? '' : 's'}` + (n && syncEstado === 'falhou' ? ' · toque em Sincronizar' : '');
+  if (!sincronizando) $('#bSync').textContent = n ? `Sincronizar com o Drive (${n})` : 'Tudo no Drive ✓';
+}
+
+async function telaHome() {
+  ocAtual = null; limpaUrls(); try { localStorage.removeItem('ocAberta'); } catch (e) {}
+  $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide');
+  $('#ttl').textContent = 'Coleta de campo';
+  const ocs = (await all('ocorrencias')).sort((a, b) => b.criada.localeCompare(a.criada));
+  const its = await all('itens'); const L = $('#lista'); L.textContent = '';
+  if (!ocs.length) { const p = document.createElement('p'); p.style.color = 'var(--mut)'; p.textContent = 'Nenhuma ocorrência no celular.'; L.append(p); }
+  else { const p = document.createElement('p'); p.style.cssText = 'color:var(--mut);font-size:14px;margin:0'; p.textContent = 'Para excluir, arraste a ocorrência para o lado.'; L.append(p); }
+  for (const o of ocs) {
+    const mine = its.filter(i => i.ocId === o.id), pend = mine.filter(i => !i.enviado).length;
+    const b = document.createElement('button'); b.className = 'oc';
+    const t = document.createElement('b'); t.textContent = nomePasta(o);
+    const s = document.createElement('small');
+    s.textContent = `${mine.length} itens · ${pend ? pend + ' a enviar' : (o.pastaId ? 'tudo no Drive' : 'vazio')}`;
+    b.append(t, s); b.onclick = () => { if (!b.dataset.arrastou) telaOc(o.id); }; arrastaParaExcluir(b, o.id); L.append(b);
+  }
+  atualizaBarra();
+}
+
+const nomePasta = o => `${TIPOS[tipoDe(o)].nome.toUpperCase()} ${o.id}` + (o.br && o.br !== 'outra' ? ` ${o.br}` : '') + (o.km ? ` km ${o.km}` : '') + (o.com ? ` COM ${o.com}` : '') + (o.rotulo ? ` - ${o.rotulo.replace(/[\\/]/g, '-')}` : '');
+
+// cadastro de pessoas (só no aparelho + config.json no Drive): itens "Nome Matrícula"
+const separa = c => { const m = c.match(/^(.*?)\s*(\d{5,8})$/); return m ? [m[1], m[2]] : [c, '']; };
+function linhaPessoa(nome, mat) {
+  const d = document.createElement('div'); d.className = 'pesl';
+  const n = document.createElement('input'); n.placeholder = 'Nome'; n.value = nome || ''; n.className = 'pn';
+  const m = document.createElement('input'); m.placeholder = 'Matrícula'; m.inputMode = 'numeric'; m.value = mat || ''; m.className = 'pm';
+  const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Remover'); x.onclick = () => d.remove();
+  d.append(n, m, x); return d;
+}
+function aprende(lista) { const col = cfg().colegas, resp = cfg().responsavel; const novos = lista.filter(c => /\d{5,8}$/.test(c) && !col.includes(c) && c !== resp);
+  if (novos.length) { localStorage.setItem('colegas', [...col, ...novos].join('\n')); localStorage.setItem('cfgAtualizada', String(Date.now())); toast(`${novos.length} nome(s) salvo(s) na lista`); } }
+async function novaOc(tipo) {
+  const d = new Date(); let id = `${localStamp(d)}_${hhmm(d)}`;
+  if (await get('ocorrencias', id)) id += '-' + pad(d.getSeconds());
+  await put('ocorrencias', { id, tipo, criada: isoLocal(d), local_inicial: fixAtual(), blocos: { ...TIPOS[tipo].iniciais }, gps_local: fixAtual() ? { ...fixAtual(), hora: isoLocal(d) } : null, rotulo: '', obs: '', responsavel: cfg().responsavel, pastaId: null, dadosId: null, dadosSujos: true });
+  telaOc(id);
+}
+
+async function telaOc(id) {
+  limpaUrls();
+  const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; try { localStorage.setItem('ocAberta', id); } catch (e) {}
+  $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide');
+  $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
+  all('ocorrencias').then(os => { const dl = $('#dlApoio'); dl.textContent = ''; [...new Set(os.map(x => x.apoio).filter(Boolean))].forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); });
+  const g = o.gps_local;
+  $('#gpsLocal').textContent = g ? `Local marcado: ${g.lat}, ${g.lon} (±${g.precisao_m} m) às ${fmtHora(g.hora)}` : '';
+  mostraSugKm(o);
+  $('#bGpsLocal').textContent = g ? 'Remarcar GPS do local' : 'Marcar GPS do local';
+  const its = (await itensDe(id)).sort((a, b) => a.ts.localeCompare(b.ts));
+  const T = TIPOS[tipoDe(o)];
+  $('#ttl').textContent = `${T.nome} ${o.id.replace('_', ' ')}`;
+  if (!g) $('#gpsLocal').textContent = `GPS do local ainda não marcado (fique no ${T.dica} e toque acima).`;
+  if (vAberto[o.id] === undefined) { const g0 = T.grupos[0]; const n = contagem(o, its, g0.k); vAberto[o.id] = n ? g0.k + n : null; }
+  const B = $('#blocos'); B.textContent = '';
+  for (const gr of T.grupos) {
+    const n = contagem(o, its, gr.k);
+    for (let v = 1; v <= n; v++) {
+      const id = gr.k + v, fam = its.filter(i => daFamilia(blocoDe(i), id));
+      const card = document.createElement('div'); card.className = 'veic' + (vAberto[o.id] === id ? '' : ' fechado');
+      const h = document.createElement('h3'); h.textContent = gr.veiculo ? id : `${gr.titulo} ${v}`;
+      const nF = fam.filter(i => i.mime.startsWith('image/')).length, nA = fam.length - nF;
+      const sm = document.createElement('small'); sm.textContent = `${nF} foto${nF === 1 ? '' : 's'} · ${nA} áudio${nA === 1 ? '' : 's'}`;
+      const fv = tipoDe(o) === 'acidente' && gr.veiculo ? (faltando(o, its).find(x => x.id === id) || { f: [] }).f : [];
+      if (fv.length) { const w = document.createElement('em'); w.className = 'falta'; w.textContent = `falta ${fv.length}`; sm.append(' · ', w); }
+      h.append(sm);
+      if (!fam.length && v === n) { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = ev => { ev.stopPropagation(); mudaBloco(gr.k, -1); }; h.append(x); }
+      h.onclick = () => { vAberto[o.id] = vAberto[o.id] === id ? null : id; telaOc(o.id); };
+      const corpo = document.createElement('div'); corpo.className = 'corpo';
+      corpo.append(chaveFonte(id), ...secao(id, gr.slots, its.filter(i => blocoDe(i) === id), !gr.veiculo));
+      for (const f of gr.filhos || []) {
+        if (f.fixo) { const fid = `${id}-${f.fixo}`; corpo.append(subTitulo(`${f.titulo} ${id}`), ...secao(fid, f.slots, its.filter(i => blocoDe(i) === fid), true)); continue; }
+        const pk = `${id}-${f.k}`, np = contagem(o, its, pk);
+        for (let q = 1; q <= np; q++) {
+          const fid = pk + q, mine = its.filter(i => blocoDe(i) === fid);
+          const st = subTitulo(`${f.titulo} ${q} ${id}`);
+          if (!mine.length && q === np) { const x = document.createElement('button'); x.textContent = 'Remover'; x.onclick = () => mudaBloco(pk, -1); st.append(x); }
+          corpo.append(st, ...secao(fid, f.slots, mine, true));
+        }
+        const add = document.createElement('button'); add.className = 'btn sec addb sub'; add.textContent = `+ ${f.titulo} ${id}`;
+        add.onclick = () => mudaBloco(pk, 1, id); corpo.append(add);
+      }
+      card.append(h, corpo); B.append(card);
+    }
+    const add = document.createElement('button'); add.className = 'btn sec addb'; add.textContent = `+ ${gr.titulo === 'V' ? 'Veículo' : gr.titulo}`;
+    add.onclick = () => mudaBloco(gr.k, 1); B.append(add);
+  }
+  const AMR = $('#amarr'); AMR.textContent = ''; if (tipoDe(o) === 'acidente') { AMR.append(cardAmarracao(o, its)); }
+  $('#tBlocos').textContent = tipoDe(o) === 'acidente' ? 'Veículos e pessoas' : 'Pessoas e veículos';
+  $('#resumoEq').textContent = o.apoio ? `${o.apoio.split(';').filter(x => x.trim()).length} de apoio` : '';
+  const AV = $('#avisos'); AV.textContent = '';
+  const fl = faltando(o, its);
+  if (fl.length) { const ag = {}; fl.forEach(x => (ag[x.id] = ag[x.id] || []).push(...x.f));
+    const t = document.createElement('summary'); t.textContent = `⚠ Fotos faltando: ${fl.reduce((n, x) => n + x.f.length, 0)} (toque para ver; não obrigatório)`; AV.append(t);
+    for (const [k, v] of Object.entries(ag)) { const d = document.createElement('div'); d.textContent = `${k}: ${v.join(', ')}`; AV.append(d); }
+    AV.classList.remove('hide'); } else AV.classList.add('hide');
+  // local
+  const gerais = its.filter(i => !blocoDe(i));
+  const CL = $('#chLocal'); CL.textContent = ''; CL.append(chaveFonte('LOCAL'));
+  const GL = $('#gCats'); GL.textContent = '';
+  for (const [cat, rot] of T.local) {
+    const b = document.createElement('button'); b.className = 'cap'; b.textContent = rot;
+    const sp = document.createElement('span'); sp.textContent = gerais.filter(i => i.cat === cat).length; b.append(sp);
+    b.onclick = () => tiraFoto(cat, null); GL.append(b);
+  }
+  document.querySelector('#gLocal [data-aud="0"] span').textContent = `${gerais.filter(i => i.cat === 'audio').length} áudios`;
+  const S = $('#secoes'); S.textContent = '';
+  if (gerais.length) S.append(miniaturas(gerais));
+  if (gravando) { const b = document.querySelector(`[data-aud="${gravando.veic}"]`); b && b.classList.add('rec'); }
+  atualizaBarra();
+}
+function chipsApoio(o) {
+  const S = $('#sApoio'); S.textContent = ''; const resp = o.responsavel || cfg().responsavel;
+  const atuais = $('#iApoio').value.split(';').map(x => x.trim()).filter(Boolean);
+  const lista = cfg().colegas.filter(c => c !== resp && !atuais.includes(c));
+  const op0 = document.createElement('option'); op0.value = ''; op0.textContent = lista.length ? '+ Adicionar apoio…' : (cfg().colegas.length ? 'Todos já adicionados' : 'Cadastre os colegas em Config.'); S.append(op0);
+  for (const c of lista) { const op = document.createElement('option'); op.value = c; op.textContent = c; S.append(op); }
+  const grava = async a => { $('#iApoio').value = a.join('; '); await salvaCampos(); chipsApoio(ocAtual); };
+  S.onchange = () => { if (S.value) grava([...atuais, S.value]); };
+  const L = $('#apoioLista'); L.textContent = '';
+  atuais.forEach(c => { const d = document.createElement('div'); d.className = 'apl'; const t = document.createElement('span'); t.textContent = c;
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Tirar ' + c); x.onclick = () => grava(atuais.filter(y => y !== c));
+    d.append(t, x); L.append(d); });
+  $('#oAdd').onclick = () => { const n = $('#oN').value.trim(), m = $('#oM').value.replace(/\D/g, ''); if (!n) return toast('Digite o nome');
+    $('#oN').value = ''; $('#oM').value = ''; const c = [n, m].filter(Boolean).join(' '); if (!atuais.includes(c)) grava([...atuais, c]); };
+}
+function miniaturas(lst) {
+  const g = document.createElement('div'); g.className = 'thumbs';
+  for (const it of lst) {
+    const b = document.createElement('button'); b.className = 'th';
+    if (it.mime.startsWith('image/')) { const u = URL.createObjectURL(it.blob); urls.push(u); const im = document.createElement('img'); im.src = u; im.alt = it.nome; b.append(im); }
+    else b.textContent = '🎙 ' + it.nome.replace(/\.[a-z0-9]+$/, '');
+    const dot = document.createElement('i'); if (it.enviado) dot.className = 'ok'; b.append(dot);
+    b.onclick = () => verItem(it); g.append(b);
+  }
+  return g;
+}
+function faltando(o, its) {
+  if (tipoDe(o) !== 'acidente') return [];
+  const gr = TIPOS.acidente.grupos[0], out = [], n = contagem(o, its, 'V');
+  for (let v = 1; v <= n; v++) {
+    const id = 'V' + v, tem = (b, c) => its.some(i => blocoDe(i) === b && i.cat === c);
+    const f = gr.slots.filter(([c]) => !tem(id, c)).map(([, r]) => r)
+      .concat(gr.filhos[0].slots.filter(([c]) => !tem(id + '-condutor', c)).map(([, r]) => r === 'Foto' ? 'Foto do condutor' : r));
+    if (f.length) out.push({ id, f });
+  }
+  if (!its.some(i => !blocoDe(i) && i.cat === 'pista-crescente')) out.push({ id: 'Local', f: ['Pista crescente'] });
+  if (!its.some(i => !blocoDe(i) && i.cat === 'pista-decrescente')) out.push({ id: 'Local', f: ['Pista decrescente'] });
+  return out;
+}
+function mostraSugKm(o) {
+  const el = $('#kmSug'); el.textContent = '';
+  const g = o.gps_local || fixAtual(); const sug = g && sugereKm(g.lat, g.lon);
+  if (!baseKm) { el.classList.remove('hide'); const b = document.createElement('button'); b.className = 'lnk'; b.textContent = 'Baixar base de km do DNIT (BR-101 e BR-282/SC) para sugerir o km pelo GPS'; b.onclick = () => baixaBaseKm(false); el.append(b); return; }
+  if (!sug || sug.dist > 500) { el.classList.remove('hide'); el.textContent = g ? 'Fora da BR-101/BR-282 em SC (ou a mais de 500 m do eixo): preencha manualmente.' : 'Sem GPS ainda para sugerir o km.'; return; }
+  const sent = sentidoPorRumo(sug, fix && fix.velocidade_kmh > 10 ? fix.rumo : null);
+  el.classList.remove('hide');
+  const t = document.createElement('span'); t.textContent = `Sugestão pelo GPS: ${sug.br} km ${kmTxt(sug.km)}${sent ? ' · ' + sent : ''} (a ${Math.round(sug.dist)} m do eixo${sug.tipo !== 'B' ? ', trecho ' + sug.tipo : ''}; SNV ${baseKm.versao}) `;
+  const b = document.createElement('button'); b.className = 'lnk'; b.textContent = 'Usar';
+  b.onclick = async () => { $('#iBr').value = sug.br; $('#iKm').value = kmTxt(sug.km); if (sent) $('#iSent').value = sent; await salvaCampos(); toast('Rodovia e km preenchidos'); };
+  el.append(t, b);
+}
+const refaz = id => { if (ocAtual && ocAtual.id === id) telaOc(id); else atualizaBarra(); };
+/* ---------- amarração (manual, cap. X, itens 203-223) ---------- */
+const AM_TIPOS = ['Início marca de frenagem (antes do impacto)', 'Fim marca de frenagem (antes do impacto)', 'Obstáculo na trajetória',
+  'Centro do sítio de colisão', 'Início marca pós-colisão', 'Fim marca pós-colisão', 'Posição final do veículo – ponto 1', 'Posição final do veículo – ponto 2',
+  'Posição final – unidade acoplada', 'Corpo (centro/umbigo)', 'Corpo – extremidade', 'Animal', 'Rastro de fluido', 'Poça de fluido / material biológico',
+  'Ponto fixo da via', 'Outro'];
+function amDe(o) { return o.amarracao || { metodo: 'cartesiano', ref: '', dAB: '', pontos: [] }; }
+async function amSalva(muda) { const o = await get('ocorrencias', ocAtual.id); if (!o) return; const a = amDe(o); muda(a); o.amarracao = a; o.dadosSujos = true; await put('ocorrencias', o); atualizaBarra(); }
+function amAvisos(o, its) {
+  const a = amDe(o), av = [], n = contagem(o, its, 'V');
+  if (!a.pontos.length) return ['Nenhum ponto amarrado (recomendada em todo boletim; obrigatória com vítima fatal, senão justificar).'];
+  if (!a.pontos.some(p => p.tipo === 'Centro do sítio de colisão')) av.push('Falta o centro do sítio de colisão.');
+  for (let v = 1; v <= n; v++) { const k = a.pontos.filter(p => p.veic === 'V' + v && p.tipo.startsWith('Posição final do veículo')).length; if (k < 2) av.push(`V${v}: ${k} ponto(s) de posição final (manual: mínimo 2).`); }
+  if (a.metodo === 'triangulacao' && a.dAB && parseFloat(String(a.dAB).replace(',', '.')) < 5) av.push('Distância A–B menor que 5 m (manual: mínimo 5 m).');
+  if (a.pontos.some(p => !p.m1 || !p.m2)) av.push('Há ponto sem as duas medidas.');
+  return av;
+}
+function cardAmarracao(o, its) {
+  const a = amDe(o), tri = a.metodo === 'triangulacao', id = 'AM';
+  const card = document.createElement('div'); card.className = 'veic' + (vAberto[o.id] === id ? '' : ' fechado');
+  const h = document.createElement('h3'); h.textContent = 'Amarração';
+  const sm = document.createElement('small'); sm.textContent = `${a.pontos.length} ponto${a.pontos.length === 1 ? '' : 's'}`; h.append(sm);
+  h.onclick = () => { vAberto[o.id] = vAberto[o.id] === id ? null : id; telaOc(o.id); };
+  const c = document.createElement('div'); c.className = 'corpo';
+  // método
+  const mt = document.createElement('div'); mt.className = 'chave';
+  for (const [v, r] of [['cartesiano', 'Cartesiano (X, Y)'], ['triangulacao', 'Triangulação (A, B)']]) {
+    const b = document.createElement('button'); b.textContent = r; b.className = a.metodo === v ? 'on' : '';
+    b.onclick = async () => { await amSalva(x => x.metodo = v); telaOc(o.id); }; mt.append(b);
+  }
+  const dica = document.createElement('p'); dica.className = 'amdica';
+  dica.textContent = tri ? 'Use na CURVA. Dois pontos fixos (A e B) e você mede de cada um até o que interessa.'
+    : 'Use na RETA. É o mais fácil: uma trena no chão, ao longo da faixa, e outra de lado.'
+  c.append(mt, dica);
+  const como = document.createElement('details'); como.className = 'amck'; if (!a.pontos.length) como.open = true;
+  const cs = document.createElement('summary'); cs.textContent = 'Como fazer (passo a passo, manual)'; como.append(cs);
+  const passos = tri ? [
+    'Pegue giz e trena.',
+    'Na faixa do canto da pista, faça duas marcas de giz: A e B. Uma longe da outra, pelo menos 5 passos grandes (5 m).',
+    'Meça de A até B e escreva no campo "Distância A–B". Tire foto de A e de B.',
+    'Para cada coisa que quer guardar (roda, mancha, batida): meça de A até ela e de B até ela. Escreva os dois números.',
+    'Pronto. Depois, no croqui, A e B aparecem desenhados.'
+  ] : [
+    'Pegue giz e trena (duas trenas é melhor).',
+    'Ande para TRÁS do acidente, na faixa do canto da pista, no lado mais seguro. Faça um X de giz no chão. Esse X é o "zero".',
+    'Tire foto do X com uma placa ou o marco de km aparecendo. Escreva onde ele está.',
+    'Estique a trena do X para a frente, em cima da faixa, passando ao lado de tudo.',
+    'Para cada coisa que quer guardar: X = o número da trena na altura da coisa. Y = com a outra trena, a distância da faixa até a coisa, em linha reta (de lado, formando um L). Escreva os dois números.',
+    'Pronto. Depois, no croqui, o zero aparece desenhado.'
+  ];
+  passos.push('O que medir (o mínimo): onde os carros bateram; cada carro em 2 pontos do mesmo lado (roda da frente e roda de trás; reboque ganha mais 1); pessoa morta no chão, pelo umbigo; marcas de freada ou de óleo, no começo e no fim; um poste, placa ou marco perto.',
+    'Em cada ponto, escolha o que ele é e de qual carro, e tire uma foto com a trena aparecendo. Se esquecer algo, o app só avisa; nada trava.');
+  passos.forEach((t, k) => { const d = document.createElement('div'); d.textContent = (k + 1) + '. ' + t; como.append(d); });
+  c.append(como);
+  const ck = document.createElement('details'); ck.className = 'amck'; ck.open = true; const su = document.createElement('summary'); su.textContent = 'O que é obrigatório (manual, itens 205 a 211)'; ck.append(su);
+  for (const t of [
+    'QUANDO É OBRIGATÓRIO fazer a amarração: quando alguém morreu, ou quando foi acidente grave com servidor do órgão envolvido. Se não fizer, tem que explicar no boletim o porquê (item 206).',
+    'Nos outros acidentes não é obrigatório, mas é bom fazer (item 205).',
+    'SE FIZER, É OBRIGATÓRIO medir tudo isto que existir no local (itens 208 a 210):',
+    '  • marca de freada antes da batida: onde começa e onde termina;',
+    '  • buraco ou objeto que estava no caminho;',
+    '  • o lugar onde os carros bateram;',
+    '  • marca de arrasto depois da batida: onde começa e onde termina;',
+    '  • onde cada carro parou: 2 pontos por carro (mais 1 para cada reboque);',
+    '  • pessoa morta ou animal fora do carro: pelo umbigo (ou cabeça e pés); se já tiraram, a poça de sangue;',
+    '  • rastro de óleo ou outro líquido.',
+    'É BOM, mas não obrigatório: um poste, placa ou marco de km perto (item 211).',
+    'O "zero" (ou A e B) tem de aparecer no croqui. A e B: pelo menos 5 m de distância.']) { const d = document.createElement('div'); d.textContent = t; ck.append(d); }
+  c.append(ck);
+  const ref = campo(tri ? 'Onde estão A e B (ex.: bordo direito, A no marco km 201)' : 'Onde está a origem (0,0) (ex.: bordo direito, alinhada ao marco km 201)', a.ref, v => amSalva(x => x.ref = v));
+  c.append(ref);
+  const gw = document.createElement('div'); gw.className = 'ammed';
+  for (const [k, r] of tri ? [['A', 'GPS do ponto A'], ['B', 'GPS do ponto B']] : [['origem', 'GPS do zero (0,0)']]) {
+    const g = (a.gps || {})[k], b = document.createElement('button'); b.className = 'amfoto';
+    b.textContent = g ? `${r} ✓ ${g.lat.toFixed(6)}, ${g.lon.toFixed(6)} (±${g.precisao_m} m${g.km != null ? ', ' + g.br + ' km ' + kmTxt(g.km) : ''}) · toque para refazer` : `Marcar ${r}`;
+    b.onclick = async () => { b.disabled = true; b.textContent = 'Obtendo posição…'; const ocId = o.id;
+      const p = await new Promise(rr => navigator.geolocation ? navigator.geolocation.getCurrentPosition(rr, () => rr(null), { enableHighAccuracy: true, timeout: 20000, maximumAge: 3000 }) : rr(null));
+      const f = p ? { lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6), precisao_m: Math.round(p.coords.accuracy) } : fixAtual();
+      if (!f) { toast('Sem sinal de GPS. Tente em área aberta.'); return refaz(ocId); }
+      const sg = sugereKm(f.lat, f.lon), gg = { lat: f.lat, lon: f.lon, precisao_m: f.precisao_m, hora: isoLocal(new Date()) };
+      if (sg && sg.dist <= 500) { gg.br = sg.br; gg.km = +sg.km.toFixed(3); }
+      if (!ocAtual || ocAtual.id !== ocId) return; await amSalva(x => { x.gps = x.gps || {}; x.gps[k] = gg; });
+      toast(`${r} marcado (±${gg.precisao_m} m)`); refaz(ocId); };
+    gw.append(b);
+  }
+  c.append(gw);
+  const gd = document.createElement('p'); gd.className = 'amdica'; gd.textContent = 'O GPS só ajuda a achar o lugar depois (erra uns 5 m). A medida de verdade é sempre a da trena, a partir da marca de giz.'; c.append(gd);
+  if (tri) c.append(campo('Distância A–B (m)', a.dAB, v => amSalva(x => x.dAB = v), true));
+  c.append(chaveFonte('AM'));
+  c.append(...secao(id, tri ? [['ref-a', 'Foto ponto A'], ['ref-b', 'Foto ponto B']] : [['origem', 'Foto origem (0,0)']], its.filter(i => blocoDe(i) === id), true));
+  // pontos
+  const nV = contagem(o, its, 'V');
+  a.pontos.forEach((pt, k) => {
+    const box = document.createElement('div'); box.className = 'ampt';
+    const top = document.createElement('div'); top.className = 'amtop';
+    const nm = document.createElement('b'); nm.textContent = `P${k + 1}`;
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Tipo do ponto');
+    for (const t of AM_TIPOS) { const op = document.createElement('option'); op.textContent = t; op.selected = pt.tipo === t; sel.append(op); }
+    sel.onchange = () => amSalva(x => x.pontos[k].tipo = sel.value);
+    const sv = document.createElement('select'); sv.setAttribute('aria-label', 'Veículo');
+    for (const t of ['—', ...Array.from({ length: nV }, (_, i) => 'V' + (i + 1))]) { const op = document.createElement('option'); op.textContent = t; op.selected = (pt.veic || '—') === t; sv.append(op); }
+    sv.onchange = () => amSalva(x => x.pontos[k].veic = sv.value === '—' ? '' : sv.value);
+    const del = document.createElement('button'); del.className = 'amdel'; del.textContent = '✕'; del.setAttribute('aria-label', 'Remover ponto');
+    del.onclick = async () => { if (await confirma(`Remover o ponto P${k + 1}?`)) { await amSalva(x => x.pontos.splice(k, 1)); telaOc(o.id); } };
+    top.append(nm, sel, sv, del);
+    const med = document.createElement('div'); med.className = 'ammed';
+    med.append(campo(tri ? 'Dist. de A (m)' : 'X (m)', pt.m1, v => amSalva(x => x.pontos[k].m1 = v), true),
+               campo(tri ? 'Dist. de B (m)' : 'Y (m)', pt.m2, v => amSalva(x => x.pontos[k].m2 = v), true));
+    const fotos = its.filter(i => blocoDe(i) === `AM-P${pt.n}`);
+    const bf = document.createElement('button'); bf.className = 'amfoto'; bf.textContent = `Foto do ponto (${fotos.length})`; bf.onclick = () => tiraFoto('ponto', `AM-P${pt.n}`);
+    box.append(top, med, bf); if (fotos.length) box.append(miniaturas(fotos)); c.append(box);
+  });
+  const add = document.createElement('button'); add.className = 'btn sec addb sub'; add.textContent = '+ Ponto amarrado';
+  add.onclick = async () => { await amSalva(x => { const n = Math.max(0, ...x.pontos.map(p => p.n || 0)) + 1; x.pontos.push({ n, tipo: x.pontos.length ? 'Posição final do veículo – ponto 1' : 'Centro do sítio de colisão', veic: '', m1: '', m2: '' }); }); telaOc(o.id); };
+  c.append(add);
+  const av = amAvisos(o, its);
+  if (av.length) { const w = document.createElement('div'); w.className = 'avisos'; const t = document.createElement('b'); t.textContent = 'Conferir (manual manual, não obrigatório):'; w.append(t);
+    av.forEach(x => { const d = document.createElement('div'); d.textContent = x; w.append(d); }); c.append(w); }
+  card.append(h, c); return card;
+}
+function campo(rot, val, salva, num) {
+  const l = document.createElement('label'); l.className = 'amcampo'; const sp = document.createElement('span'); sp.textContent = rot;
+  const i = document.createElement('input'); i.type = 'text'; i.value = val || ''; if (num) { i.inputMode = 'decimal'; i.placeholder = '0,00'; }
+  i.onchange = () => salva(i.value.trim()); l.append(sp, i); return l;
+}
+function subTitulo(t) { const h = document.createElement('h4'); h.className = 'subt'; h.textContent = t; return h; }
+function secao(id, slots, mine, audio) {
+  const sl = document.createElement('div'); sl.className = 'slots';
+  for (const [cat, rot] of slots) {
+    const fs = mine.filter(i => i.cat === cat);
+    const b = document.createElement('button'); b.className = 'slot' + (fs.length ? ' ok' : '');
+    if (fs.length) { const u = URL.createObjectURL(fs[fs.length - 1].blob); urls.push(u); const im = document.createElement('img'); im.src = u; im.alt = ''; b.append(im); }
+    const t = document.createElement('b'); t.textContent = rot + (fs.length > 1 ? ` (${fs.length})` : ''); b.append(t);
+    b.onclick = () => tiraFoto(cat, id); sl.append(b);
+  }
+  const row = document.createElement('div'); row.className = 'vrow';
+  const bm = document.createElement('button'); bm.textContent = '+ Fotos'; bm.onclick = () => tiraFoto('mais-fotos', id);
+  row.append(bm);
+  if (audio) { const ba = document.createElement('button'); ba.className = 'audio'; ba.dataset.aud = id;
+    ba.textContent = `Gravar áudio (${mine.filter(i => i.cat === 'audio').length})`; ba.onclick = () => gravarAudio(id); row.append(ba);
+    const bi = document.createElement('button'); bi.className = 'impaud'; bi.textContent = 'Importar áudio (WhatsApp ou arquivo)'; bi.onclick = () => importaAudio(id); row.append(bi); }
+  else row.classList.add('dois');
+  const extra = mine.filter(i => !slots.some(([c]) => c === i.cat));
+  return extra.length ? [sl, row, miniaturas(extra)] : [sl, row];
+}
+async function mudaBloco(k, d, abrir) {
+  const o = await get('ocorrencias', ocAtual.id); const its = await itensDe(o.id);
+  const n = contagem(o, its, k) + d; o.blocos = { ...(o.blocos || { V: o.veiculos || 0 }), [k]: Math.max(0, n) };
+  if (d > 0) vAberto[o.id] = abrir || k + n; await put('ocorrencias', o); await telaOc(o.id);
+  if (d > 0 && !abrir) { const c = document.querySelector('.veic:not(.fechado)'); c && c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+async function marcaGpsLocal() {
+  const ocId = ocAtual && ocAtual.id; if (!ocId) return;
+  const b = $('#bGpsLocal'); b.disabled = true; b.textContent = 'Obtendo posição…';
+  const fr = fix && Date.now() - fix.em < 10000 && fix.precisao_m <= 30 ? fix : null;
+  const p = fr ? { coords: { latitude: fr.lat, longitude: fr.lon, accuracy: fr.precisao_m } } : await new Promise(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(r, () => r(null), { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }) : r(null));
+  b.disabled = false;
+  const g = p ? { lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6), precisao_m: Math.round(p.coords.accuracy), hora: isoLocal(new Date()) }
+    : (fixAtual() ? { ...fixAtual(), hora: isoLocal(new Date()) } : null);
+  if (!g) { toast('Sem sinal de GPS. Tente em área aberta.'); return refaz(ocId); }
+  const o = await get('ocorrencias', ocId); if (!o) return; o.gps_local = g; o.dadosSujos = true; await put('ocorrencias', o);
+  toast(`GPS do local marcado (±${g.precisao_m} m)`); refaz(ocId);
+}
+
+async function salvaCampos() {
+  if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id); if (!o) return;
+  const r = $('#iRot').value.trim(), ob = $('#iObs').value.trim(), br = $('#iBr').value, se = $('#iSent').value, ap = $('#iApoio').value.trim(), cm = $('#iCom').value.replace(/\D/g, '');
+  let km = $('#iKm').value.trim().replace('.', ',');
+  if (/^\d+(,\d*)?$/.test(km)) { const n = parseFloat(km.replace(',', '.')); km = n.toFixed(1).replace('.', ','); }
+  $('#iKm').value = km;
+  if (r === (o.rotulo || '') && ob === (o.obs || '') && br === (o.br || '') && km === (o.km || '') && se === (o.sentido || '') && ap === (o.apoio || '') && cm === (o.com || '')) return;
+  const muda = r !== (o.rotulo || '') || br !== (o.br || '') || km !== (o.km || '') || cm !== (o.com || '');
+  o.rotulo = r; o.obs = ob; o.br = br; o.km = km; o.sentido = se; o.apoio = ap; o.com = cm; aprende(ap.split(';').map(x => x.trim()).filter(Boolean)); $('#iCom').value = cm; o.dadosSujos = true; if (muda) o.renomear = !!o.pastaId; await put('ocorrencias', o); ocAtual = o; atualizaBarra(); $('#resumoEq').textContent = ap ? `${ap.split(';').filter(x => x.trim()).length} de apoio` : '';
+}
+
+/* ---------- captura ---------- */
+async function comprime(file) {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const max = 2560, k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close && bmp.close();
+    const b = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.86));
+    return b && b.size < file.size ? b : file;
+  } catch (e) { return file; }
+}
+// Lê data/hora e GPS do EXIF de um JPEG (fotos recebidas de colegas). Retorna {data, gps} ou {}.
+async function leExif(file) {
+  try {
+    if (!/jpe?g/i.test(file.type) && !/\.jpe?g$/i.test(file.name)) return {};
+    const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+    if (v.getUint16(0) !== 0xFFD8) return {};
+    let o = 2;
+    while (o < v.byteLength - 4) {
+      const mk = v.getUint16(o), len = v.getUint16(o + 2);
+      if (mk === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {
+        const t = o + 10, le = v.getUint16(t) === 0x4949;
+        const u16 = x => v.getUint16(t + x, le), u32 = x => v.getUint32(t + x, le);
+        const ifd = x => { const n = u16(x), m = {}; for (let i = 0; i < n; i++) { const e = x + 2 + i * 12; m[u16(e)] = { tipo: u16(e + 2), n: u32(e + 4), off: e + 8 }; } return m; };
+        const str = en => { const off = en.n > 4 ? u32(en.off) : en.off; let r = ''; for (let i = 0; i < en.n - 1; i++) r += String.fromCharCode(v.getUint8(t + off + i)); return r; };
+        const rat = (en, k) => { const off = u32(en.off) + k * 8; return u32(off) / (u32(off + 4) || 1); };
+        const i0 = ifd(u32(4)); const out = {};
+        const ex = i0[0x8769] ? ifd(u32(i0[0x8769].off)) : {};
+        const dt = (ex[0x9003] && str(ex[0x9003])) || (i0[0x0132] && str(i0[0x0132]));
+        if (dt) { const m = dt.match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/); if (m) out.data = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]); }
+        if (i0[0x8825]) { const g = ifd(u32(i0[0x8825].off));
+          if (g[2] && g[4]) { const dms = en => rat(en, 0) + rat(en, 1) / 60 + rat(en, 2) / 3600;
+            let lat = dms(g[2]), lon = dms(g[4]); if (g[1] && str(g[1]) === 'S') lat = -lat; if (g[3] && str(g[3]) === 'W') lon = -lon;
+            if (lat || lon) out.gps = { lat: +lat.toFixed(6), lon: +lon.toFixed(6), precisao_m: null, fonte: 'exif' }; } }
+        return out;
+      }
+      if ((mk & 0xFF00) !== 0xFF00) break; o += 2 + len;
+    }
+  } catch (e) {}
+  return {};
+}
+async function novoItem(cat, blob, mime, ext, quando, bloco, extra) {
+  const ocId = (extra && extra.ocId) || (ocAtual && ocId); if (!ocId) return;
+  const d = quando || new Date(); const its = await itensDe(ocId); bloco = bloco || null;
+  const seq = its.filter(i => i.cat === cat && blocoDe(i) === bloco).length + 1;
+  let nome = `${bloco ? bloco + '_' : ''}${cat}_${pad(seq)}_${hhmmss(d)}.${ext}`;
+  if (await get('itens', `${ocId}/${nome}`)) nome = nome.replace(`.${ext}`, `-${Date.now() % 1000}.${ext}`);
+  await put('itens', { id: `${ocId}/${nome}`, ocId: ocId, bloco, cat, nome, mime, blob, ts: isoLocal(d), gps: extra && extra.importado ? (extra.gps || null) : fixAtual(), importado: !!(extra && extra.importado), enviado: false, driveId: null });
+  const o = await get('ocorrencias', ocId); o.dadosSujos = true; await put('ocorrencias', o);
+  try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
+}
+let catPendente = null;
+const fonte = {}; // bloco raiz (ex.: 'V1') -> 'cam' | 'gal'
+function tiraFoto(cat, veic) { catPendente = { cat, veic: veic || null };
+  const raiz = veic ? veic.split('-')[0] : 'LOCAL', gal = ESCOLHE.has(cat) || (raiz && fonte[raiz] === 'gal');
+  const inp = gal ? $('#fEsc') : $('#fCam'); inp.value = ''; inp.click(); }
+function chaveFonte(id) {
+  const w = document.createElement('div'); w.className = 'chave';
+  for (const [v, r] of [['cam', 'Câmera'], ['gal', 'Galeria']]) {
+    const b = document.createElement('button'); b.textContent = r; b.className = (fonte[id] || 'cam') === v ? 'on' : '';
+    b.onclick = () => { fonte[id] = v; w.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; w.append(b);
+  }
+  return w;
+}
+async function recebeFotos(e) {
+  const fs = [...e.target.files]; if (!fs.length || !catPendente || !ocAtual) return; const { cat, veic } = catPendente; const ocId = ocAtual.id;
+  const camera = e.target.id === 'fCam';
+  for (const f of fs) {
+    const ex = camera ? {} : await leExif(f), quando = camera ? null : (ex.data || new Date(f.lastModified || Date.now()));
+    const b = await comprime(f);
+    await novoItem(cat, b, b.type || 'image/jpeg', (b.type || '').includes('png') ? 'png' : 'jpg', quando, veic, camera ? { ocId } : { ocId, importado: true, gps: ex.gps });
+  }
+  toast(`${fs.length > 1 ? fs.length + ' fotos salvas' : 'Foto salva'}: ${veic ? veic + ' · ' : ''}${CATS[cat]}`); refaz(ocId);
+}
+$('#fCam').onchange = recebeFotos; $('#fEsc').onchange = recebeFotos;
+let galVeic = null;
+function abreGaleria(veic) { catPendente = { cat: veic ? 'galeria' : 'outros', veic: veic || null }; $('#fEsc').value = ''; $('#fEsc').click(); }
+function importaAudio(veic) { galVeic = veic || null; $('#fGal').value = ''; $('#fGal').click(); }
+$('#bAudImp').onclick = () => importaAudio(null);
+$('#fGal').onchange = async e => {
+  const fs = [...e.target.files]; if (!fs.length || !ocAtual) return; const ocId = ocAtual.id;
+  for (const f of fs) {
+    if (f.type.startsWith('audio/')) { const ext = (f.name.split('.').pop() || 'audio').toLowerCase(); await novoItem('audio', f, f.type, ext, new Date(f.lastModified || Date.now()), galVeic, { ocId, importado: true }); }
+    else { const ex = await leExif(f); const b = await comprime(f); await novoItem(galVeic ? 'galeria' : 'outros', b, 'image/jpeg', 'jpg', ex.data || new Date(f.lastModified || Date.now()), galVeic, { ocId, importado: true, gps: ex.gps }); }
+  }
+  toast(`${fs.length} arquivo(s) importado(s)`); refaz(ocId);
+};
+
+/* ---------- áudio ---------- */
+let gravando = null;
+document.querySelector('#gLocal [data-aud="0"]').onclick = () => gravarAudio(0);
+async function gravarAudio(veic) {
+  if (gravando) { if (gravando.veic !== veic) toast('Já há uma gravação em andamento; parando ela.'); gravando.rec.stop(); return; }
+  if (!window.MediaRecorder || !navigator.mediaDevices) { toast('Gravação não suportada. Use "Da galeria".'); return; }
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const tipos = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'];
+    const mime = tipos.find(t => MediaRecorder.isTypeSupported(t)) || '';
+    const rec = new MediaRecorder(st, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : undefined);
+    const partes = [], ini = new Date(), ocId = ocAtual && ocAtual.id; if (!ocId) { st.getTracks().forEach(t => t.stop()); return; }
+    rec.ondataavailable = ev => ev.data.size && partes.push(ev.data);
+    rec.onstop = async () => {
+      st.getTracks().forEach(t => t.stop()); clearInterval(gravando.tm); gravando = null;
+      wakeOff();
+      const tipo = (rec.mimeType || mime || 'audio/webm').split(';')[0];
+      const ext = tipo.includes('mp4') ? 'm4a' : tipo.includes('ogg') ? 'ogg' : 'webm';
+      await novoItem('audio', new Blob(partes, { type: tipo }), tipo, ext, ini, veic || null, { ocId });
+      toast('Áudio salvo'); refaz(ocId);
+    };
+    rec.start(1000); wakeOn();
+    gravando = { rec, veic, tm: setInterval(() => { const s = Math.round((Date.now() - ini) / 1000);
+      const el = document.querySelector(`[data-aud="${veic}"]`); if (!el) return; el.classList.add('rec');
+      const t = `Gravando ${veic ? veic + ' ' : ''}${Math.floor(s/60)}:${pad(s%60)} · parar`;
+      const sp = el.querySelector('span'); sp ? sp.textContent = t : el.textContent = t; }, 500) };
+  } catch (e) { toast('Microfone negado ou indisponível'); }
+};
+let wl = null;
+async function wakeOn() { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+function wakeOff() { try { wl && wl.release(); } catch (e) {} wl = null; }
+
+/* ---------- item ---------- */
+async function verItem(it) {
+  const B = $('#itBody'); B.textContent = ''; const u = URL.createObjectURL(it.blob); urls.push(u);
+  const m = it.mime.startsWith('image/') ? document.createElement('img') : document.createElement('audio');
+  m.src = u; if (m.tagName === 'AUDIO') m.controls = true; B.append(m);
+  const g = it.gps ? `${it.gps.lat}, ${it.gps.lon} (±${it.gps.precisao_m} m)` : 'sem GPS';
+  for (const t of [it.nome + (it.importado ? ' (importado)' : ''), `${fmtHora(it.ts)} · ${g}`, it.enviado ? 'Enviado ao Drive' : 'Ainda não enviado']) { const p = document.createElement('p'); p.textContent = t; B.append(p); }
+  $('#mItem').classList.add('show');
+  $('#itFecha').onclick = () => $('#mItem').classList.remove('show');
+  $('#itDel').onclick = async () => {
+    $('#mItem').classList.remove('show');
+    if (!await confirma(it.enviado ? 'Apagar este item do celular? A cópia no Drive continua lá.' : 'Este item ainda NÃO foi enviado. Apagar mesmo assim?')) return;
+    await del('itens', it.id); const o = await get('ocorrencias', it.ocId); o.dadosSujos = true; await put('ocorrencias', o); telaOc(it.ocId);
+  };
+}
+async function apagaOc(id) {
+  const o = await get('ocorrencias', id); if (!o) return false;
+  const its = await itensDe(id); const p = its.filter(i => !i.enviado).length;
+  const nome = nomePasta(o);
+  if (!await confirma(p ? `Excluir "${nome}" do celular?\n\nATENÇÃO: ${p} item(ns) ainda NÃO foram enviados ao Drive e serão perdidos.` : `Excluir "${nome}" do celular?\n\nO que já está no Drive continua lá.`)) return false;
+  for (const i of its) await del('itens', i.id); await del('ocorrencias', id); toast('Ocorrência excluída do celular'); return true;
+}
+$('#bApagaOc').onclick = async () => { if (await apagaOc(ocAtual.id)) telaHome(); };
+// segurar e arrastar para a direita na lista = excluir (com confirmação)
+function arrastaParaExcluir(el, id) {
+  let x0 = null, y0 = 0, dx = 0, horiz = false;
+  el.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = false; });
+  el.addEventListener('pointermove', e => {
+    if (x0 === null) return; dx = e.clientX - x0;
+    if (!horiz && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(e.clientY - y0)) { horiz = true; try { el.setPointerCapture(e.pointerId); } catch (er) {} }
+    if (horiz) { el.style.transform = `translateX(${dx}px)`; el.classList.toggle('apagar', Math.abs(dx) > 90); }
+  });
+  const fim = async () => {
+    if (x0 === null) return; const ok = horiz && Math.abs(dx) > 90; x0 = null;
+    el.style.transition = 'transform .2s'; el.style.transform = ''; setTimeout(() => el.style.transition = '', 220);
+    el.classList.remove('apagar');
+    if (horiz) { el.dataset.arrastou = '1'; setTimeout(() => delete el.dataset.arrastou, 50); }
+    if (ok && await apagaOc(id)) telaHome();
+  };
+  el.addEventListener('pointerup', fim); el.addEventListener('pointercancel', fim);
+}
+
+/* ---------- Google Drive ---------- */
+let token = localStorage.getItem('tk') || null, tokenExp = +(localStorage.getItem('tkExp') || 0);
+function carregaGIS() { return new Promise((res, rej) => { if (window.google && google.accounts) return res();
+  const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = () => rej(new Error('Falha ao carregar login Google')); document.head.append(s); }); }
+async function pedeToken(auto) {
+  if (token && Date.now() < tokenExp - 60000) return token;
+  if (auto && !localStorage.getItem('jaEntrou')) throw new Error('nunca entrou');
+  const { clientId } = cfg(); if (!clientId) throw new Error('Configure o Client ID em "Config."');
+  await carregaGIS();
+  return new Promise((res, rej) => {
+    const tc = google.accounts.oauth2.initTokenClient({ client_id: clientId, scope: 'https://www.googleapis.com/auth/drive.file',
+      login_hint: localStorage.getItem('loginHint') || undefined,
+      callback: r => { if (r.error) return rej(new Error(r.error)); token = r.access_token; tokenExp = Date.now() + r.expires_in * 1000; try { localStorage.setItem('tk', token); localStorage.setItem('tkExp', String(tokenExp)); localStorage.setItem('jaEntrou', '1'); } catch (e) {} res(token); },
+      error_callback: e => rej(new Error(e.type || 'login cancelado')) });
+    tc.requestAccessToken({ prompt: '' });
+  });
+}
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token, ...(opt.headers || {}) } });
+  if (r.status === 401) { token = null; localStorage.removeItem('tk'); throw new Error('Sessão Google expirou, toque em Sincronizar de novo'); }
+  if (!r.ok) throw new Error(`Drive ${r.status}: ${(await r.text()).slice(0, 160)}`);
+  return r;
+}
+const DRV = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files';
+const qEsc = s => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+async function criaPasta(nome, pai) {
+  const r = await api(`${DRV}?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: nome, mimeType: 'application/vnd.google-apps.folder', parents: pai ? [pai] : undefined }) });
+  return (await r.json()).id;
+}
+async function pastaMae() {
+  const nome = cfg().pastaMae, id = localStorage.getItem('pastaMaeId');
+  if (id && localStorage.getItem('pastaMaeNome') === nome) {
+    try { const j = await (await api(`${DRV}/${id}?fields=id,trashed`)).json(); if (!j.trashed) return id; } catch (e) {}
+  }
+  const q = `name='${qEsc(nome)}' and mimeType='application/vnd.google-apps.folder' and 'root' in parents and trashed=false`;
+  const j = await (await api(`${DRV}?q=${encodeURIComponent(q)}&fields=files(id)`)).json();
+  const nid = j.files && j.files[0] ? j.files[0].id : await criaPasta(nome, null);
+  localStorage.setItem('pastaMaeId', nid); localStorage.setItem('pastaMaeNome', nome); return nid;
+}
+async function upload(meta, blob, fileId) {
+  const ini = await api(fileId ? `${UP}/${fileId}?uploadType=resumable` : `${UP}?uploadType=resumable&fields=id`, {
+    method: fileId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': blob.type || 'application/octet-stream' },
+    body: JSON.stringify(fileId ? {} : meta) });
+  const loc = ini.headers.get('Location'); if (!loc) throw new Error('Drive não devolveu URL de envio');
+  const r = await fetch(loc, { method: 'PUT', body: blob });
+  if (!r.ok) throw new Error(`Envio falhou (${r.status})`);
+  return (await r.json()).id;
+}
+async function montaDados(o) {
+  const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
+  return {
+    ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v3',
+    amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
+    rodovia: o.br || null, km: o.km || null, sentido: o.sentido || null,
+    km_sugerido_gps: (() => { const g = o.gps_local; const s = g && sugereKm(g.lat, g.lon); return s && s.dist <= 500 ? { rodovia: s.br, km: kmTxt(s.km), distancia_eixo_m: Math.round(s.dist), base: 'SNV ' + baseKm.versao } : null; })(),
+    tipo: tipoDe(o), blocos: [...new Set(its.map(blocoDe).filter(Boolean))].sort(),
+    legenda_blocos: 'V1 = veículo 1; V1-condutor; V1-pass1 = passageiro 1 do V1; T1 = testemunha; A1 = autor; VIT1 = vítima',
+    itens: its.map(i => ({ arquivo: i.nome, bloco: blocoDe(i), categoria: i.cat, descricao: CATS[i.cat] || i.cat, hora: i.ts, gps: i.gps || null, importado: !!i.importado, drive_id: i.driveId || null }))
+  };
+}
+let sincronizando = false;
+// configuração pessoal (responsável e colegas): fica no celular e em config.json na pasta mãe do Drive
+async function sincConfig(mae) {
+  const q = `name='config.json' and '${mae}' in parents and trashed=false`;
+  const j = await (await api(`${DRV}?q=${encodeURIComponent(q)}&fields=files(id)`)).json();
+  const id = j.files && j.files[0] ? j.files[0].id : null;
+  let rem = null; if (id) { try { rem = await (await api(`${DRV}/${id}?alt=media`)).json(); } catch (e) {} }
+  const locT = +(localStorage.getItem('cfgAtualizada') || 0), remT = rem ? +(rem.atualizada || 0) : 0;
+  if (rem && remT > locT) {
+    localStorage.setItem('responsavel', rem.responsavel || ''); localStorage.setItem('colegas', (rem.colegas || []).join('\n'));
+    localStorage.setItem('cfgAtualizada', String(remT)); return 'baixada';
+  }
+  if (locT > remT) {
+    const c = cfg(), body = new Blob([JSON.stringify({ atualizada: locT, responsavel: c.responsavel, colegas: c.colegas }, null, 1)], { type: 'application/json' });
+    await upload({ name: 'config.json', parents: [mae] }, body, id); return 'enviada';
+  }
+  return null;
+}
+let syncEstado = '';
+async function sincroniza(auto) {
+  if (sincronizando) return; await salvaCampos();
+  if (!navigator.onLine) { if (!auto) toast('Sem sinal. Tudo continua salvo no celular.'); return; }
+  sincronizando = true; const b = $('#bSync'); b.disabled = true;
+  try {
+    b.textContent = 'Entrando no Google…'; await pedeToken(auto);
+    const mae = await pastaMae();
+    b.textContent = 'Configuração…'; const sc = await sincConfig(mae); if (sc === 'baixada') toast('Lista de nomes carregada do Drive');
+    const ocs = await all('ocorrencias'); let n = 0, tot = 0;
+    for (const o of ocs) tot += (await itensDe(o.id)).filter(i => !i.enviado).length;
+    for (const o of ocs) {
+      const its = (await itensDe(o.id)).filter(i => !i.enviado);
+      if (!its.length && !o.dadosSujos) continue;
+      if (!o.pastaId) { o.pastaId = await criaPasta(nomePasta(o), mae); await put('ocorrencias', o); }
+      else if (o.renomear) { await api(`${DRV}/${o.pastaId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nomePasta(o) }) }); o.renomear = false; await put('ocorrencias', o); }
+      for (const it of its) {
+        b.textContent = `Enviando ${++n} de ${tot}…`;
+        it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob);
+        it.enviado = true; await put('itens', it);
+      }
+      const dados = new Blob([JSON.stringify(await montaDados(o), null, 2)], { type: 'application/json' });
+      o.dadosId = await upload({ name: 'dados.json', parents: [o.pastaId] }, dados, o.dadosId);
+      o.dadosSujos = false; await put('ocorrencias', o);
+    }
+    if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok';
+  } catch (e) { syncEstado = 'falhou'; if (!auto) toast(e.message || String(e), 5000); }
+  finally { sincronizando = false; b.disabled = false; b.textContent = 'Sincronizar com o Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else atualizaBarra(); }
+}
+
+/* ---------- eventos ---------- */
+$('#bNovaAc').onclick = () => novaOc('acidente');
+$('#bNovaBop').onclick = () => novaOc('bop');
+$('#bGpsLocal').onclick = marcaGpsLocal;
+$('#bBack').onclick = async () => { if (gravando) gravando.rec.stop(); await salvaCampos();
+  if (ocAtual) { const o = await get('ocorrencias', ocAtual.id); if (o) { const fl = faltando(o, await itensDe(o.id));
+    if (fl.length) toast(`Atenção, fotos faltando: ${fl.map(x => x.id + ' (' + x.f.length + ')').join(', ')}`, 4500); } }
+  telaHome(); };
+$('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos;
+$('#bSync').onclick = () => sincroniza(false);
+$('#bCfg').onclick = () => { $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
+$('#cAddPes').onclick = () => { const d = linhaPessoa(); $('#cLista').append(d); d.querySelector('input').focus(); };
+$('#cFecha').onclick = () => $('#mCfg').classList.remove('show');
+$('#cBase').onclick = () => { $('#mCfg').classList.remove('show'); baixaBaseKm(false); };
+$('#cSalva').onclick = () => {
+  const id = $('#cId').value.trim(), p = $('#cPasta').value.trim();
+  if (id) localStorage.setItem('clientId', id); if (p) localStorage.setItem('pastaMae', p); localStorage.setItem('responsavel', [$('#cRespN').value.trim(), $('#cRespM').value.trim()].filter(Boolean).join(' '));
+  const col = [...new Set([...document.querySelectorAll('#cLista .pesl')].map(d => [d.querySelector('.pn').value.trim(), d.querySelector('.pm').value.replace(/\D/g, '')].filter(Boolean).join(' ')).filter(Boolean))];
+  localStorage.setItem('colegas', col.join('\n')); localStorage.setItem('cfgAtualizada', String(Date.now())); if (ocAtual) telaOc(ocAtual.id);
+  $('#mCfg').classList.remove('show'); toast('Configuração salva');
+};
+addEventListener('online', () => { atualizaBarra(); sincroniza(true); }); addEventListener('offline', atualizaBarra);
+document.addEventListener('visibilitychange', () => { if (document.hidden) salvaCampos(); else sincroniza(true); });
+
+(async () => {
+  try { db = await openDB(); } catch (e) { toast('Armazenamento do celular indisponível', 8000); return; }
+  try { await migraDB(); } catch (e) {}
+  try { navigator.storage && navigator.storage.persist && await navigator.storage.persist(); } catch (e) {}
+  if ('serviceWorker' in navigator) {
+    const tinha = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha && !gravando && !sincronizando) location.reload(); });
+  }
+  await carregaBaseKm(); if (!baseKm) baixaBaseKm(true);
+  if (location.hash.startsWith('#cfg=')) { try {
+      const c = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(5).replace(/-/g, '+').replace(/_/g, '/')))));
+      history.replaceState(null, '', location.pathname);
+      if (await confirma(`Importar configuração?\nResponsável: ${c.responsavel || '—'}\nColegas: ${(c.colegas || []).length}`)) {
+        if (c.responsavel) localStorage.setItem('responsavel', c.responsavel);
+        localStorage.setItem('colegas', (c.colegas || []).join('\n'));
+        localStorage.setItem('cfgAtualizada', String(Date.now())); toast('Configuração importada. Ela vai para o Drive na próxima sincronização.', 5000);
+      } } catch (e) { toast('Link de configuração inválido'); } }
+  setTimeout(() => sincroniza(true), 2000);
+  gpsStart(); let ab = null; try { ab = localStorage.getItem('ocAberta'); } catch (e) {}
+  if (ab && await get('ocorrencias', ab)) telaOc(ab); else telaHome();
+})();
+}

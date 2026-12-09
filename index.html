@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b2a3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Coleta">
+<title>Coleta de campo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#eef0f3;--card:#fff;--ink:#0d1117;--mut:#3f4854;--line:#b9c0ca;--acc:#f2b705;--top:#1b2a3a;--ok:#1d7a46;--bad:#b3261e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--top);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;flex:1}
+header button{background:transparent;color:#fff;border:1px solid #ffffff55;border-radius:10px;padding:8px 12px;font-size:15px}
+main{padding:12px 12px calc(env(safe-area-inset-bottom) + 130px);max-width:720px;margin:0 auto}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--mut);margin-bottom:12px}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 10px}
+.pill.on{border-color:var(--ok);color:var(--ok)}.pill.off{border-color:var(--bad);color:var(--bad)}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:600;background:var(--acc);color:#14181f;min-height:56px}
+.btn.sec{background:var(--card);border:1px solid var(--line);font-weight:500}
+.btn.dark{background:var(--top);color:#fff}
+.btn.red{background:var(--card);color:var(--bad);border:1px solid var(--bad)}
+.btn:disabled{opacity:.5}
+.list{display:grid;gap:10px;margin:14px 0}
+.oc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:left;width:100%;font-size:16px;color:var(--ink)}
+.oc{touch-action:pan-y;position:relative}
+.oc.apagar{background:#fde8e7;border-color:var(--bad)}
+.oc.apagar::before{content:'Soltar para excluir';position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--bad);font-weight:700;font-size:14px}
+.oc b{display:block;font-size:17px}.oc small{color:var(--mut)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.cap{border:0;border-radius:14px;min-height:92px;font-size:16px;font-weight:600;background:var(--card);border:2px solid var(--line);color:var(--ink);padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.cap span{font-size:13px;font-weight:500;color:var(--mut)}
+.cap.audio{grid-column:1/-1;background:var(--top);color:#fff;border-color:var(--top)}.cap.audio span{color:#cfd6df}
+.cap.rec{background:var(--bad);border-color:var(--bad)}
+h2{font-size:15px;margin:18px 0 8px;color:var(--mut);font-weight:600}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px}
+.th{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:13px;text-align:center;padding:0}
+.th img{width:100%;height:100%;object-fit:cover}
+.th i{position:absolute;right:4px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid #fff}
+.th i.ok{background:var(--ok)}
+label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
+input[type=text],textarea{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-family:inherit}
+textarea{min-height:70px}
+.foot{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);background:var(--bg);border-top:1px solid var(--line)}
+.foot .btn{max-width:720px;margin:0 auto}
+.modal{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;justify-content:center;z-index:20}
+.modal.show{display:flex}
+.sheet{background:var(--card);width:100%;max-width:720px;border-radius:18px 18px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);max-height:92vh;overflow:auto}
+.sheet img,.sheet audio{width:100%;border-radius:10px;margin:8px 0}
+.sheet p{margin:6px 0;font-size:14px;color:var(--mut)}
+.row{display:flex;gap:10px;margin-top:10px}.row>*{flex:1}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);background:#14181f;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:30;max-width:90vw}
+.veic{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:0 0 12px}
+.veic h3{margin:0;font-size:20px;display:flex;gap:10px;align-items:center;min-height:48px;cursor:pointer}
+.veic h3 small{flex:1;font-size:14px;font-weight:500;color:var(--mut)}
+.veic h3::after{content:'▾';font-size:18px;color:var(--mut)}
+.veic.fechado h3::after{content:'▸'}
+.veic.fechado .corpo{display:none}
+.veic .corpo{margin-top:8px}
+.veic h3 button{font-size:14px;background:none;border:0;color:var(--bad);padding:8px}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.slot{position:relative;border:2px dashed #8a94a3;border-radius:12px;min-height:104px;background:var(--bg);font-size:15px;font-weight:600;color:var(--ink);padding:6px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
+.slot b{position:relative;background:#fffd;border-radius:6px;padding:1px 6px}
+.slot.ok{border:2px solid var(--ok)}
+.slot.ok b::after{content:" ✓";color:var(--ok)}
+.vrow{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:8px}
+.vrow button{min-height:48px;border-radius:12px;font-size:15px;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.vrow button.audio{background:var(--top);color:#fff;border-color:var(--top)}
+.vrow button.rec,.cap.rec{background:var(--bad);border-color:var(--bad);color:#fff}
+.veic .thumbs{margin-top:8px}
+.addb{margin:0 0 14px}
+.lnk{background:none;border:0;color:#0b57d0;font-weight:700;font-size:15px;padding:6px 2px;text-decoration:underline;text-align:left}
+#kmSug{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.brkm{display:grid;grid-template-columns:1.2fr 1fr 1.3fr;gap:8px;margin:0 0 10px}
+.brkm label{margin:0;font-size:13px}
+.brkm select,.brkm input{display:block;width:100%;margin-top:2px;font-size:16px;padding:11px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:46px}
+.amdica{font-size:14px;color:var(--mut);margin:0 0 6px}
+.amcampo{display:block;margin:6px 0}.amcampo span{display:block;font-size:13px;color:var(--mut);margin-bottom:2px}
+.amcampo input{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.ampt{border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0;background:var(--bg)}
+.amtop{display:grid;grid-template-columns:auto minmax(0,1fr) 64px 40px;gap:6px;align-items:center}
+.amtop select{font-size:15px;padding:10px 6px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px;width:100%}
+.amdel{min-height:44px;border:0;background:none;color:var(--bad);font-size:18px}
+.ammed{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.amfoto{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-weight:600;font-size:15px;margin-top:4px}
+.amck{margin-top:10px;font-size:14px}.amck summary{font-weight:600;min-height:40px;display:flex;align-items:center}.amck div{margin:4px 0}
+.chave{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--top);border-radius:12px;overflow:hidden;margin:0 0 10px}
+.chave button{min-height:44px;border:0;background:var(--card);color:var(--top);font-size:16px;font-weight:600}
+.chave button.on{background:var(--top);color:#fff}
+.avisos{background:#fff4d6;border:1px solid #e0b400;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:15px}
+.avisos b{display:block;margin-bottom:4px}
+em.falta{font-style:normal;color:#b3261e;font-weight:700}
+.addb.sub{margin:10px 0 0;min-height:48px;padding:10px;font-size:15px}
+.subt{margin:16px 0 8px;font-size:16px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:12px}
+.subt button{font-size:14px;background:none;border:0;color:var(--bad);padding:6px}
+.vrow.dois{grid-template-columns:1fr}
+.vrow .impaud{grid-column:1/-1;min-height:40px;font-size:14px;font-weight:500;background:var(--bg)}
+button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button:active{transform:scale(.97)}
+#log{font-size:13px;color:var(--mut);white-space:pre-wrap;margin-top:10px}
+.hide{display:none!important}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:0 0 14px}
+.sec-t{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:18px 4px 8px}
+.card>.sec-t{margin:0 0 10px}
+.nota{font-size:14px;color:var(--mut);margin:6px 2px 0}
+#kmSug{font-size:14px;margin:0 2px 10px}
+.lnkb{display:block;width:100%;background:none;border:0;color:var(--top);text-decoration:underline;font-size:14px;padding:10px 4px;text-align:center}
+details.dobra>summary{font-size:17px;font-weight:700;min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none}
+details.dobra>summary::after{content:'▸';margin-left:auto;color:var(--mut)}details.dobra[open]>summary::after{content:'▾'}
+details.dobra>summary small{font-weight:500;font-size:13px;color:var(--mut)}
+details.avisos>summary{font-weight:700;cursor:pointer}
+.vrow .impaud{background:none!important;border:0!important;color:var(--top)!important;text-decoration:underline;font-weight:500!important;min-height:36px!important}
+.grid{margin:10px 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:42px;padding:8px 12px;border-radius:21px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px}.chip.on{background:var(--top);color:#fff;border-color:var(--top)}
+.selc{display:block;width:100%;font-size:16px;padding:11px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:46px}
+.pesl{display:grid;grid-template-columns:1fr 7.5em 2.6em;gap:6px;margin:4px 0}.pesl input{font-size:16px;padding:10px 8px;border:1px solid var(--line);border-radius:10px;min-width:0}.pesl button{border:0;background:none;color:var(--bad);font-size:18px}
+#apoioLista{margin-top:6px}.apl{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 12px;margin:6px 0;font-size:16px}.apl span{flex:1}.apl button{border:0;background:none;color:var(--bad);font-size:18px;min-width:44px;min-height:40px}
+</style>
+</head>
+<body>
+<header><h1 id="ttl">Coleta de campo</h1><button id="bBack" class="hide">Voltar</button><button id="bCfg">Config.</button></header>
+<main>
+  <div class="bar"><span id="net" class="pill">…</span><span id="gps" class="pill">GPS …</span><span id="pend" class="pill">0 pendentes</span></div>
+
+  <section id="vHome">
+    <div class="row" style="margin-top:0"><button class="btn" id="bNovaAc">+ Acidente</button><button class="btn dark" id="bNovaBop">+ BOP</button></div>
+    <div class="list" id="lista"></div>
+  </section>
+
+  <section id="vOc" class="hide">
+    <div class="card">
+      <h2 class="sec-t">Ocorrência</h2>
+      <div id="wCom"><label for="iCom" style="margin-top:0">Nº da comunicação (opcional)</label>
+      <input type="text" id="iCom" inputmode="numeric" autocomplete="off" placeholder="Ex.: 26071487"></div>
+      <div class="brkm">
+        <label>Rodovia<select id="iBr"><option value="">—</option><option>BR-101</option><option>BR-282</option><option value="outra">Outra</option></select></label>
+        <label>km<input type="text" id="iKm" inputmode="decimal" placeholder="201,9" autocomplete="off"></label>
+        <label>Sentido<select id="iSent"><option value="">—</option><option>Crescente</option><option>Decrescente</option></select></label>
+      </div>
+      <p id="kmSug" class="hide"></p>
+      <button class="btn sec" id="bGpsLocal">Marcar GPS do local</button>
+      <p id="gpsLocal" class="nota"></p>
+    </div>
+    <h2 class="sec-t" id="tBlocos">Veículos e pessoas</h2>
+    <details id="avisos" class="avisos hide"></details>
+    <div id="blocos"></div>
+    <h2 class="sec-t">Fotos e áudio do local</h2>
+    <div class="card">
+      <div id="chLocal"></div>
+      <div class="grid" id="gLocal">
+        <div id="gCats" style="display:contents"></div>
+        <button class="cap audio" data-aud="0">Gravar áudio geral<span>0 áudios</span></button>
+      </div>
+      <button class="lnkb" id="bAudImp">Importar áudio (WhatsApp ou arquivo)</button>
+      <div id="secoes"></div>
+    </div>
+    <div id="amarr"></div>
+    <details class="card dobra" id="dEquipe"><summary>Equipe <small id="resumoEq"></small></summary>
+      <p id="resp" class="nota"></p>
+      <label for="sApoio">Apoio (pode escolher vários)</label>
+      <select id="sApoio" class="selc"></select>
+      <div id="apoioLista"></div>
+      <label>Outro (fora da lista)</label>
+      <div class="pesl"><input id="oN" placeholder="Nome" aria-label="Nome"><input id="oM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula"><button type="button" id="oAdd" aria-label="Adicionar" style="color:var(--top);font-size:22px">＋</button></div>
+      <input type="hidden" id="iApoio"><datalist id="dlApoio"></datalist>
+      <div class="hide"><input type="text" id="iRot" autocomplete="off" aria-hidden="true"><textarea id="iObs" aria-hidden="true"></textarea></div>
+    </details>
+    <div class="row" style="margin-top:22px"><button class="btn red" id="bApagaOc">Apagar do celular</button></div>
+  </section>
+</main>
+<div class="foot"><button class="btn dark" id="bSync">Sincronizar com o Drive</button></div>
+
+<input type="file" id="fCam" accept="image/*" capture="environment" class="hide">
+<input type="file" id="fEsc" accept="image/*" multiple class="hide">
+<input type="file" id="fGal" accept="audio/*" multiple class="hide">
+
+<div class="modal" id="mCfg"><div class="sheet">
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 33</small></h3>
+  <label for="cId">Google OAuth Client ID</label>
+  <input type="text" id="cId" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com">
+  <h4 style="margin:14px 0 4px">Responsável</h4>
+  <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>
+  <h4 style="margin:14px 0 4px">Apoio frequente (aparece na lista suspensa)</h4>
+  <div id="cLista"></div>
+  <button class="btn sec" id="cAddPes" type="button" style="margin-top:6px">+ Adicionar pessoa</button>
+  <p class="nota">Ficam só neste celular e numa cópia "config.json" na sua pasta do Drive (nada vai para o código público). Quem você digitar no apoio de uma ocorrência entra na lista sozinho.</p>
+  <label for="cPasta">Nome da pasta mãe no Drive</label>
+  <input type="text" id="cPasta" autocomplete="off">
+  <p id="cBaseInfo" style="font-size:14px;color:var(--mut);margin:14px 0 6px"></p>
+  <button class="btn sec" id="cBase">Baixar/atualizar base de km (DNIT)</button>
+  <div class="row"><button class="btn sec" id="cFecha">Cancelar</button><button class="btn" id="cSalva">Salvar</button></div>
+  <div id="log"></div>
+</div></div>
+
+<div class="modal" id="mItem"><div class="sheet">
+  <div id="itBody"></div>
+  <div class="row"><button class="btn red" id="itDel">Apagar</button><button class="btn sec" id="itFecha">Fechar</button></div>
+</div></div>
+
+<div class="modal" id="mConf"><div class="sheet">
+  <p id="confTxt" style="font-size:16px;color:var(--ink);white-space:pre-line"></p>
+  <div class="row"><button class="btn sec" id="confNao">Cancelar</button><button class="btn red" id="confSim">Confirmar</button></div>
+</div></div>
+
+<div id="toast"></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
