@@ -129,9 +129,12 @@ function sentidoPorRumo(sug, rumo) { if (rumo == null || !sug) return null; cons
 
 /* ---------- GPS ---------- */
 let fix = null;
+let gpsW = null;
+function gpsStop() { if (gpsW != null) navigator.geolocation.clearWatch(gpsW); gpsW = null; $('#gps').textContent = 'GPS desligado'; $('#gps').className = 'pill'; }
 function gpsStart() {
   if (!('geolocation' in navigator)) { $('#gps').textContent = 'Sem GPS'; return; }
-  navigator.geolocation.watchPosition(p => {
+  if (gpsW != null) return;
+  gpsW = navigator.geolocation.watchPosition(p => {
     const c = p.coords;
     fix = { lat: +c.latitude.toFixed(6), lon: +c.longitude.toFixed(6), precisao_m: Math.round(c.accuracy),
       rumo: c.heading == null || isNaN(c.heading) ? null : Math.round(c.heading),
@@ -152,12 +155,19 @@ async function atualizaBarra() {
   const on = navigator.onLine; $('#net').textContent = on ? 'Com sinal' : 'Sem sinal'; $('#net').className = 'pill ' + (on ? 'on' : 'off');
   const its = await all('itens'); const ocs = await all('ocorrencias');
   const n = its.filter(i => !i.enviado).length + ocs.filter(o => o.dadosSujos).length;
-  $('#pend').textContent = `${n} pendente${n === 1 ? '' : 's'}` + (n && syncEstado === 'falhou' ? ' · toque em Sincronizar' : '');
-  if (!sincronizando) $('#bSync').textContent = n ? `Sincronizar com o Drive (${n})` : 'Tudo no Drive ✓';
+  const velho = its.filter(i => !i.enviado).reduce((m, i) => Math.min(m, Date.parse(i.ts) || Date.now()), Date.now());
+  const horas = Math.floor((Date.now() - velho) / 3600000);
+  $('#pend').textContent = `${n} pendente${n === 1 ? '' : 's'}`; $('#pend').className = 'pill' + (n && horas >= 6 ? ' off' : '');
+  const ue = localStorage.getItem('ultimoEnvio'); $('#uenv').textContent = ue ? 'Último envio: ' + fmtHora(ue) : 'Nada enviado ainda';
+  const AV = $('#alerta'); AV.textContent = '';
+  if (n && horas >= 6) AV.textContent = `Atenção: há fotos ou áudios no celular há ${horas} h sem ir para o Drive. Se o celular for limpo, eles se perdem. Sincronize assim que tiver sinal.`;
+  else if (n && syncEstado === 'falhou') AV.textContent = 'O envio automático não conseguiu entrar no Google. Toque em "Entrar e enviar".';
+  AV.classList.toggle('hide', !AV.textContent);
+  if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Sincronizar com o Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && (syncEstado === 'falhou' || horas >= 6)); }
 }
 
 async function telaHome() {
-  ocAtual = null; limpaUrls(); try { localStorage.removeItem('ocAberta'); } catch (e) {}
+  ocAtual = null; limpaUrls(); gpsStop(); try { localStorage.removeItem('ocAberta'); } catch (e) {}
   $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide');
   $('#ttl').textContent = 'COLETA DADOS';
   const ocs = (await all('ocorrencias')).sort((a, b) => b.criada.localeCompare(a.criada));
@@ -169,7 +179,9 @@ async function telaHome() {
     const b = document.createElement('button'); b.className = 'oc';
     const t = document.createElement('b'); t.textContent = nomePasta(o);
     const s = document.createElement('small');
-    s.textContent = `${mine.length} itens · ${pend ? pend + ' a enviar' : (o.pastaId ? 'tudo no Drive' : 'vazio')}`;
+    const pf = mine.filter(i => !i.enviado && i.mime.startsWith('image/')).length, pa = mine.filter(i => !i.enviado && !i.mime.startsWith('image/')).length;
+    const qt = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+    s.textContent = `${qt(mine.length, 'item', 'itens')} · ` + (pend ? `a enviar: ${[pf ? qt(pf, 'foto', 'fotos') : '', pa ? qt(pa, 'áudio', 'áudios') : ''].filter(Boolean).join(' e ')}` : (o.pastaId ? 'tudo no Drive ✓' : 'vazio'));
     b.append(t, s); b.onclick = () => { if (!b.dataset.arrastou) telaOc(o.id); }; arrastaParaExcluir(b, o.id); L.append(b);
   }
   atualizaBarra();
@@ -197,7 +209,7 @@ async function novaOc(tipo) {
 
 async function telaOc(id) {
   limpaUrls();
-  const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; try { localStorage.setItem('ocAberta', id); } catch (e) {}
+  const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; gpsStart(); try { localStorage.setItem('ocAberta', id); } catch (e) {}
   $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide');
   $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
   all('ocorrencias').then(os => { const dl = $('#dlApoio'); dl.textContent = ''; [...new Set(os.map(x => x.apoio).filter(Boolean))].forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); });
@@ -540,7 +552,7 @@ async function leExif(file) {
   return {};
 }
 async function novoItem(cat, blob, mime, ext, quando, bloco, extra) {
-  const ocId = (extra && extra.ocId) || (ocAtual && ocId); if (!ocId) return;
+  const ocId = (extra && extra.ocId) || (ocAtual && ocAtual.id); if (!ocId) return;
   const d = quando || new Date(); const its = await itensDe(ocId); bloco = bloco || null;
   const seq = its.filter(i => i.cat === cat && blocoDe(i) === bloco).length + 1;
   let nome = `${bloco ? bloco + '_' : ''}${cat}_${pad(seq)}_${hhmmss(d)}.${ext}`;
@@ -600,13 +612,15 @@ async function gravarAudio(veic) {
     const mime = tipos.find(t => MediaRecorder.isTypeSupported(t)) || '';
     const rec = new MediaRecorder(st, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : undefined);
     const partes = [], ini = new Date(), ocId = ocAtual && ocAtual.id; if (!ocId) { st.getTracks().forEach(t => t.stop()); return; }
-    rec.ondataavailable = ev => ev.data.size && partes.push(ev.data);
+    let nP = 0; await put('meta', { k: 'ra:info', ocId, veic: veic || null, ini: ini.toISOString(), mime: rec.mimeType || mime });
+    rec.ondataavailable = ev => { if (!ev.data.size) return; partes.push(ev.data); put('meta', { k: 'ra:' + (nP++), b: ev.data }).catch(() => {}); };
     rec.onstop = async () => {
       st.getTracks().forEach(t => t.stop()); clearInterval(gravando.tm); gravando = null;
       wakeOff();
       const tipo = (rec.mimeType || mime || 'audio/webm').split(';')[0];
       const ext = tipo.includes('mp4') ? 'm4a' : tipo.includes('ogg') ? 'ogg' : 'webm';
       await novoItem('audio', new Blob(partes, { type: tipo }), tipo, ext, ini, veic || null, { ocId });
+      await limpaRascunho();
       toast('Áudio salvo'); refaz(ocId);
     };
     rec.start(1000); wakeOn();
@@ -616,6 +630,14 @@ async function gravarAudio(veic) {
       const sp = el.querySelector('span'); sp ? sp.textContent = t : el.textContent = t; }, 500) };
   } catch (e) { toast('Microfone negado ou indisponível'); }
 };
+async function limpaRascunho() { const ks = (await all('meta')).filter(m => m.k.startsWith('ra:')).map(m => m.k); for (const k of ks) await del('meta', k); }
+async function recuperaAudio() { // gravação interrompida (app fechado ou celular desligou): salva o que já tinha sido gravado
+  const ms = await all('meta'), inf = ms.find(m => m.k === 'ra:info'); if (!inf) return;
+  const ps = ms.filter(m => /^ra:\d+$/.test(m.k)).sort((a, b) => +a.k.slice(3) - +b.k.slice(3)).map(m => m.b);
+  if (ps.length && await get('ocorrencias', inf.ocId)) { const tipo = (inf.mime || 'audio/webm').split(';')[0];
+    await novoItem('audio', new Blob(ps, { type: tipo }), tipo, tipo.includes('mp4') ? 'm4a' : tipo.includes('ogg') ? 'ogg' : 'webm', new Date(inf.ini), inf.veic, { ocId: inf.ocId });
+    toast('Áudio interrompido foi recuperado', 5000); }
+  await limpaRascunho(); }
 let wl = null;
 async function wakeOn() { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
 function wakeOff() { try { wl && wl.release(); } catch (e) {} wl = null; }
@@ -767,7 +789,7 @@ async function sincroniza(auto) {
       o.dadosId = await upload({ name: 'dados.json', parents: [o.pastaId] }, dados, o.dadosId);
       o.dadosSujos = false; await put('ocorrencias', o);
     }
-    if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok';
+    if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
   } catch (e) { syncEstado = 'falhou'; if (!auto) toast(e.message || String(e), 5000); }
   finally { sincronizando = false; b.disabled = false; b.textContent = 'Sincronizar com o Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else atualizaBarra(); }
 }
@@ -782,7 +804,7 @@ $('#bBack').onclick = async () => { if (gravando) gravando.rec.stop(); await sal
   telaHome(); };
 $('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos;
 $('#bSync').onclick = () => sincroniza(false);
-$('#bCfg').onclick = () => { $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
+$('#bCfg').onclick = () => { (navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)).then(p => { $('#cArm').textContent = p ? 'Armazenamento do celular: protegido ✓' : 'Armazenamento do celular: NÃO protegido. Instale o app na tela inicial e sincronize sempre.'; }); $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
 $('#cAddPes').onclick = () => { const d = linhaPessoa(); $('#cLista').append(d); d.querySelector('input').focus(); };
 $('#cFecha').onclick = () => $('#mCfg').classList.remove('show');
 $('#cBase').onclick = () => { $('#mCfg').classList.remove('show'); baixaBaseKm(false); };
@@ -799,13 +821,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) salva
 (async () => {
   try { db = await openDB(); } catch (e) { toast('Armazenamento do celular indisponível', 8000); return; }
   try { await migraDB(); } catch (e) {}
+  try { await recuperaAudio(); } catch (e) {}
   try { navigator.storage && navigator.storage.persist && await navigator.storage.persist(); } catch (e) {}
   if ('serviceWorker' in navigator) {
     const tinha = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha && !gravando && !sincronizando) location.reload(); });
   }
-  await carregaBaseKm(); if (!baseKm) baixaBaseKm(true);
+  await carregaBaseKm(); if (!baseKm || Date.now() - Date.parse(baseKm.baixada) > 90 * 864e5) baixaBaseKm(true);
   if (location.hash.startsWith('#cfg=')) { try {
       const c = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(5).replace(/-/g, '+').replace(/_/g, '/')))));
       history.replaceState(null, '', location.pathname);
@@ -815,7 +838,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) salva
         localStorage.setItem('cfgAtualizada', String(Date.now())); toast('Configuração importada. Ela vai para o Drive na próxima sincronização.', 5000);
       } } catch (e) { toast('Link de configuração inválido'); } }
   setTimeout(() => sincroniza(true), 2000);
-  gpsStart(); let ab = null; try { ab = localStorage.getItem('ocAberta'); } catch (e) {}
+  let ab = null; try { ab = localStorage.getItem('ocAberta'); } catch (e) {}
   if (ab && await get('ocorrencias', ab)) telaOc(ab); else telaHome();
 })();
 }
