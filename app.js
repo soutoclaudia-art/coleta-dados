@@ -1072,35 +1072,31 @@ $('#tOk').onclick = async () => { const v = $('#tPin').value.trim(); if (!v) ret
 $('#tPin').onkeydown = e => { if (e.key === 'Enter') $('#tOk').click(); };
 /* ---------- câmera em sequência ---------- */
 let cs = null, giroDisp = 0; // phone held sideways while the app is locked in portrait
-addEventListener('deviceorientation', e => { if (e.gamma == null || e.beta == null) return; giroDisp = Math.abs(e.beta) < 45 && Math.abs(e.gamma) > 50 ? (e.gamma < 0 ? -1 : 1) : 0; });
+addEventListener('devicemotion', e => { const g = e.accelerationIncludingGravity; if (!g || g.x == null) return; giroDisp = Math.abs(g.x) > 6 && Math.abs(g.y) < 5 ? (g.x > 0 ? 1 : -1) : Math.abs(g.y) > 6 ? 0 : giroDisp; });
+// fotos de boletim são em PAISAGEM: a câmera do app abre em tela cheia travada na horizontal
+async function travaPaisagem() { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); return true; } catch (e) { return false; } }
+function soltaTela() { try { screen.orientation.unlock(); } catch (e) {} if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
 async function camSequencia(id, slots, mine) {
   let lista = slots.filter(([c]) => !ESCOLHE.has(c)); const falta = lista.filter(([c]) => !mine.some(i => i.cat === c)); if (falta.length) lista = falta;
   if (!lista.length) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return tiraFoto(lista[0][0], id);
-  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 }, aspectRatio: { ideal: 4 / 3 } }, audio: false }); }
-  catch (e) { toast('Câmera negada; abrindo a câmera do celular'); return tiraFoto(lista[0][0], id); }
+  const pais = await travaPaisagem(); if (pais) await new Promise(r => setTimeout(r, 350));
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } }, audio: false }); }
+  catch (e) { soltaTela(); toast('Câmera negada; abrindo a câmera do celular'); return tiraFoto(lista[0][0], id); }
   cs = { st, id, lista, i: 0, ocId: ocAtual.id }; const v = $('#csV'); v.srcObject = st; $('#camSeq').classList.remove('hide'); v.play().catch(() => {}); wakeOn(); csMostra();
 }
 function csMostra() { const [, r] = cs.lista[cs.i]; $('#csT').textContent = cs.id ? `${cs.id} · ${r}` : `Local · ${r}`; $('#csN').textContent = `${cs.i + 1} de ${cs.lista.length}`; }
-function csFecha() { if (!cs) return; cs.st.getTracks().forEach(t => t.stop()); const ocId = cs.ocId; cs = null; $('#csV').srcObject = null; $('#camSeq').classList.add('hide'); wakeOff(); refaz(ocId); }
+function csFecha() { if (!cs) return; cs.st.getTracks().forEach(t => t.stop()); const ocId = cs.ocId; cs = null; $('#csV').srcObject = null; $('#camSeq').classList.add('hide'); soltaTela(); wakeOff(); refaz(ocId); }
 function csAvanca() { cs.i++; if (cs.i >= cs.lista.length) { toast('Sequência concluída'); csFecha(); } else csMostra(); }
 $('#csX').onclick = csFecha; $('#csPula').onclick = () => cs && csAvanca();
 $('#csDisp').onclick = async () => {
   if (!cs || cs.ocupado) return; cs.ocupado = true; const c0 = cs;
   try {
-    const tr = c0.st.getVideoTracks()[0]; let blob = null;
-    if (window.ImageCapture) { try { blob = await new ImageCapture(tr).takePhoto(); } catch (e) {} }
-    if (!blob) { const v = $('#csV'), cv = document.createElement('canvas'); cv.width = v.videoWidth || 1280; cv.height = v.videoHeight || 720; cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9)); }
-    { const v = $('#csV'); const im = await createImageBitmap(blob).catch(() => null);
-      if (im && v.videoWidth && (im.width > im.height) !== (v.videoWidth > v.videoHeight)) { // foto do sensor sem girar: usa o quadro do vídeo
-        const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext('2d').drawImage(v, 0, 0); blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); }
-      else if (im && v.videoWidth) { // enquadramento: a foto tem de mostrar o mesmo que a tela (corta o centro na proporção do vídeo)
-        const ar = v.videoWidth / v.videoHeight, ai = im.width / im.height;
-        if (Math.abs(ai - ar) / ar > 0.03) { let w = im.width, h = im.height; if (ai > ar) w = Math.round(h * ar); else h = Math.round(w / ar);
-          const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, (im.width - w) / 2, (im.height - h) / 2, w, h, 0, 0, w, h);
-          const nb = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (nb) blob = nb; } }
-      im && im.close && im.close();
-      if (giroDisp) { const g = await gira90(blob, -giroDisp); if (g) blob = g; } }
+    // a foto é o próprio quadro da tela: o que aparece é o que fica salvo (mesmo enquadramento e mesma orientação)
+    const v = $('#csV'), cv = document.createElement('canvas'); cv.width = v.videoWidth || 1280; cv.height = v.videoHeight || 720; cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+    let blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92));
+    // sem trava de paisagem (tela em pé) e celular deitado: gira para ficar na horizontal e de pé
+    if (giroDisp && cv.height > cv.width && !/landscape/.test((screen.orientation || {}).type || '')) { const g = await gira90(blob, -giroDisp); if (g) blob = g; }
     const b = await comprime(blob), [cat, r] = c0.lista[c0.i];
     const nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, c0.id, { ocId: c0.ocId }); copiaCel(b, c0.ocId, nm);
     $('#camSeq').classList.add('flash'); setTimeout(() => $('#camSeq').classList.remove('flash'), 150);
