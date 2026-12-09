@@ -56,7 +56,7 @@ input:focus,select:focus,textarea:focus{outline:3px solid var(--acc);outline-off
 .brkm{display:grid;grid-template-columns:1.2fr 1fr 1.3fr;gap:8px;margin:10px 0}
 .brkm label{margin:0;font-size:13px}
 .brkm select,.brkm input,.selc{display:block;width:100%;margin-top:2px;font-size:17px;padding:10px 8px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-height:50px}
-#kmSug{background:#e8f0fb;border:2px solid var(--top2);border-radius:12px;padding:10px 12px;font-size:15px;margin:0 0 10px;font-weight:600}
+#kmSug,#munSug{background:#e8f0fb;border:2px solid var(--top2);border-radius:12px;padding:10px 12px;font-size:15px;margin:0 0 10px;font-weight:600}
 .lnk{background:none;border:0;color:var(--top);font-weight:800;font-size:16px;padding:10px 4px;text-decoration:underline;text-align:left;min-height:44px}
 /* blocos V1, A1... */
 .veic{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:6px 12px;margin:0 0 12px}
@@ -143,7 +143,7 @@ details.avisos div{padding:4px 0;border-top:1px solid #e0c766}
 input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-height:50px;letter-spacing:.3em}
 .ck{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--ink);font-weight:600}.ck input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--top)}
 .seqb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0 0 10px;border-radius:12px;border:2px solid var(--acc2);background:var(--acc);color:#000;font-size:16px;font-weight:800}
-#camSeq{position:fixed;inset:0;background:#000;z-index:40;display:flex;flex-direction:column}#camSeq video{flex:1;width:100%;min-height:0;object-fit:cover}
+#camSeq{position:fixed;inset:0;background:#000;z-index:40;display:flex;flex-direction:column}#camSeq video{flex:1;width:100%;min-height:0;object-fit:contain}
 #camSeq.flash video{opacity:.3}
 .cstop{position:absolute;top:0;right:0;display:flex;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px}.cstop button{background:#000a!important}
 .csinfo{grid-column:1/-1;text-align:center;color:#fff;padding-bottom:4px}.csinfo b{display:block;font-size:24px}.csinfo small{font-size:16px;color:#ffd84d;font-weight:700}
@@ -205,6 +205,9 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
         <label>Sentido<select id="iSent"><option value="">—</option><option>Crescente</option><option>Decrescente</option></select></label>
       </div>
       <p id="kmSug" class="hide"></p>
+      <label for="iMun" style="display:block;margin-top:10px">Município</label>
+      <input type="text" id="iMun" class="selc" placeholder="sai do GPS do local" autocomplete="off">
+      <p id="munSug" class="hide"></p>
     </div>
     <h2 class="sec-t" id="tLocal">Fotos e áudio do local</h2>
     <div class="card">
@@ -245,7 +248,7 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 56</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 57</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>

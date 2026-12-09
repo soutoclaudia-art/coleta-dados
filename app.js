@@ -233,7 +233,7 @@ async function telaOc(id) {
   limpaUrls();
   const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; if (!fix) { $('#gps').textContent = 'GPS só no toque'; $('#gps').className = 'pill'; } try { localStorage.setItem('ocAberta', id); } catch (e) {}
   $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide'); $('#bInicio').classList.remove('hide'); $('#abas').classList.remove('hide'); $('#uenv').classList.add('hide');
-  $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#iHora').value = o.hora_fato || ''; $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
+  $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#iHora').value = o.hora_fato || ''; $('#iMun').value = o.municipio || ''; mostraSugMun(o); if (o.gps_local && o.municipio_gps === undefined) municipioGps(o.gps_local.lat, o.gps_local.lon).then(async mu => { const x = await patchOc(o.id, { municipio_gps: mu }); const aqui = ocAtual && ocAtual.id === o.id; if (x && mu && !x.municipio && !(aqui && $('#iMun').value.trim())) { x.municipio = mu.nome; if (aqui) $('#iMun').value = mu.nome; x.dadosSujos = true; await put('ocorrencias', x); } if (ocAtual && ocAtual.id === o.id) { ocAtual = await get('ocorrencias', o.id); $('#iMun').value = ocAtual.municipio || ''; mostraSugMun(ocAtual); } }).catch(() => {}); $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
   all('ocorrencias').then(os => { const dl = $('#dlApoio'); dl.textContent = ''; [...new Set(os.map(x => x.apoio).filter(Boolean))].forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); });
   const g = o.gps_local;
   $('#gpsLocal').textContent = g ? `Local marcado: ${g.lat}, ${g.lon} (±${g.precisao_m} m) às ${fmtHora(g.hora)}` : '';
@@ -357,6 +357,34 @@ function faltando(o, its) {
     if (fl.length) out.push({ id: 'Local', f: fl }); }
   else if (!its.some(i => !blocoDe(i) && i.cat === 'local')) out.push({ id: 'Local', f: ['Fotos do local'] });
   return out;
+}
+/* ---------- município pelo GPS (limites municipais IBGE 2022 de SC, simplificados; arquivo local, funciona sem sinal) ---------- */
+let MUN = null;
+async function carregaMun() { if (MUN) return MUN;
+  try { const L = await (await fetch('municipios-sc.json')).json();
+    MUN = L.map(([n, P]) => { let a = 180, b = 90, c = -180, d = -90; for (const r of P) for (const [x, y] of r) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return { n, P, bb: [a, b, c, d], ar: (c - a) * (d - b) }; });
+  } catch (e) { MUN = null; } return MUN; }
+function dentro(x, y, r) { let k = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) k = !k; } return k; }
+function distBorda(x, y, m) { // metros até a divisa do município m
+  const kx = 111320 * Math.cos(y * Math.PI / 180), ky = 110540; let best = Infinity;
+  for (const r of m.P) for (let i = 1; i < r.length; i++) { const ax = (r[i - 1][0] - x) * kx, ay = (r[i - 1][1] - y) * ky, bx = (r[i][0] - x) * kx, by = (r[i][1] - y) * ky, dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+    let t = l ? -(ax * dx + ay * dy) / l : 0; t = Math.max(0, Math.min(1, t)); const px = ax + t * dx, py = ay + t * dy, dd = Math.hypot(px, py); if (dd < best) best = dd; }
+  return best; }
+async function municipioGps(lat, lon) {
+  const L = await carregaMun(); if (!L) return null; const x = lon, y = lat, pad = 0.01;
+  const perto = L.filter(m => x >= m.bb[0] - pad && x <= m.bb[2] + pad && y >= m.bb[1] - pad && y <= m.bb[3] + pad);
+  const em = perto.filter(m => m.P.some(r => dentro(x, y, r))).sort((a, b) => a.ar - b.ar)[0];
+  if (!em) return null;
+  const db = distBorda(x, y, em); let divisa = null;
+  if (db < 300) { const v = perto.filter(m => m !== em).map(m => [m, distBorda(x, y, m)]).sort((a, b) => a[1] - b[1])[0]; if (v && v[1] < 400) divisa = v[0].n; }
+  return { nome: em.n, uf: 'SC', dist_divisa_m: Math.round(db), divisa_com: divisa };
+}
+function textoMun(m) { return m ? `${m.nome}/SC` + (m.divisa_com ? ` (a ${m.dist_divisa_m} m da divisa com ${m.divisa_com}: confira)` : '') : ''; }
+function mostraSugMun(o) {
+  const el = $('#munSug'); el.textContent = ''; const m = o.municipio_gps;
+  if (!m) { el.classList.add('hide'); return; } el.classList.remove('hide');
+  const t = document.createElement('span'); t.textContent = `Pelo GPS: ${textoMun(m)} `; el.append(t);
+  if ((o.municipio || '') !== m.nome) { const b = document.createElement('button'); b.className = 'lnk'; b.textContent = 'Usar'; b.onclick = async () => { $('#iMun').value = m.nome; await salvaCampos(); mostraSugMun(ocAtual); }; el.append(b); }
 }
 function mostraSugKm(o) {
   const el = $('#kmSug'); el.textContent = '';
@@ -580,19 +608,20 @@ async function marcaGpsLocal() {
   const g = p ? { lat: +p.coords.latitude.toFixed(6), lon: +p.coords.longitude.toFixed(6), precisao_m: Math.round(p.coords.accuracy), hora: isoLocal(new Date()) }
     : (fixAtual() ? { ...fixAtual(), hora: isoLocal(new Date()) } : null);
   if (!g) { toast('Sem sinal de GPS. Tente em área aberta.'); return refaz(ocId); }
-  const o = await get('ocorrencias', ocId); if (!o) return; o.gps_local = g; o.dadosSujos = true; await put('ocorrencias', o);
-  toast(`GPS do local marcado (±${g.precisao_m} m)`); refaz(ocId);
+  const mu = await municipioGps(g.lat, g.lon).catch(() => null);
+  const o = await get('ocorrencias', ocId); if (!o) return; o.gps_local = g; o.municipio_gps = mu; if (mu && !o.municipio && !$('#iMun').value.trim()) { o.municipio = mu.nome; $('#iMun').value = mu.nome; } o.dadosSujos = true; await put('ocorrencias', o);
+  toast(`GPS do local marcado (±${g.precisao_m} m)` + (mu ? ` · ${mu.nome}` : '')); refaz(ocId);
 }
 
 async function salvaCampos() {
   if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id); if (!o) return;
-  const r = $('#iRot').value.trim(), ob = $('#iObs').value.trim(), br = $('#iBr').value, se = $('#iSent').value, ap = $('#iApoio').value.trim(), cm = limpaCom($('#iCom').value), hf = (v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '')($('#iHora').value.trim());
+  const r = $('#iRot').value.trim(), ob = $('#iObs').value.trim(), br = $('#iBr').value, se = $('#iSent').value, ap = $('#iApoio').value.trim(), cm = limpaCom($('#iCom').value), hf = (v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '')($('#iHora').value.trim()), mu = $('#iMun').value.trim();
   let km = $('#iKm').value.trim().replace('.', ',');
   if (/^\d+(,\d*)?$/.test(km)) { const n = parseFloat(km.replace(',', '.')); km = n.toFixed(1).replace('.', ','); }
   $('#iKm').value = km;
-  if (r === (o.rotulo || '') && ob === (o.obs || '') && br === (o.br || '') && km === (o.km || '') && se === (o.sentido || '') && ap === (o.apoio || '') && cm === (o.com || '') && hf === (o.hora_fato || '')) return;
+  if (r === (o.rotulo || '') && ob === (o.obs || '') && br === (o.br || '') && km === (o.km || '') && se === (o.sentido || '') && ap === (o.apoio || '') && cm === (o.com || '') && hf === (o.hora_fato || '') && mu === (o.municipio || '')) return;
   const muda = r !== (o.rotulo || '') || br !== (o.br || '') || km !== (o.km || '') || cm !== (o.com || '');
-  o.rotulo = r; o.obs = ob; o.br = br; o.km = km; o.sentido = se; o.apoio = ap; o.com = cm; o.hora_fato = hf; aprende(ap.split(';').map(x => x.trim()).filter(Boolean)); $('#iCom').value = cm; o.dadosSujos = true; if (muda) o.renomear = !!o.pastaId; await put('ocorrencias', o); ocAtual = o; atualizaBarra(); $('#resumoEq').textContent = ap ? `${ap.split(';').filter(x => x.trim()).length} de apoio` : '';
+  o.rotulo = r; o.obs = ob; o.br = br; o.km = km; o.sentido = se; o.apoio = ap; o.com = cm; o.hora_fato = hf; o.municipio = mu; aprende(ap.split(';').map(x => x.trim()).filter(Boolean)); $('#iCom').value = cm; o.dadosSujos = true; if (muda) o.renomear = !!o.pastaId; await put('ocorrencias', o); ocAtual = o; atualizaBarra(); $('#resumoEq').textContent = ap ? `${ap.split(';').filter(x => x.trim()).length} de apoio` : '';
 }
 
 /* ---------- captura ---------- */
@@ -871,6 +900,7 @@ async function montaDados(o) {
     gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v3',
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
+    municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
     rodovia: o.br || null, km: o.km || null, sentido: o.sentido || null,
     km_sugerido_gps: (() => { const g = o.gps_local; const s = g && sugereKm(g.lat, g.lon); return s && s.dist <= 500 ? { rodovia: s.br, km: kmTxt(s.km), distancia_eixo_m: Math.round(s.dist), sentido_pelo_lado: s.dist >= Math.max(3, g.precisao_m || 10) ? s.lado : null, base: 'SNV ' + baseKm.versao } : null; })(),
     tipo: tipoDe(o), blocos: [...new Set(its.map(blocoDe).filter(Boolean))].sort(),
@@ -899,7 +929,7 @@ function montaMd(o, d) {
   L.push(`# ${nomePasta(o)}`, '', `- **Tipo:** ${TIPOS[tipoDe(o)].nome}`);
   if (tipoDe(o) === 'acidente') L.push(`- **Nº da comunicação:** ${d.comunicacao || '—'}`);
   L.push(`- **Hora do fato:** ${d.hora_fato || '—'}`, `- **Registro iniciado em:** ${fmtHora(d.criada_em)}`, `- **Responsável:** ${d.responsavel || '—'}`, `- **Apoio:** ${d.apoio.length ? d.apoio.join('; ') : '—'}`, '');
-  L.push('## Local', '', `- **GPS do local:** ${gps(d.gps_local)}`, `- **Rodovia / km / sentido:** ${[d.rodovia, d.km ? 'km ' + d.km : '', d.sentido].filter(Boolean).join(' · ') || '—'}`);
+  L.push('## Local', '', `- **GPS do local:** ${gps(d.gps_local)}`, `- **Município:** ${d.municipio || '—'}${d.municipio_gps && d.municipio_gps.divisa_com ? ` (GPS a ${d.municipio_gps.dist_divisa_m} m da divisa com ${d.municipio_gps.divisa_com})` : ''}`, `- **Rodovia / km / sentido:** ${[d.rodovia, d.km ? 'km ' + d.km : '', d.sentido].filter(Boolean).join(' · ') || '—'}`);
   if (d.km_sugerido_gps) L.push(`- **Sugestão pelo GPS:** ${d.km_sugerido_gps.rodovia} km ${d.km_sugerido_gps.km}${d.km_sugerido_gps.sentido_pelo_lado ? ' · ' + d.km_sugerido_gps.sentido_pelo_lado : ''} (${d.km_sugerido_gps.distancia_eixo_m} m do eixo)`);
   const gerais = d.itens.filter(i => !i.bloco); L.push('', ...(gerais.length ? lista(gerais) : ['- Sem fotos ou áudios do local.']), '');
   const blocos = [...new Set(d.itens.map(i => i.bloco).filter(b => b && !b.startsWith('AM-')))];
@@ -1047,7 +1077,7 @@ async function camSequencia(id, slots, mine) {
   let lista = slots.filter(([c]) => !ESCOLHE.has(c)); const falta = lista.filter(([c]) => !mine.some(i => i.cat === c)); if (falta.length) lista = falta;
   if (!lista.length) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return tiraFoto(lista[0][0], id);
-  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false }); }
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 }, aspectRatio: { ideal: 4 / 3 } }, audio: false }); }
   catch (e) { toast('Câmera negada; abrindo a câmera do celular'); return tiraFoto(lista[0][0], id); }
   cs = { st, id, lista, i: 0, ocId: ocAtual.id }; const v = $('#csV'); v.srcObject = st; $('#camSeq').classList.remove('hide'); v.play().catch(() => {}); wakeOn(); csMostra();
 }
@@ -1064,6 +1094,12 @@ $('#csDisp').onclick = async () => {
     { const v = $('#csV'); const im = await createImageBitmap(blob).catch(() => null);
       if (im && v.videoWidth && (im.width > im.height) !== (v.videoWidth > v.videoHeight)) { // foto do sensor sem girar: usa o quadro do vídeo
         const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext('2d').drawImage(v, 0, 0); blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); }
+      else if (im && v.videoWidth) { // enquadramento: a foto tem de mostrar o mesmo que a tela (corta o centro na proporção do vídeo)
+        const ar = v.videoWidth / v.videoHeight, ai = im.width / im.height;
+        if (Math.abs(ai - ar) / ar > 0.03) { let w = im.width, h = im.height; if (ai > ar) w = Math.round(h * ar); else h = Math.round(w / ar);
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, (im.width - w) / 2, (im.height - h) / 2, w, h, 0, 0, w, h);
+          const nb = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (nb) blob = nb; } }
+      im && im.close && im.close();
       if (giroDisp) { const g = await gira90(blob, -giroDisp); if (g) blob = g; } }
     const b = await comprime(blob), [cat, r] = c0.lista[c0.i];
     const nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, c0.id, { ocId: c0.ocId }); copiaCel(b, c0.ocId, nm);
@@ -1089,7 +1125,7 @@ $('#bBack').onclick = async () => { if (gravando) gravando.rec.stop(); await sal
   if (ocAtual) { const o = await get('ocorrencias', ocAtual.id); if (o) { const fl = faltando(o, await itensDe(o.id));
     if (fl.length) toast(`Atenção, fotos faltando: ${fl.map(x => x.id + ' (' + x.f.length + ')').join(', ')}`, 4500); } }
   telaHome(); };
-$('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos; $('#iHora').onchange = salvaCampos;
+$('#iRot').onchange = salvaCampos; $('#iObs').onchange = salvaCampos; $('#iBr').onchange = salvaCampos; $('#iKm').onchange = salvaCampos; $('#iSent').onchange = salvaCampos;  $('#iCom').onchange = salvaCampos; $('#iHora').onchange = salvaCampos; $('#iMun').onchange = salvaCampos;
 let tCom = null; $('#iCom').addEventListener('input', () => { clearTimeout(tCom); tCom = setTimeout(salvaCampos, 500); });
 $('#iHora').addEventListener('input', () => { const d = $('#iHora').value.replace(/\D/g, '').slice(0, 4); $('#iHora').value = d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d;
   if (d.length === 4) { if (+d.slice(0, 2) > 23 || +d.slice(2) > 59) { toast('Hora inválida'); return; } salvaCampos(); } });
