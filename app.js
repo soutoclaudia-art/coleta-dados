@@ -181,7 +181,7 @@ async function atualizaBarra() {
   const ue = localStorage.getItem('ultimoEnvio'); $('#uenv').textContent = ue ? 'Último envio: ' + fmtHora(ue) : 'Nada enviado ainda';
   const AV = $('#alerta'); AV.textContent = '';
   if (n && horas >= 6) AV.textContent = `Atenção: há fotos ou áudios no celular há ${horas} h sem ir para o Drive. Se o celular for limpo, eles se perdem. Sincronize assim que tiver sinal.`;
-  else if (n && syncEstado === 'falhou') AV.textContent = 'O envio automático não conseguiu entrar no Google. Toque em "Entrar e enviar".';
+  else if (n && syncEstado === 'falhou') AV.textContent = 'Tudo salvo no celular. Para mandar ao Drive, toque em "Entrar e enviar" quando tiver sinal.';
   AV.classList.toggle('hide', !AV.textContent);
   if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Enviar ao Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && (syncEstado === 'falhou' || horas >= 6)); }
 }
@@ -839,7 +839,7 @@ function carregaGIS() { return new Promise((res, rej) => { if (window.google && 
   const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = () => rej(new Error('Falha ao carregar login Google')); document.head.append(s); }); }
 async function pedeToken(auto) {
   if (token && Date.now() < tokenExp - 60000) return token;
-  if (auto && !localStorage.getItem('jaEntrou')) throw new Error('nunca entrou');
+  if (auto) throw new Error('precisa entrar'); // envio automático nunca abre o login do Google: coleta segue offline e o login é feito depois, no botão
   const { clientId } = cfg(); if (!clientId) throw new Error('Configure o Client ID em "Config."');
   await carregaGIS();
   return new Promise((res, rej) => {
@@ -1098,20 +1098,23 @@ function csMostra() { const r = cs.lista[cs.i][1]; $('#csT').textContent = `${cs
 function csFecha() { if (!cs) return; cs.st.getTracks().forEach(t => t.stop()); const ocId = cs.ocId; cs = null; $('#csV').srcObject = null; $('#camSeq').classList.add('hide'); wakeOff(); refaz(ocId); }
 function csAvanca() { cs.i++; if (cs.i >= cs.lista.length) { toast('Sequência concluída'); csFecha(); } else csMostra(); }
 $('#csX').onclick = csFecha; $('#csPula').onclick = () => cs && csAvanca();
-$('#csDisp').onclick = async () => {
-  if (!cs || cs.ocupado) return; cs.ocupado = true; const c0 = cs;
-  try {
-    // a foto é o próprio quadro da tela: o que aparece é o que fica salvo (mesmo enquadramento e mesma orientação)
-    const v = $('#csV'), cv = document.createElement('canvas'); cv.width = v.videoWidth || 1280; cv.height = v.videoHeight || 720; cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
-    let blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92));
-    // sem trava de paisagem (tela em pé) e celular deitado: gira para ficar na horizontal e de pé
-    // sem sensor: assume o jeito do layout (celular deitado com o topo para a esquerda)
-    { const gd = giroVisto ? giroDisp : 1; if (gd && cv.height > cv.width) { const g = await gira90(blob, -gd); if (g) blob = g; } }
-    const b = await comprime(blob), [cat, r] = c0.lista[c0.i];
-    const nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, c0.id, { ocId: c0.ocId }); copiaCel(b, c0.ocId, nm);
-    $('#camSeq').classList.add('flash'); setTimeout(() => $('#camSeq').classList.remove('flash'), 150);
-    toast(`Salva ${c0.i + 1} de ${c0.lista.length}${r ? ' · ' + r : ''}`, 1200); if (cs === c0) csAvanca();
-  } catch (e) { toast('Não foi possível fotografar'); } finally { c0.ocupado = false; }
+// disparo imediato: pega o quadro na hora, avança para a próxima e salva em segundo plano (não trava o botão)
+let filaFoto = Promise.resolve(), ultDisparo = 0;
+$('#csDisp').onclick = () => {
+  const c0 = cs; if (!c0 || c0.i >= c0.lista.length || Date.now() - ultDisparo < 350) return; ultDisparo = Date.now();
+  const v = $('#csV'); if (!v.videoWidth) { toast('Câmera ainda abrindo…', 1200); return; }
+  // a foto é o próprio quadro da tela: o que aparece é o que fica salvo (mesmo enquadramento e mesma orientação)
+  const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+  const gd = giroVisto ? giroDisp : 1; // sem sensor: assume celular deitado com o topo para a esquerda
+  const [cat, r] = c0.lista[c0.i], n = c0.i + 1, tot = c0.lista.length, ocId = c0.ocId, id = c0.id;
+  $('#camSeq').classList.add('flash'); setTimeout(() => $('#camSeq').classList.remove('flash'), 120); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+  c0.i++; if (c0.i >= tot) { toast('Sequência concluída'); csFecha(); } else csMostra();
+  filaFoto = filaFoto.then(async () => {
+    let blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.92));
+    if (gd && cv.height > cv.width) { const g = await gira90(blob, -gd); if (g) blob = g; }
+    const b = await comprime(blob), nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, id, { ocId }); copiaCel(b, ocId, nm);
+    if (cs) toast(`Salva ${n} de ${tot}${r ? ' · ' + r : ''}`, 1000); else refaz(ocId);
+  }).catch(() => toast('Não foi possível salvar a foto ' + n));
 };
 
 /* ---------- eventos ---------- */
