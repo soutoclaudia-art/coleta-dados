@@ -175,12 +175,16 @@ async function atualizaBarra() {
   const on = navigator.onLine; $('#net').textContent = on ? 'Com sinal' : 'Sem sinal'; $('#net').className = 'pill ' + (on ? 'on' : 'off');
   const its = await all('itens'); const ocs = await all('ocorrencias');
   const n = its.filter(i => !i.enviado).length + ocs.filter(o => o.dadosSujos).length + JSON.parse(localStorage.getItem('lixoDrive') || '[]').length;
-  const velho = its.filter(i => !i.enviado).reduce((m, i) => Math.min(m, Date.parse(i.ts) || Date.now()), Date.now());
+  // idade = desde que o item entrou no celular (salvoEm), NÃO a data da foto: foto da galeria ou importada pode ter data de dias atrás sem estar parada
+  for (const i of its) if (!i.enviado && !i.salvoEm) { i.salvoEm = Date.now(); await put('itens', i); }
+  const velho = its.filter(i => !i.enviado).reduce((m, i) => Math.min(m, i.salvoEm || Date.now()), Date.now());
   const horas = Math.floor((Date.now() - velho) / 3600000);
   $('#pend').textContent = `${n} pendente${n === 1 ? '' : 's'}`; $('#pend').className = 'pill' + (n && horas >= 6 ? ' off' : '');
   const ue = localStorage.getItem('ultimoEnvio'); $('#uenv').textContent = ue ? 'Último envio: ' + fmtHora(ue) : 'Nada enviado ainda';
   const AV = $('#alerta'); AV.textContent = '';
-  if (n && horas >= 6) AV.textContent = `Atenção: há fotos ou áudios no celular há ${horas} h sem ir para o Drive. Se o celular for limpo, eles se perdem. Sincronize assim que tiver sinal.`;
+  if (n && horas >= 6) { const por = {}; its.filter(i => !i.enviado).forEach(i => { por[i.ocId] = (por[i.ocId] || 0) + 1; });
+    const onde = Object.entries(por).map(([id, k]) => { const o = ocs.find(x => x.id === id); return `${o ? nomePasta(o) : id}: ${k}`; }).join('; ');
+    AV.textContent = `Atenção: ${its.filter(i => !i.enviado).length} foto(s)/áudio(s) no celular há ${horas} h sem ir para o Drive${onde ? ' (' + onde + ')' : ''}. Se o celular for limpo, eles se perdem. Toque em "Enviar ao Drive" quando tiver sinal.`; }
   else if (n && syncEstado === 'falhou') AV.textContent = 'Tudo salvo no celular. Para mandar ao Drive, toque em "Entrar e enviar" quando tiver sinal.';
   AV.classList.toggle('hide', !AV.textContent);
   if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Enviar ao Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && (syncEstado === 'falhou' || horas >= 6)); }
@@ -678,7 +682,7 @@ async function novoItem(cat, blob, mime, ext, quando, bloco, extra) {
   const seq = its.filter(i => i.cat === cat && blocoDe(i) === bloco).length + 1;
   let nome = `${bloco ? bloco + '_' : ''}${cat}_${pad(seq)}_${hhmmss(d)}.${ext}`;
   if (await get('itens', `${ocId}/${nome}`)) nome = nome.replace(`.${ext}`, `-${Date.now() % 1000}.${ext}`);
-  await put('itens', { id: `${ocId}/${nome}`, ocId: ocId, bloco, cat, nome, mime, blob, ts: isoLocal(d), gps: extra && extra.importado ? (extra.gps || null) : (fixAtual() || await gpsDoLocal(ocId)), importado: !!(extra && extra.importado), enviado: false, driveId: null });
+  await put('itens', { id: `${ocId}/${nome}`, ocId: ocId, bloco, cat, nome, mime, blob, ts: isoLocal(d), gps: extra && extra.importado ? (extra.gps || null) : (fixAtual() || await gpsDoLocal(ocId)), importado: !!(extra && extra.importado), enviado: false, driveId: null, salvoEm: Date.now() });
   const o = await get('ocorrencias', ocId); o.dadosSujos = true; await put('ocorrencias', o);
   try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
   return nome;
@@ -903,7 +907,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v68', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v69', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
