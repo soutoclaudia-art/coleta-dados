@@ -190,8 +190,12 @@ async function atualizaBarra() {
   if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Enviar ao Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && (syncEstado === 'falhou' || horas >= 6)); }
 }
 
+// versão nova do app: só recarrega na tela inicial e sem nada em andamento (câmera, áudio, envio, foto salvando)
+let pendeReload = false;
+function tentaReload() { if (pendeReload && !gravando && !sincronizando && !cs && !filaN && !ocAtual) location.reload(); }
 async function telaHome() {
   ocAtual = null; limpaUrls(); gpsStop(); fix = null; try { localStorage.removeItem('ocAberta'); } catch (e) {}
+  tentaReload();
   $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide'); $('#bInicio').classList.add('hide'); $('#abas').classList.add('hide'); $('#uenv').classList.remove('hide');
   $('#ttl').textContent = 'COLETA DADOS';
   const ocs = (await all('ocorrencias')).sort((a, b) => b.criada.localeCompare(a.criada));
@@ -674,6 +678,7 @@ async function leExif(file) {
 async function gpsDoLocal(ocId) { const o = await get('ocorrencias', ocId); const g = o && o.gps_local; return g ? { lat: g.lat, lon: g.lon, precisao_m: g.precisao_m, origem: 'local marcado' } : null; }
 // nº da comunicação: aceita letras e números; se colar um texto maior, pega o trecho que parece o número
 function limpaCom(t) { const u = (t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const cl = u.match(/\b\d{4,8}[A-Z]\d{1,4}\b/g); if (cl) return cl[0]; // formato da comunicação: números com letra no meio (ex.: 26072630B01)
   const m = u.match(/[0-9][0-9A-Z-]{3,}[0-9A-Z]/g); if (m) return m.sort((a, b) => b.length - a.length)[0];
   return u.replace(/[^A-Z0-9-]/g, ''); }
 async function novoItem(cat, blob, mime, ext, quando, bloco, extra) {
@@ -788,7 +793,7 @@ async function verItem(it, op) {
   if (it.limpo) { const p = document.createElement('p'); p.style.fontWeight = '700'; p.textContent = 'Espaço liberado: no celular ficou só a miniatura. O original está no Drive.'; B.append(p); }
   const g = it.gps ? `${it.gps.lat}, ${it.gps.lon} (±${it.gps.precisao_m} m)` : 'sem GPS';
   for (const t of [it.nome + (it.importado ? ' (importado)' : ''), `${fmtHora(it.ts)} · ${g}`, it.enviado ? 'Enviado ao Drive' : 'Ainda não enviado']) { const p = document.createElement('p'); p.textContent = t; B.append(p); }
-  if (foto) { const gr = document.createElement('button'); gr.className = 'btn sec'; gr.style.marginTop = '8px'; gr.textContent = 'Girar 90° ↻';
+  if (foto && !it.limpo) { const gr = document.createElement('button'); gr.className = 'btn sec'; gr.style.marginTop = '8px'; gr.textContent = 'Girar 90° ↻';
     gr.onclick = async () => { gr.disabled = true; const nb = await gira90(it.blob); if (!nb) { gr.disabled = false; return toast('Não foi possível girar'); }
       const x = await get('itens', it.id); if (!x) return; x.blob = nb; x.enviado = false; x.limpo = false; await put('itens', x); const oo = await get('ocorrencias', x.ocId); oo.dadosSujos = true; await put('ocorrencias', oo);
       $('#mItem').classList.remove('show'); toast(x.driveId ? 'Foto girada; será substituída no Drive no próximo envio' : 'Foto girada'); await telaOc(x.ocId);
@@ -907,7 +912,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v69', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v70', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
@@ -998,11 +1003,17 @@ async function sincroniza(auto) {
         catch (e) { if (!/Drive 404/.test(e.message)) throw e; }
         L.shift(); localStorage.setItem('lixoDrive', JSON.stringify(L)); } }
     b.textContent = 'Configuração…'; const sc = await sincConfig(mae); if (sc === 'baixada') toast('Lista de nomes carregada do Drive');
-    const ocs = await all('ocorrencias'); let n = 0, tot = 0;
+    const ocs = await all('ocorrencias'); let n = 0, tot = 0, falhas = 0;
     for (const o of ocs) tot += (await itensDe(o.id)).filter(i => !i.enviado).length;
     for (const o of ocs) {
       const its = (await itensDe(o.id)).filter(i => !i.enviado);
       if (!its.length && !o.dadosSujos) continue;
+      if (o.pastaId) { // pasta da ocorrência foi para a lixeira ou apagada no Drive: cria outra e reenvia o que ainda está inteiro no celular
+        let viva = true; try { const j = await (await api(`${DRV}/${o.pastaId}?fields=trashed`)).json(); viva = !j.trashed; } catch (e) { if (/Drive 404/.test(e.message)) viva = false; else throw e; }
+        if (!viva) { o.pastaId = null; await patchOc(o.id, { pastaId: null, dadosId: null, mdId: null, dadosSujos: true });
+          for (const x of await itensDe(o.id)) if (!x.limpo) { x.enviado = false; x.driveId = null; x.sess = null; x.renomearDrive = false; await put('itens', x); }
+          o.dadosId = o.mdId = null; o.dadosSujos = true; tot += (await itensDe(o.id)).filter(i => !i.enviado).length; } }
+      its.splice(0, its.length, ...(await itensDe(o.id)).filter(i => !i.enviado));
       if (!o.pastaId) { o.pastaId = await criaPasta(nomePasta(o), mae); await patchOc(o.id, { pastaId: o.pastaId, renomear: false }); }
       else if (o.renomear) { const f = await get('ocorrencias', o.id), rv = f.rev; await api(`${DRV}/${o.pastaId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nomePasta(f) }) }); const g = await get('ocorrencias', o.id); if (g.rev === rv) await patchOc(o.id, { renomear: false }); }
       for (const it of (await itensDe(o.id)).filter(i => i.enviado && i.renomearDrive && i.driveId)) {
@@ -1010,16 +1021,19 @@ async function sincroniza(auto) {
         it.renomearDrive = false; await put('itens', it); }
       for (const it of its) {
         b.textContent = `Enviando ${++n} de ${tot}…`;
+        try { if (!(await get('itens', it.id))) continue; // apagado durante o envio: não ressuscita
         it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, it.driveId || null, it, () => put('itens', it));
-        it.enviado = true; await put('itens', it);
+        it.enviado = true; await put('itens', it); } catch (e) { if (/expirou, toque/.test(e.message)) throw e; falhas++; }
       }
       const of = await get('ocorrencias', o.id); if (!of) continue; const rv = of.rev;
-      const dd = await montaDados(of), dados = new Blob([JSON.stringify(dd, null, 2)], { type: 'application/json' });
-      const dadosId = await upload({ name: 'dados.json', parents: [o.pastaId] }, dados, of.dadosId);
-      const mdId = await upload({ name: 'resumo.md', parents: [o.pastaId] }, new Blob([montaMd(of, dd)], { type: 'text/markdown' }), of.mdId);
-      const g = await get('ocorrencias', o.id); await patchOc(o.id, { dadosId, mdId, dadosSujos: !g || g.rev !== rv });
+      try { const dd = await montaDados(of), dados = new Blob([JSON.stringify(dd, null, 2)], { type: 'application/json' });
+        const dadosId = await upload({ name: 'dados.json', parents: [o.pastaId] }, dados, of.dadosId);
+        const mdId = await upload({ name: 'resumo.md', parents: [o.pastaId] }, new Blob([montaMd(of, dd)], { type: 'text/markdown' }), of.mdId);
+        const g = await get('ocorrencias', o.id); await patchOc(o.id, { dadosId, mdId, dadosSujos: !g || g.rev !== rv });
+      } catch (e) { if (/expirou, toque/.test(e.message)) throw e; falhas++; }
     }
-    if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
+    if (falhas) toast(`${n - falhas} enviado(s); ${falhas} não foi(ram) (sinal fraco?). Toque em "Enviar ao Drive" de novo.`, 6000);
+    else if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
     { const dl = +(localStorage.getItem('limpaDias') || 0); if (dl > 0) await liberaEspaco(dl); }
   } catch (e) { syncEstado = 'falhou'; if (!auto) toast(e.message || String(e), 5000); }
   finally { sincronizando = false; b.disabled = false; b.textContent = 'Enviar ao Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else atualizaBarra(); }
@@ -1103,7 +1117,7 @@ function csFecha() { if (!cs) return; cs.st.getTracks().forEach(t => t.stop()); 
 function csAvanca() { cs.i++; if (cs.i >= cs.lista.length) { toast('Sequência concluída'); csFecha(); } else csMostra(); }
 $('#csX').onclick = csFecha; $('#csPula').onclick = () => cs && csAvanca();
 // disparo imediato: pega o quadro na hora, avança para a próxima e salva em segundo plano (não trava o botão)
-let filaFoto = Promise.resolve(), ultDisparo = 0;
+let filaFoto = Promise.resolve(), ultDisparo = 0, filaN = 0;
 $('#csDisp').onclick = () => {
   const c0 = cs; if (!c0 || c0.i >= c0.lista.length || Date.now() - ultDisparo < 350) return; ultDisparo = Date.now();
   const v = $('#csV'); if (!v.videoWidth) { toast('Câmera ainda abrindo…', 1200); return; }
@@ -1113,12 +1127,12 @@ $('#csDisp').onclick = () => {
   const [cat, r] = c0.lista[c0.i], n = c0.i + 1, tot = c0.lista.length, ocId = c0.ocId, id = c0.id;
   $('#camSeq').classList.add('flash'); setTimeout(() => $('#camSeq').classList.remove('flash'), 120); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
   c0.i++; if (c0.i >= tot) { toast('Sequência concluída'); csFecha(); } else csMostra();
-  filaFoto = filaFoto.then(async () => {
+  filaN++; filaFoto = filaFoto.then(async () => {
     let blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.92));
     if (gd && cv.height > cv.width) { const g = await gira90(blob, -gd); if (g) blob = g; }
     const b = await comprime(blob), nm = await novoItem(cat, b, b.type || 'image/jpeg', 'jpg', null, id, { ocId }); copiaCel(b, ocId, nm);
     if (cs) toast(`Salva ${n} de ${tot}${r ? ' · ' + r : ''}`, 1000); else refaz(ocId);
-  }).catch(() => toast('Não foi possível salvar a foto ' + n));
+  }).catch(() => toast('Não foi possível salvar a foto ' + n)).finally(() => { filaN--; tentaReload(); });
 };
 
 /* ---------- eventos ---------- */
@@ -1177,7 +1191,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { ocu
   if ('serviceWorker' in navigator) {
     const tinha = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha && !gravando && !sincronizando) location.reload(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha) { pendeReload = true; tentaReload(); } });
   }
   await carregaBaseKm(); if (!baseKm || Date.now() - Date.parse(baseKm.baixada) > 90 * 864e5) baixaBaseKm(true);
   if (location.hash.startsWith('#cfg=')) { try {
