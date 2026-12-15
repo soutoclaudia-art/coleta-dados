@@ -220,6 +220,9 @@ public final class Game {
         // olhar
         p.yaw -= c.lookX * 2.6f * dt;
         pitch += c.lookY * 1.9f * dt;
+        p.yaw -= c.lookDX;
+        pitch += c.lookDY;
+        c.lookDX = c.lookDY = 0;
         if (pitch > 1.55f) pitch = 1.55f;
         if (pitch < -1.55f) pitch = -1.55f;
         if (p.yaw > Math.PI * 2) p.yaw -= Math.PI * 2;

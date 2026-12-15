@@ -55,6 +55,18 @@ public final class J2DPainter implements Painter {
         return g.getFontMetrics().stringWidth(s);
     }
 
+    public void circle(float cx, float cy, float r, float stroke, int argb) {
+        color(argb);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        int d = Math.round(2 * r), x = Math.round(cx - r), y = Math.round(cy - r);
+        if (stroke <= 0) g.fillOval(x, y, d, d);
+        else {
+            g.setStroke(new BasicStroke(stroke));
+            g.drawOval(x, y, d, d);
+        }
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+    }
+
     public void tile(int t, float x, float y, float size) {
         int sx = (t % 16) * 16, sy = (t / 16) * 16;
         g.drawImage(atlas, Math.round(x), Math.round(y), Math.round(x + size), Math.round(y + size), sx, sy, sx + 16, sy + 16, null);

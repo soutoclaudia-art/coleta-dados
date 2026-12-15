@@ -10,4 +10,6 @@ public interface Painter {
     void text(String s, float x, float y, float size, int argb, int align);
     float textWidth(String s, float size);
     void tile(int tile, float x, float y, float size);
+    /** Circulo cheio (stroke <= 0) ou so o contorno. */
+    void circle(float cx, float cy, float r, float stroke, int argb);
 }

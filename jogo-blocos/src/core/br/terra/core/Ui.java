@@ -79,6 +79,26 @@ public final class Ui {
 
     private static int[] palette;
 
+    // ---------------------------------------------------------------- toque (celular)
+    public static final int T_DOWN = 0, T_MOVE = 1, T_UP = 2, T_CANCEL = 3;
+    public static final int H_MENU = 1, H_QUICK = 2, H_TAB = 3, H_SLOT = 4, H_CRAFT = 5, H_PAL = 6, H_CTTOP = 7,
+            H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13;
+    public static final int B_JUMP = 0, B_DOWN = 1, B_FLY = 2, B_INV = 3, B_PAUSE = 4, B_USE = 5, B_BREAK = 6;
+    private static final float LOOK_PER_PX = 0.0048f;
+    /** true depois do primeiro toque na tela; qualquer botao/analogico volta ao modo controle. */
+    public boolean touchMode;
+    private final float[] hz = new float[4 * 200];
+    private final int[] hcode = new int[200];
+    private int hn;
+    private int drawW = 1280, drawH = 720;
+    private static final int MAXP = 10;
+    private final int[] pKind = new int[MAXP], pCode = new int[MAXP];
+    private final float[] pSX = new float[MAXP], pSY = new float[MAXP], pLX = new float[MAXP], pLY = new float[MAXP], pT = new float[MAXP];
+    private final boolean[] pMoved = new boolean[MAXP];
+    private int joyId = -1;
+    private float joyX, joyY, joyDX, joyDY, scrollAcc;
+    private boolean tJump, tDown, tBreak;
+
     public Ui(Platform plat, Renderer renderer) {
         this.plat = plat;
         this.renderer = renderer;
@@ -214,7 +234,11 @@ public final class Ui {
 
     // ================================================================ entrada
     public void onKey(int code, boolean down, boolean fromGamepad) {
-        if (down) gamepadMode = fromGamepad;
+        if (down) {
+            gamepadMode = fromGamepad;
+            // o Voltar do celular nao tira do modo toque
+            if (code != K_BACK || fromGamepad) touchMode = false;
+        }
         if (state == PLAY) {
             playKey(code, down, fromGamepad);
             return;
@@ -241,7 +265,10 @@ public final class Ui {
         this.lt = lt;
         this.rt = rt;
         if (Math.abs(lx) > 0.3f || Math.abs(ly) > 0.3f || Math.abs(rx) > 0.3f || Math.abs(ry) > 0.3f
-                || lt > 0.3f || rt > 0.3f) gamepadMode = true;
+                || lt > 0.3f || rt > 0.3f) {
+            gamepadMode = true;
+            touchMode = false;
+        }
         if (state != PLAY) {
             int nx = lx > 0.6f ? 1 : (lx < -0.6f ? -1 : 0), ny = ly > 0.6f ? 1 : (ly < -0.6f ? -1 : 0);
             if (nx != navX && nx != 0) menuKey(nx > 0 ? K_RIGHT : K_LEFT);
@@ -254,6 +281,10 @@ public final class Ui {
     private void releaseAll() {
         rUp = rDown = rLeft = rRight = rBreak = playHeld = okPending = false;
         gA = gB = gR2 = dUp = dDown = false;
+        tJump = tDown = tBreak = false;
+        joyId = -1;
+        joyDX = joyDY = 0;
+        for (int i = 0; i < MAXP; i++) pKind[i] = 0;
         ctl.reset();
     }
 
@@ -293,6 +324,10 @@ public final class Ui {
             case K_MENU: if (down && !game.parkour) openInv(); break;
             case K_BACK:
                 if (!down) break;
+                if (touchMode) {
+                    go(PAUSE);
+                    break;
+                }
                 if (aim) {
                     aim = false;
                     rBreak = false;
@@ -332,6 +367,28 @@ public final class Ui {
     }
 
     private void buildControls() {
+        if (touchMode) {
+            float R = 80 * drawH / 720f;
+            float mx = 0, my = 0;
+            if (joyId >= 0) {
+                float len = (float) Math.sqrt(joyDX * joyDX + joyDY * joyDY);
+                if (len > R * 0.15f) {
+                    mx = Math.max(-1, Math.min(1, joyDX / R));
+                    my = Math.max(-1, Math.min(1, joyDY / R));
+                }
+            }
+            ctl.moveS = mx;
+            ctl.moveF = -my;
+            ctl.lookX = ctl.lookY = 0;
+            boolean hold = false;
+            for (int i = 0; i < MAXP; i++)
+                if (pKind[i] == 2 && !pMoved[i] && time - pT[i] > 0.3f) hold = true;
+            ctl.jump = tJump;
+            ctl.down = tDown;
+            ctl.primary = tBreak || (hold && game != null && !game.parkour);
+            ctl.flyAlongLook = false;
+            return;
+        }
         if (gamepadMode) {
             ctl.moveF = -dz(ly);
             ctl.moveS = dz(lx);
@@ -365,6 +422,234 @@ public final class Ui {
             ctl.jump = playHeld;
             ctl.down = false;
             ctl.flyAlongLook = true;
+        }
+    }
+
+    // ================================================================ toque
+    private void hit(float x, float y, float w, float h, int type, int idx) {
+        if (hn >= hcode.length) return;
+        hz[hn * 4] = x;
+        hz[hn * 4 + 1] = y;
+        hz[hn * 4 + 2] = w;
+        hz[hn * 4 + 3] = h;
+        hcode[hn++] = type * 1000 + idx;
+    }
+
+    private int hitAt(float x, float y) {
+        for (int i = hn - 1; i >= 0; i--) {
+            float hx = hz[i * 4], hy = hz[i * 4 + 1];
+            if (x >= hx && y >= hy && x < hx + hz[i * 4 + 2] && y < hy + hz[i * 4 + 3]) return hcode[i];
+        }
+        return -1;
+    }
+
+    /** Usado nos testes: centro da zona tocavel desenhada no ultimo quadro, ou null. */
+    public float[] zoneCenter(int type, int idx) {
+        int code = type * 1000 + idx;
+        for (int i = hn - 1; i >= 0; i--)
+            if (hcode[i] == code) return new float[]{hz[i * 4] + hz[i * 4 + 2] / 2, hz[i * 4 + 1] + hz[i * 4 + 3] / 2};
+        return null;
+    }
+
+    /** Toque na tela, em pixels da camada de interface. id = ponteiro (dedo). */
+    public void onTouch(int action, int id, float x, float y) {
+        if (id < 0 || id >= MAXP) return;
+        float s = drawH / 720f;
+        if (action == T_DOWN) {
+            if (!touchMode) {
+                touchMode = true;
+                aim = false;
+                rBreak = okPending = false;
+            }
+            gamepadMode = false;
+            pSX[id] = pLX[id] = x;
+            pSY[id] = pLY[id] = y;
+            pT[id] = time;
+            pMoved[id] = false;
+            scrollAcc = 0;
+            int code = hitAt(x, y);
+            pCode[id] = code;
+            if (state == PLAY && game != null) {
+                if (code >= 0) {
+                    pKind[id] = 3;
+                    touchButton(code, true);
+                } else if (x < drawW * 0.42f && joyId < 0) {
+                    pKind[id] = 1;
+                    joyId = id;
+                    joyX = x;
+                    joyY = y;
+                    joyDX = joyDY = 0;
+                } else pKind[id] = 2;
+            } else pKind[id] = 4;
+            return;
+        }
+        int kind = pKind[id];
+        if (kind == 0) return;
+        if (action == T_MOVE) {
+            float dx = x - pLX[id], dy = y - pLY[id];
+            pLX[id] = x;
+            pLY[id] = y;
+            if (Math.abs(x - pSX[id]) > 14 * s || Math.abs(y - pSY[id]) > 14 * s) pMoved[id] = true;
+            if (kind == 1) {
+                float R = 80 * s;
+                joyDX = x - joyX;
+                joyDY = y - joyY;
+                float len = (float) Math.sqrt(joyDX * joyDX + joyDY * joyDY);
+                if (len > R) {
+                    // a base acompanha o dedo
+                    joyDX *= R / len;
+                    joyDY *= R / len;
+                    joyX = x - joyDX;
+                    joyY = y - joyDY;
+                }
+            } else if (kind == 2 && state == PLAY) {
+                if (pMoved[id]) {
+                    ctl.lookDX += dx / s * LOOK_PER_PX;
+                    ctl.lookDY -= dy / s * LOOK_PER_PX;
+                }
+            } else if (kind == 4) touchScroll(dy, s);
+            return;
+        }
+        // soltou / cancelou
+        pKind[id] = 0;
+        if (kind == 1) {
+            if (joyId == id) {
+                joyId = -1;
+                joyDX = joyDY = 0;
+            }
+        } else if (kind == 3) {
+            touchButton(pCode[id], false);
+        } else if (kind == 2) {
+            if (action == T_UP && !pMoved[id] && time - pT[id] < 0.3f && state == PLAY && game != null) {
+                if (game.parkour) ctl.jumpPulse = 0.25f;
+                else ctl.secondaryPresses++;
+            }
+        } else if (kind == 4 && action == T_UP && !pMoved[id]) {
+            int code = hitAt(x, y);
+            if (code == pCode[id]) touchTap(code);
+        }
+    }
+
+    private void touchButton(int code, boolean down) {
+        int type = code / 1000, idx = code % 1000;
+        if (type == H_HOT) {
+            if (down) game.selectSlot(idx);
+            return;
+        }
+        if (type != H_BTN) return;
+        switch (idx) {
+            case B_JUMP: tJump = down; break;
+            case B_DOWN: tDown = down; break;
+            case B_BREAK: tBreak = down; break;
+            case B_USE: if (down) ctl.secondaryPresses++; break;
+            case B_FLY: if (down) ctl.toggleFly = true; break;
+            case B_INV: if (down && !game.parkour) { click(); openInv(); } break;
+            case B_PAUSE: if (down) { click(); go(PAUSE); } break;
+        }
+    }
+
+    /** Arrastar na lista de receitas ou na paleta rola a lista. */
+    private void touchScroll(float dy, float s) {
+        if (state != INV || invTab != 1 || game == null) return;
+        scrollAcc += dy;
+        float step = (game.creative ? 86 : 62) * s;
+        while (Math.abs(scrollAcc) >= step) {
+            scrollList(scrollAcc > 0 ? -1 : 1); // dedo para baixo = volta para o comeco
+            scrollAcc -= (scrollAcc > 0 ? step : -step);
+        }
+    }
+
+    private void scrollList(int dir) {
+        invOnTabs = false;
+        if (game.creative) paletteCursor = Math.max(0, Math.min(palette.length - 1, paletteCursor + dir * 8));
+        else craftCursor = Math.max(0, Math.min(recipes().length - 1, craftCursor + dir));
+    }
+
+    private void touchTap(int code) {
+        if (code < 0) {
+            if (state == HELP) menuKey(K_OK);
+            else if (state == REMAP) menuKey(K_BACK);
+            else if (state == QUICK) menuKey(K_BACK);
+            return;
+        }
+        int type = code / 1000, idx = code % 1000;
+        switch (type) {
+            case H_MENU: cursor = idx; menuKey(K_OK); break;
+            case H_QUICK: quickCursor = idx; menuKey(K_OK); break;
+            case H_TAB: click(); invTab = idx; invOnTabs = false; break;
+            case H_SLOT: invTab = 0; invOnTabs = false; invCursor = idx; menuKey(K_OK); break;
+            case H_CRAFT: invOnTabs = false; craftCursor = idx; menuKey(K_OK); break;
+            case H_PAL: invOnTabs = false; paletteCursor = idx; menuKey(K_OK); break;
+            case H_CTTOP: ctSection = 0; ctCursor = idx; menuKey(K_OK); break;
+            case H_CTINV: ctSection = 1; ctCursor = idx; menuKey(K_OK); break;
+            case H_CLOSE: menuKey(K_BACK); break;
+            case H_PANEL: touchTap(-1); break;
+            case H_SCROLL:
+                if (state == INV && game != null) for (int k = 0; k < (game.creative ? 2 : 4); k++) scrollList(idx == 0 ? -1 : 1);
+                break;
+            default: break;
+        }
+    }
+
+    private void touchClose(Painter p, float s, float px, float py, float pw) {
+        if (!touchMode) return;
+        float bw = 150 * s, bh = 46 * s, bx = px + pw - bw - 20 * s, by = py + 16 * s;
+        p.rect(bx, by, bw, bh, 0xFF8A2A2A);
+        p.text("✕ Fechar", bx + bw / 2, by + 31 * s, 22 * s, TEXT, 1);
+        hit(bx, by, bw, bh, H_CLOSE, 0);
+    }
+
+    private void roundButton(Painter p, float s, float cx, float cy, float r, String label, boolean pressed, int idx) {
+        p.circle(cx, cy, r, 0, pressed ? 0xB0FFC83D : 0x66000000);
+        p.circle(cx, cy, r, 3 * s, 0xCCFFFFFF);
+        float fs = Math.min(24 * s, r * 0.5f);
+        while (fs > 10 * s && p.textWidth(label, fs) > r * 1.7f) fs *= 0.92f;
+        p.text(label, cx, cy + fs * 0.35f, fs, pressed ? 0xFF1A1A1A : TEXT, 1);
+        hit(cx - r * 1.1f, cy - r * 1.1f, r * 2.2f, r * 2.2f, H_BTN, idx);
+    }
+
+    private void rectButton(Painter p, float s, float x, float y, float w, float h, String label, int idx) {
+        p.rect(x, y, w, h, 0x88000000);
+        p.rectStroke(x, y, w, h, 2 * s, 0xCCFFFFFF);
+        p.text(label, x + w / 2, y + h * 0.5f + 8 * s, 22 * s, TEXT, 1);
+        hit(x, y, w, h, H_BTN, idx);
+    }
+
+    /** Analogico virtual e botoes de toque por cima do jogo. */
+    private void drawTouch(Painter p, float s) {
+        Game g = game;
+        int W = p.width(), H = p.height();
+        // analogico
+        if (joyId >= 0) {
+            p.circle(joyX, joyY, 80 * s, 0, 0x33FFFFFF);
+            p.circle(joyX, joyY, 80 * s, 3 * s, 0x99FFFFFF);
+            p.circle(joyX + joyDX, joyY + joyDY, 36 * s, 0, 0xAAFFFFFF);
+        } else {
+            float jx = 170 * s, jy = H - 170 * s;
+            p.circle(jx, jy, 80 * s, 0, 0x22FFFFFF);
+            p.circle(jx, jy, 80 * s, 3 * s, 0x66FFFFFF);
+            p.circle(jx, jy, 36 * s, 0, 0x55FFFFFF);
+            p.text("Andar", jx, jy - 96 * s, 20 * s, 0xCCFFFFFF, 1);
+        }
+        // botoes redondos (direita)
+        roundButton(p, s, W - 115 * s, H - 125 * s, 62 * s, "Pular", tJump, B_JUMP);
+        if (!g.parkour) {
+            roundButton(p, s, W - 268 * s, H - 80 * s, 48 * s, "Usar", false, B_USE);
+            roundButton(p, s, W - 115 * s, H - 285 * s, 48 * s, "Quebrar", tBreak, B_BREAK);
+        }
+        if (g.flying || g.p.onLadder || g.p.inWater)
+            roundButton(p, s, W - 268 * s, H - 225 * s, 44 * s, "Descer", tDown, B_DOWN);
+        // botoes de cima
+        float bh = 56 * s, by = 20 * s, x = W - 20 * s;
+        x -= 90 * s;
+        rectButton(p, s, x, by, 90 * s, bh, "❚❚", B_PAUSE);
+        if (!g.parkour) {
+            x -= 160 * s;
+            rectButton(p, s, x, by, 150 * s, bh, "Mochila", B_INV);
+        }
+        if (g.creative) {
+            x -= 160 * s;
+            rectButton(p, s, x, by, 150 * s, bh, g.flying ? "Parar voo" : "Voar", B_FLY);
         }
     }
 
@@ -810,6 +1095,9 @@ public final class Ui {
 
     public void draw(Painter p) {
         float s = p.height() / 720f;
+        hn = 0;
+        drawW = p.width();
+        drawH = p.height();
         if (game != null && state != LOADING) drawHud(p, s);
         switch (state) {
             case MAIN: drawTitle(p, s); drawMenu(p, s, null, items(), p.height() * 0.52f); drawError(p, s); break;
@@ -825,6 +1113,8 @@ public final class Ui {
             case REMAP: drawRemap(p, s); break;
             case CONTAINER: dim(p); drawContainer(p, s); break;
         }
+        if (touchMode && state == PLAY && game != null) drawTouch(p, s);
+        if (state == HELP || state == REMAP) hit(0, 0, p.width(), p.height(), H_PANEL, 0);
         if (toastTime > 0 && toast.length() > 0 && (state == PLAY || state == INV || state == CONTAINER))
             banner(p, s, toast, state == PLAY ? p.height() * 0.22f : p.height() * 0.95f);
     }
@@ -875,9 +1165,10 @@ public final class Ui {
             String label = it[i];
             if (f && state == PAUSE && i == 2) label = "◀  " + label + "  ▶";
             p.text(label, p.width() / 2f, y + ih * 0.5f + 9 * s, Math.min(26 * s, ih * 0.48f), f ? 0xFF1A1A1A : TEXT, 1);
+            hit(x, y, w, ih, H_MENU, i);
             y += ih + gap;
         }
-        p.text(gamepadMode ? "X: escolher    Bola: voltar" : "OK: escolher    Voltar: voltar",
+        p.text(touchMode ? "Toque para escolher" : gamepadMode ? "X: escolher    Bola: voltar" : "OK: escolher    Voltar: voltar",
                 p.width() / 2f, y + 30 * s, 18 * s, DIM, 1);
     }
 
@@ -926,12 +1217,13 @@ public final class Ui {
 
         // mira
         float cx = W / 2f, cy = H / 2f;
-        int cc = (!gamepadMode && aim) ? ACCENT : TEXT;
+        boolean remoteAim = !gamepadMode && !touchMode && aim;
+        int cc = remoteAim ? ACCENT : TEXT;
         p.rect(cx - 12 * s, cy - 2 * s, 24 * s, 4 * s, 0xAA000000);
         p.rect(cx - 2 * s, cy - 12 * s, 4 * s, 24 * s, 0xAA000000);
         p.rect(cx - 11 * s, cy - 1 * s, 22 * s, 2 * s, cc);
         p.rect(cx - 1 * s, cy - 11 * s, 2 * s, 22 * s, cc);
-        if (!gamepadMode && aim && state == PLAY) p.rectStroke(cx - 22 * s, cy - 22 * s, 44 * s, 44 * s, 2 * s, ACCENT);
+        if (remoteAim && state == PLAY) p.rectStroke(cx - 22 * s, cy - 22 * s, 44 * s, 44 * s, 2 * s, ACCENT);
 
         if (g.breakProgress > 0) {
             float bw = 90 * s;
@@ -943,8 +1235,10 @@ public final class Ui {
         float ss = 56 * s, gap = 6 * s, tw = 9 * ss + 8 * gap;
         float hx = (W - tw) / 2, hy = H - 36 * s - ss;
         if (!g.parkour)
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < 9; i++) {
                 slot(p, s, hx + i * (ss + gap), hy, ss, g.inv, i, i == g.selected, false);
+                if (state == PLAY && touchMode) hit(hx + i * (ss + gap), hy, ss, ss, H_HOT, i);
+            }
 
         float iy = hy - 30 * s;
         if (g.mode == Game.SURVIVAL) {
@@ -981,7 +1275,7 @@ public final class Ui {
             if (g.bestTime > 0) p.text("Recorde " + Game.formatTime(g.bestTime), W / 2f, 100 * s, 20 * s, ACCENT, 1);
         }
         if (g.sleepFade > 0) p.rect(0, 0, W, H, ((int) (Math.min(1, g.sleepFade) * 235) << 24) | 0x000008);
-        if (state == PLAY && !gamepadMode) {
+        if (state == PLAY && !gamepadMode && !touchMode) {
             String hint = g.parkour ? "▲▼ andar   ◀▶ virar   OK: pular   Voltar: menu"
                     : aim ? "Setas: mirar   OK: usar/colocar (segure: quebrar)   Voltar: andar"
                     : "▲▼ andar   ◀▶ virar   OK: mirar   Voltar: menu";
@@ -1000,13 +1294,17 @@ public final class Ui {
         p.text("Menu rápido", W / 2f, py + 42 * s, 30 * s, TEXT, 1);
         float ss = 70 * s, gap = 10 * s, tw = 9 * ss + 8 * gap, sx = (W - tw) / 2, sy = py + 62 * s;
         for (int i = 0; i < 9; i++)
+        {
             slot(p, s, sx + i * (ss + gap), sy, ss, game.inv, i, i == quickCursor, i == game.selected);
+            hit(sx + i * (ss + gap), sy, ss, ss, H_QUICK, i);
+        }
         int n = quickCount() - 9;
         float bw = 170 * s, bh = 44 * s, bg = 14 * s, bt = n * bw + (n - 1) * bg, bx = (W - bt) / 2, by = sy + ss + 22 * s;
         for (int i = 0; i < n; i++) {
             boolean f = quickCursor == 9 + i;
             p.rect(bx + i * (bw + bg), by, bw, bh, f ? ACCENT : 0xFF2A3344);
             p.text(quickLabel(9 + i), bx + i * (bw + bg) + bw / 2, by + bh * 0.68f, 22 * s, f ? 0xFF1A1A1A : TEXT, 1);
+            hit(bx + i * (bw + bg), by, bw, bh, H_QUICK, 9 + i);
         }
         String label = quickCursor < 9 ? "Segurar: " + quickLabel(quickCursor) : "";
         p.text(label, W / 2f, py + ph - 14 * s, 22 * s, TEXT, 1);
@@ -1027,8 +1325,10 @@ public final class Ui {
             p.rect(tx, ty, 240 * s, 46 * s, act ? ACCENT : 0xFF2A3344);
             if (act && invOnTabs) p.rectStroke(tx, ty, 240 * s, 46 * s, 3 * s, 0xFFFFFFFF);
             p.text(tabs[i], tx + 120 * s, ty + 31 * s, 24 * s, act ? 0xFF1A1A1A : TEXT, 1);
+            hit(tx, ty, 240 * s, 46 * s, H_TAB, i);
         }
-        p.text("L1/R1 ou ◀◀ ▶▶: trocar aba", px + pw - 24 * s, py + 46 * s, 17 * s, DIM, 2);
+        if (touchMode) touchClose(p, s, px, py, pw);
+        else p.text("L1/R1 ou ◀◀ ▶▶: trocar aba", px + pw - 24 * s, py + 46 * s, 17 * s, DIM, 2);
         Inventory inv = game.inv;
         float top = py + 84 * s;
         if (invTab == 0) {
@@ -1040,6 +1340,7 @@ public final class Ui {
                 for (int c = 0; c < 9; c++) {
                     int i = r * 9 + c;
                     slot(p, s, sx + c * (ss + gap), y, ss, inv, i, !invOnTabs && i == invCursor, i == heldSlot);
+                    hit(sx + c * (ss + gap), y, ss, ss, H_SLOT, i);
                 }
             }
             if (!game.creative) {
@@ -1051,6 +1352,7 @@ public final class Ui {
                     float x = sx + 100 * s + c * (ss + gap + 92 * s);
                     p.text(pc[c], x - 6 * s, y + ss * 0.6f, 17 * s, DIM, 2);
                     slot(p, s, x, y, ss, inv, i, !invOnTabs && i == invCursor, i == heldSlot);
+                    hit(x, y, ss, ss, H_SLOT, i);
                 }
             }
             int id = inv.id[invCursor];
@@ -1058,7 +1360,8 @@ public final class Ui {
             int max = Items.maxDurability(id);
             if (max > 0) nm += "  (" + (max - inv.dmg[invCursor]) + "/" + max + ")";
             p.text(nm, W / 2f, py + ph - 46 * s, 24 * s, TEXT, 1);
-            p.text(heldSlot >= 0 ? "Escolha onde colocar e aperte OK" : "OK: mover item   Armaduras vão na linha de baixo (ou use L2 com ela na mão)",
+            p.text(touchMode ? (heldSlot >= 0 ? "Toque onde colocar o item" : "Toque num item e depois onde colocar   Armaduras vão na linha de baixo")
+                            : heldSlot >= 0 ? "Escolha onde colocar e aperte OK" : "OK: mover item   Armaduras vão na linha de baixo (ou use L2 com ela na mão)",
                     W / 2f, py + ph - 16 * s, 18 * s, DIM, 1);
         } else if (!game.creative) {
             Recipes.Recipe[] rs = recipes();
@@ -1076,9 +1379,12 @@ public final class Ui {
                 p.tile(Items.icon(r.out), px + 32 * s, y + 6 * s, 44 * s);
                 p.text(r.outCount + " " + Items.name(r.out), px + 92 * s, y + 24 * s, 22 * s, ok ? TEXT : DIM, 0);
                 p.text(r.ingredients(), px + 92 * s, y + 47 * s, 17 * s, ok ? 0xFF8CE08C : 0xFFE08C8C, 0);
+                hit(px + 20 * s, y, pw - 40 * s - (touchMode ? 90 * s : 0), rh, H_CRAFT, i);
             }
+            if (touchMode) scrollButtons(p, s, px + pw - 100 * s, top, top + vis * (rh + 6 * s) - 6 * s);
             p.text((craftCursor + 1) + " / " + n, px + pw - 30 * s, py + ph - 46 * s, 18 * s, DIM, 2);
-            p.text(game.nearTable ? "OK: criar   ◀▶: pular página   Verde = você tem os materiais"
+            p.text(game.nearTable ? (touchMode ? "Toque para criar   Arraste para rolar   Verde = você tem os materiais"
+                            : "OK: criar   ◀▶: pular página   Verde = você tem os materiais")
                             : "Perto de uma bancada aparecem muito mais receitas", W / 2f, py + ph - 16 * s, 18 * s,
                     game.nearTable ? DIM : ACCENT, 1);
         } else {
@@ -1089,10 +1395,23 @@ public final class Ui {
             for (int i = firstRow * cols; i < palette.length && i < (firstRow + rowsVis) * cols; i++) {
                 int c = i % cols, r = i / cols - firstRow;
                 slot(p, s, sx + c * (ss + gap), top + 6 * s + r * (ss + gap), ss, palette[i], 1, !invOnTabs && i == paletteCursor, false);
+                hit(sx + c * (ss + gap), top + 6 * s + r * (ss + gap), ss, ss, H_PAL, i);
             }
+            if (touchMode) scrollButtons(p, s, px + pw - 100 * s, top, top + 6 * s + rowsVis * (ss + gap) - gap);
             p.text(Items.name(palette[paletteCursor]), W / 2f, py + ph - 46 * s, 24 * s, TEXT, 1);
-            p.text("OK: colocar na mão (espaço " + (game.selected + 1) + " da barra)", W / 2f, py + ph - 16 * s, 18 * s, DIM, 1);
+            p.text((touchMode ? "Toque: colocar na mão (espaço " : "OK: colocar na mão (espaço ") + (game.selected + 1) + " da barra)",
+                    W / 2f, py + ph - 16 * s, 18 * s, DIM, 1);
         }
+    }
+
+    private void scrollButtons(Painter p, float s, float x, float top, float bottom) {
+        float w = 76 * s, h = 76 * s;
+        p.rect(x, top, w, h, 0xFF2A3344);
+        p.text("▲", x + w / 2, top + h / 2 + 10 * s, 30 * s, TEXT, 1);
+        hit(x, top, w, h, H_SCROLL, 0);
+        p.rect(x, bottom - h, w, h, 0xFF2A3344);
+        p.text("▼", x + w / 2, bottom - h / 2 + 10 * s, 30 * s, TEXT, 1);
+        hit(x, bottom - h, w, h, H_SCROLL, 1);
     }
 
     private void drawContainer(Painter p, float s) {
@@ -1108,7 +1427,10 @@ public final class Ui {
             for (int r = 0; r < 3; r++)
                 for (int c = 0; c < 9; c++) {
                     int i = r * 9 + c;
+                {
                     slot(p, s, sx + c * (ss + gap), y + r * (ss + gap), ss, ct.inv, i, ctSection == 0 && ctCursor == i, false);
+                    hit(sx + c * (ss + gap), y + r * (ss + gap), ss, ss, H_CTTOP, i);
+                }
                 }
             y += 3 * (ss + gap) + 22 * s;
         } else {
@@ -1118,6 +1440,7 @@ public final class Ui {
             float[] xs = {bx, bx + 200 * s, bx + 440 * s};
             for (int i = 0; i < 3; i++) {
                 slot(p, s, xs[i], y + 22 * s, ss + 16 * s, ct.inv, i, ctSection == 0 && ctCursor == i, false);
+                hit(xs[i], y + 22 * s, ss + 16 * s, ss + 16 * s, H_CTTOP, i);
                 p.text(lb[i], xs[i] + (ss + 16 * s) / 2, y + 14 * s, 18 * s, DIM, 1);
             }
             // fogo e progresso
@@ -1137,11 +1460,14 @@ public final class Ui {
                 int i = r * 9 + c;
                 float yy = y + r * (ss + gap) + (r > 0 ? 8 * s : 0);
                 slot(p, s, sx + c * (ss + gap), yy, ss, game.inv, i, ctSection == 1 && ctCursor == i, false);
+                hit(sx + c * (ss + gap), yy, ss, ss, H_CTINV, i);
             }
         Inventory si = ctSection == 0 ? ct.inv : game.inv;
         int id = ctCursor < si.size() ? si.id[ctCursor] : 0;
         p.text(id == 0 ? "(vazio)" : Items.name(id), W / 2f, py + ph - 42 * s, 22 * s, TEXT, 1);
-        p.text(ct.type == Blocks.FURNACE ? "OK: mover (minério/areia/carne vão para assar, carvão/madeira para o fogo)   Voltar: fechar"
+        touchClose(p, s, px, py, pw);
+        if (touchMode) p.text("Toque num item para mandar a pilha para o outro lado", W / 2f, py + ph - 14 * s, 17 * s, DIM, 1);
+        else p.text(ct.type == Blocks.FURNACE ? "OK: mover (minério/areia/carne vão para assar, carvão/madeira para o fogo)   Voltar: fechar"
                 : "OK: mover a pilha para o outro lado   Voltar: fechar", W / 2f, py + ph - 14 * s, 17 * s, DIM, 1);
     }
 
@@ -1197,6 +1523,11 @@ public final class Ui {
                     "  Tochas (carvão + graveto) iluminam cavernas",
                     "  e impedem que Sombras apareçam.",
                     "  Cama: dorme a noite e marca onde renascer.",
+                    "",
+                    "CELULAR (TOQUE)",
+                    "  Lado esquerdo: analógico para andar.",
+                    "  Lado direito: arraste para olhar; toque usa,",
+                    "  segure quebra. Botões Pular, Usar, Quebrar.",
             };
             right = new String[]{
                     "MAIS COISAS",
@@ -1223,7 +1554,8 @@ public final class Ui {
             boolean head = right[i].length() > 0 && right[i].equals(right[i].toUpperCase()) && !right[i].startsWith(" ");
             p.text(right[i], x2, y + i * 29 * s, (head ? 24 : 20) * s, head ? ACCENT : TEXT, 0);
         }
-        p.text(helpPage == 0 ? "OK / ▶: próxima página    Voltar: fechar" : "◀: página anterior    OK / Voltar: fechar",
+        p.text(touchMode ? (helpPage == 0 ? "Toque para a próxima página" : "Toque para fechar")
+                        : helpPage == 0 ? "OK / ▶: próxima página    Voltar: fechar" : "◀: página anterior    OK / Voltar: fechar",
                 p.width() / 2f, p.height() - 30 * s, 20 * s, DIM, 1);
     }
 
@@ -1238,6 +1570,6 @@ public final class Ui {
         p.rect(cx - w / 2, 320 * s, w, 70 * s, ACCENT);
         p.text(nm, cx, 368 * s, 34 * s, 0xFF1A1A1A, 1);
         p.text("Os analógicos e o direcional já funcionam sozinhos.", cx, 470 * s, 22 * s, DIM, 1);
-        p.text("Controle remoto da TV:  Voltar = cancelar   OK = restaurar o padrão", cx, 640 * s, 20 * s, DIM, 1);
+        p.text(touchMode ? "Toque na tela para cancelar" : "Controle remoto da TV:  Voltar = cancelar   OK = restaurar o padrão", cx, 640 * s, 20 * s, DIM, 1);
     }
 }

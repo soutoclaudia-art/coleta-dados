@@ -13,7 +13,7 @@ import br.terra.core.Tex;
 final class CanvasPainter implements Painter {
     private Canvas c;
     private int w, h;
-    private final Paint fill = new Paint(), stroke = new Paint(), text = new Paint(), bmp = new Paint();
+    private final Paint fill = new Paint(), stroke = new Paint(), text = new Paint(), bmp = new Paint(), round = new Paint();
     private final Bitmap atlas;
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
@@ -24,6 +24,7 @@ final class CanvasPainter implements Painter {
         stroke.setStyle(Paint.Style.STROKE);
         text.setAntiAlias(true);
         text.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        round.setAntiAlias(true);
         bmp.setFilterBitmap(false);
         bmp.setAntiAlias(false);
     }
@@ -59,6 +60,16 @@ final class CanvasPainter implements Painter {
     public float textWidth(String s, float size) {
         text.setTextSize(size);
         return text.measureText(s);
+    }
+
+    public void circle(float cx, float cy, float r, float sw, int argb) {
+        round.setColor(argb);
+        if (sw <= 0) round.setStyle(Paint.Style.FILL);
+        else {
+            round.setStyle(Paint.Style.STROKE);
+            round.setStrokeWidth(sw);
+        }
+        c.drawCircle(cx, cy, r, round);
     }
 
     public void tile(int t, float x, float y, float size) {

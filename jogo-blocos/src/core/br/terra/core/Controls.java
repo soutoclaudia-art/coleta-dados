@@ -10,9 +10,11 @@ public final class Controls {
     public float jumpPulse;      // pulo disparado por menu (segundos restantes)
     /** true = andar na direcao da camera inclusive para cima/baixo quando voando (controle remoto). */
     public boolean flyAlongLook;
+    /** Giro direto vindo do toque (radianos), zerado pelo Game a cada quadro. */
+    public float lookDX, lookDY;
 
     public void reset() {
-        moveF = moveS = lookX = lookY = 0;
+        moveF = moveS = lookX = lookY = lookDX = lookDY = 0;
         jump = down = primary = false;
         secondaryPresses = 0;
         toggleFly = false;

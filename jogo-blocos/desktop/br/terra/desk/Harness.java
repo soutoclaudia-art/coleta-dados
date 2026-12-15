@@ -19,7 +19,8 @@ import org.lwjgl.system.MemoryStack;
 
 /** Roda o jogo sem tela (EGL pbuffer + Mesa), simula entradas e salva capturas. */
 public final class Harness {
-    static final int W = 1280, H = 720;
+    static int W = 1280;
+    static final int H = 720;
     static int[] atlas;
     static Ui ui;
     static Renderer r;
@@ -240,6 +241,7 @@ public final class Harness {
         expect(g2.world.get(sx, sy, sz) == Blocks.RED, "bloco persistiu");
         expect(g2.inv.total(Blocks.PLANKS) == 4, "mochila persistiu");
         survivalTests(g2);
+        touchTests(g2);
 
         // modo criativo + voo + paleta
         ui.onPause();
@@ -610,6 +612,157 @@ public final class Harness {
         run(30);
     }
 
+    static BufferedImage uiImg;
+
+    /** Desenha a interface fora da tela para registrar as zonas tocaveis. */
+    static void drawUi() {
+        if (uiImg == null || uiImg.getWidth() != W) uiImg = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = uiImg.createGraphics();
+        ui.draw(new J2DPainter(g2, W, H, atlas));
+        g2.dispose();
+    }
+
+    static float[] zone(int type, int idx) {
+        drawUi();
+        float[] c = ui.zoneCenter(type, idx);
+        if (c == null) {
+            System.out.println("  FALHA zona de toque " + type + "/" + idx + " nao desenhada");
+            fails++;
+            return new float[]{-1, -1};
+        }
+        return c;
+    }
+
+    static void tap(float[] c) {
+        drawUi();
+        ui.onTouch(Ui.T_DOWN, 5, c[0], c[1]);
+        frame();
+        ui.onTouch(Ui.T_UP, 5, c[0], c[1]);
+        frame();
+    }
+
+    static void touchTests(Game g) throws Exception {
+        System.out.println("--- toque (celular) ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        World w = g.world;
+        run(5);
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y) + 1;
+        for (int x = px - 2; x <= px + 12; x++)
+            for (int z = pz - 4; z <= pz + 4; z++) {
+                w.set(x, gy - 1, z, Blocks.STONE_BRICK);
+                for (int y = gy; y <= gy + 6; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 0.5; g.p.y = gy; g.p.z = pz + 0.5; g.p.vy = 0;
+        g.p.yaw = (float) (Math.PI * 1.5);
+        g.pitch = 0;
+        run(30);
+        // primeiro toque liga o modo toque
+        drawUi();
+        ui.onTouch(Ui.T_DOWN, 0, 1000, 300);
+        frame();
+        ui.onTouch(Ui.T_UP, 0, 1000, 300);
+        frame();
+        expect(ui.touchMode && !ui.gamepadMode, "toque liga o modo toque");
+        shot("40_toque_hud");
+        // analogico virtual
+        double x0 = g.p.x;
+        drawUi();
+        ui.onTouch(Ui.T_DOWN, 1, 200, 520);
+        for (int i = 1; i <= 10; i++) ui.onTouch(Ui.T_MOVE, 1, 200, 520 - i * 12);
+        frame();
+        shot("41_toque_andando");
+        run(60);
+        ui.onTouch(Ui.T_UP, 1, 200, 400);
+        run(10);
+        System.out.printf("toque: andou %.2f blocos%n", g.p.x - x0);
+        expect(g.p.x - x0 > 2, "analogico virtual anda para frente");
+        // arrastar para olhar
+        float yaw0 = g.p.yaw;
+        ui.onTouch(Ui.T_DOWN, 2, 900, 300);
+        for (int i = 1; i <= 10; i++) ui.onTouch(Ui.T_MOVE, 2, 900 + i * 10, 300);
+        frame();
+        ui.onTouch(Ui.T_UP, 2, 1000, 300);
+        frame();
+        double turned = yaw0 - g.p.yaw;
+        if (turned < -Math.PI) turned += Math.PI * 2;
+        System.out.printf("toque: girou %.3f rad%n", turned);
+        expect(turned > 0.3 && turned < 0.7, "arrastar gira a camera para a direita");
+        int slotsBefore = g.inv.total(Blocks.DIRT);
+        g.p.x = px + 0.5; g.p.z = pz + 0.5;
+        g.p.yaw = (float) (Math.PI * 1.5);
+        g.pitch = -0.75f;
+        give(g, 0, Blocks.DIRT, 10);
+        run(5);
+        ui.onTouch(Ui.T_DOWN, 3, 1000, 300);
+        frame();
+        ui.onTouch(Ui.T_UP, 3, 1000, 300);
+        run(5);
+        int dirtWorld = 0;
+        for (int x = px - 1; x <= px + 5; x++) for (int z = pz - 2; z <= pz + 2; z++) if (w.get(x, gy, z) == Blocks.DIRT) dirtWorld++;
+        expect(g.inv.count[0] == 9 && dirtWorld == 1, "tocar na tela coloca o bloco");
+        // segurar quebra
+        ui.onTouch(Ui.T_DOWN, 3, 1000, 300);
+        run(150);
+        ui.onTouch(Ui.T_UP, 3, 1000, 300);
+        run(90);
+        dirtWorld = 0;
+        for (int x = px - 1; x <= px + 5; x++) for (int z = pz - 2; z <= pz + 2; z++) if (w.get(x, gy, z) == Blocks.DIRT) dirtWorld++;
+        System.out.printf("toque: terra no chao depois de segurar=%d, na mochila=%d (antes %d)%n", dirtWorld, g.inv.total(Blocks.DIRT), slotsBefore);
+        expect(dirtWorld == 0, "segurar na tela quebra o bloco");
+        // botao pular
+        g.pitch = 0;
+        run(20);
+        double y0 = g.p.y;
+        float[] jb = zone(Ui.H_BTN, Ui.B_JUMP);
+        ui.onTouch(Ui.T_DOWN, 4, jb[0], jb[1]);
+        run(8);
+        double yUp = g.p.y;
+        ui.onTouch(Ui.T_UP, 4, jb[0], jb[1]);
+        run(40);
+        expect(yUp > y0 + 0.5, "botao Pular");
+        // barra rapida
+        tap(zone(Ui.H_HOT, 4));
+        expect(g.selected == 4, "tocar na barra escolhe o item");
+        // mochila: mover item tocando
+        give(g, 0, Blocks.DIRT, 5);
+        g.inv.clearSlot(20);
+        tap(zone(Ui.H_BTN, Ui.B_INV));
+        expect(ui.state == Ui.INV, "botao Mochila abre a mochila");
+        tap(zone(Ui.H_SLOT, 0));
+        tap(zone(Ui.H_SLOT, 20));
+        expect(g.inv.id[20] == Blocks.DIRT && g.inv.id[0] == 0, "tocar move item na mochila");
+        tap(zone(Ui.H_TAB, 1));
+        shot("42_toque_criar");
+        tap(zone(Ui.H_CLOSE, 0));
+        expect(ui.state == Ui.PLAY, "botao Fechar");
+        // pausa e menu por toque
+        tap(zone(Ui.H_BTN, Ui.B_PAUSE));
+        expect(ui.state == Ui.PAUSE, "botao Pausa");
+        shot("43_toque_pausa");
+        tap(zone(Ui.H_MENU, 0));
+        expect(ui.state == Ui.PLAY, "tocar em Continuar");
+        // Voltar do celular abre a pausa
+        ui.onKey(Ui.K_BACK, true, false);
+        ui.onKey(Ui.K_BACK, false, false);
+        expect(ui.state == Ui.PAUSE && ui.touchMode, "Voltar do celular abre a pausa");
+        tap(zone(Ui.H_MENU, 0));
+        // controle de novo: sai do modo toque
+        ui.onKey(Ui.G_R1, true, true);
+        ui.onKey(Ui.G_R1, false, true);
+        expect(!ui.touchMode && ui.gamepadMode, "controle volta ao modo controle");
+        // tela de celular (mais larga que 16:9)
+        ui.onTouch(Ui.T_DOWN, 0, 1100, 300);
+        ui.onTouch(Ui.T_UP, 0, 1100, 300);
+        W = 1560;
+        run(3);
+        shot("44_toque_celular_larga");
+        W = 1280;
+        run(3);
+        ui.onKey(Ui.G_R1, true, true);
+        ui.onKey(Ui.G_R1, false, true);
+    }
+
     static void perfTest(Game g) {
         Mesher ms = new Mesher();
         int n = 0;
@@ -753,7 +906,7 @@ public final class Harness {
             if (!EGL10.eglChooseConfig(dpy, attrs, cfgs, n) || n.get(0) == 0) throw new RuntimeException("eglChooseConfig");
             long cfg = cfgs.get(0);
             EGL12.eglBindAPI(0x30A0);
-            long surf = EGL10.eglCreatePbufferSurface(dpy, cfg, st.ints(0x3057, W, 0x3056, H, 0x3038));
+            long surf = EGL10.eglCreatePbufferSurface(dpy, cfg, st.ints(0x3057, 1600, 0x3056, H, 0x3038));
             long ctx = EGL10.eglCreateContext(dpy, cfg, 0L, st.ints(0x3098, 2, 0x3038));
             if (surf == 0 || ctx == 0) throw new RuntimeException("superficie/contexto EGL");
             if (!EGL10.eglMakeCurrent(dpy, surf, surf, ctx)) throw new RuntimeException("eglMakeCurrent");

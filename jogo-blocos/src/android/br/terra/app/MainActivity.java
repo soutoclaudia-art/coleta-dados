@@ -73,8 +73,22 @@ public final class MainActivity extends Activity {
         glView.setEGLContextClientVersion(2);
         glView.setEGLConfigChooser(8, 8, 8, 0, 16, 0);
         glView.setPreserveEGLContextOnPause(true);
-        // renderiza em 1280x720 e o hardware amplia: bem mais leve para os sticks de TV
+        // renderiza com 720 linhas e o hardware amplia: bem mais leve para os sticks de TV.
+        // A largura segue a proporcao da area do jogo (celulares sao mais largos que 16:9).
         glView.getHolder().setFixedSize(1280, 720);
+        glView.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            private int lastW;
+
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                int vw = r - l, vh = b - t;
+                if (vw <= 0 || vh <= 0) return;
+                int fw = Math.max(960, Math.min(1800, Math.round(720f * vw / vh)));
+                if (fw != lastW) {
+                    lastW = fw;
+                    glView.getHolder().setFixedSize(fw, 720);
+                }
+            }
+        });
         glView.setRenderer(new GameRenderer());
         glView.setFocusable(false);
         root.addView(glView, new FrameLayout.LayoutParams(-1, -1));
@@ -303,6 +317,37 @@ public final class MainActivity extends Activity {
             super(c);
             painter = new CanvasPainter(atlas);
             setWillNotDraw(false);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            int am = e.getActionMasked();
+            synchronized (lock) {
+                switch (am) {
+                    case MotionEvent.ACTION_DOWN:
+                    case MotionEvent.ACTION_POINTER_DOWN: {
+                        int i = e.getActionIndex();
+                        ui.onTouch(Ui.T_DOWN, e.getPointerId(i), e.getX(i), e.getY(i));
+                        break;
+                    }
+                    case MotionEvent.ACTION_MOVE:
+                        for (int i = 0; i < e.getPointerCount(); i++)
+                            ui.onTouch(Ui.T_MOVE, e.getPointerId(i), e.getX(i), e.getY(i));
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_POINTER_UP: {
+                        int i = e.getActionIndex();
+                        ui.onTouch(Ui.T_UP, e.getPointerId(i), e.getX(i), e.getY(i));
+                        break;
+                    }
+                    case MotionEvent.ACTION_CANCEL:
+                        for (int i = 0; i < e.getPointerCount(); i++)
+                            ui.onTouch(Ui.T_CANCEL, e.getPointerId(i), e.getX(i), e.getY(i));
+                        break;
+                }
+            }
+            invalidate();
+            return true;
         }
 
         @Override
