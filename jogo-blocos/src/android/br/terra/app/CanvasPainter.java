@@ -73,8 +73,8 @@ final class CanvasPainter implements Painter {
     }
 
     public void tile(int t, float x, float y, float size) {
-        int sx = (t % 16) * 16, sy = (t / 16) * 16;
-        src.set(sx, sy, sx + 16, sy + 16);
+        int sx = (t % Tex.PER_ROW) * Tex.TILE, sy = (t / Tex.PER_ROW) * Tex.TILE;
+        src.set(sx, sy, sx + Tex.TILE, sy + Tex.TILE);
         dst.set(x, y, x + size, y + size);
         c.drawBitmap(atlas, src, dst, bmp);
     }

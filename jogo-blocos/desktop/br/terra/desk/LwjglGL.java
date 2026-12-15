@@ -53,8 +53,9 @@ public final class LwjglGL implements GL {
     public void activeTexture(int unit) { glActiveTexture(unit); }
     public void texParameteri(int target, int pname, int v) { glTexParameteri(target, pname, v); }
 
-    public void texImage2D(int w, int h, ByteBuffer rgba) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    public void texImage2D(int level, int w, int h, ByteBuffer rgba) {
+        rgba.position(0);
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
     }
 
     public void enable(int cap) { glEnable(cap); }

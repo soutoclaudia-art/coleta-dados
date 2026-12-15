@@ -25,8 +25,9 @@ public final class Renderer {
             "  vec3 p = aPos + uOffset;\n" +
             "  gl_Position = uVP * vec4(p, 1.0);\n" +
             "  vUv = aUv;\n" +
-            "  float sky = floor(aLight / 16.0 + 0.01);\n" +
-            "  float bl = aLight - sky * 16.0;\n" +
+            "  float s4 = floor(aLight / 64.0 + 0.001);\n" +
+            "  float sky = s4 * 0.25;\n" +
+            "  float bl = (aLight - s4 * 64.0) * 0.25;\n" +
             "  float bs = pow(0.8, 15.0 - sky) * uDay;\n" +
             "  float bb = pow(0.86, 15.0 - bl);\n" +
             "  vec3 l = max(vec3(bs), vec3(bb) * vec3(1.0, 0.86, 0.66));\n" +
@@ -97,14 +98,18 @@ public final class Renderer {
         tex = gl.genTexture();
         gl.activeTexture(GL.TEXTURE0);
         gl.bindTexture(GL.TEXTURE_2D, tex);
-        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, GL.NEAREST);
+        // mipmaps: blocos distantes sem cintilar (cada nivel reduz bloco a bloco)
+        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, GL.NEAREST_MIPMAP_LINEAR);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.NEAREST);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.CLAMP_TO_EDGE);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_T, GL.CLAMP_TO_EDGE);
-        byte[] rgba = Tex.toRgba(atlasArgb);
-        ByteBuffer tb = ByteBuffer.allocateDirect(rgba.length).order(ByteOrder.nativeOrder());
-        tb.put(rgba).position(0);
-        gl.texImage2D(Tex.SIZE, Tex.SIZE, tb);
+        int[][] mips = Tex.mipmaps(atlasArgb);
+        for (int lv = 0, sz = Tex.SIZE; lv < mips.length; lv++, sz /= 2) {
+            byte[] rgba = Tex.toRgba(mips[lv]);
+            ByteBuffer tb = ByteBuffer.allocateDirect(rgba.length).order(ByteOrder.nativeOrder());
+            tb.put(rgba).position(0);
+            gl.texImage2D(lv, sz, sz, tb);
+        }
 
         // indices compartilhados: quad q -> 4q,4q+1,4q+2, 4q,4q+2,4q+3
         ByteBuffer ib = ByteBuffer.allocateDirect(MAX_QUADS * 6 * 2).order(ByteOrder.nativeOrder());

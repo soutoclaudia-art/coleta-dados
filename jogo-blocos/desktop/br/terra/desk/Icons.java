@@ -16,16 +16,16 @@ public final class Icons {
     static int[] atlas;
 
     static BufferedImage tile(int t) {
-        BufferedImage b = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-        int sx = (t % 16) * 16, sy = (t / 16) * 16;
-        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) b.setRGB(x, y, atlas[(sy + y) * Tex.SIZE + sx + x]);
+        BufferedImage b = new BufferedImage(Tex.TILE, Tex.TILE, BufferedImage.TYPE_INT_ARGB);
+        int sx = (t % Tex.PER_ROW) * Tex.TILE, sy = (t / Tex.PER_ROW) * Tex.TILE;
+        for (int y = 0; y < Tex.TILE; y++) for (int x = 0; x < Tex.TILE; x++) b.setRGB(x, y, atlas[(sy + y) * Tex.SIZE + sx + x]);
         return b;
     }
 
     static BufferedImage dark(BufferedImage src, float f) {
-        BufferedImage b = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < 16; y++)
-            for (int x = 0; x < 16; x++) {
+        BufferedImage b = new BufferedImage(Tex.TILE, Tex.TILE, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < Tex.TILE; y++)
+            for (int x = 0; x < Tex.TILE; x++) {
                 int c = src.getRGB(x, y);
                 int r = (int) (((c >> 16) & 255) * f), g = (int) (((c >> 8) & 255) * f), bl = (int) ((c & 255) * f);
                 b.setRGB(x, y, (c & 0xFF000000) | (r << 16) | (g << 8) | bl);
@@ -38,11 +38,11 @@ public final class Icons {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         double hx = s * Math.cos(Math.PI / 6), hy = s * 0.5;
         // topo: losango
-        g.drawImage(tile(top), new AffineTransform(hx / 16, hy / 16, -hx / 16, hy / 16, cx, cy), null);
+        g.drawImage(tile(top), new AffineTransform(hx / Tex.TILE, hy / Tex.TILE, -hx / Tex.TILE, hy / Tex.TILE, cx, cy), null);
         // esquerda
-        g.drawImage(dark(tile(side), 0.82f), new AffineTransform(hx / 16, hy / 16, 0, s / 16, cx - hx, cy + hy), null);
+        g.drawImage(dark(tile(side), 0.82f), new AffineTransform(hx / Tex.TILE, hy / Tex.TILE, 0, s / Tex.TILE, cx - hx, cy + hy), null);
         // direita
-        g.drawImage(dark(tile(side), 0.65f), new AffineTransform(hx / 16, -hy / 16, 0, s / 16, cx, cy + 2 * hy), null);
+        g.drawImage(dark(tile(side), 0.65f), new AffineTransform(hx / Tex.TILE, -hy / Tex.TILE, 0, s / Tex.TILE, cx, cy + 2 * hy), null);
     }
 
     public static void main(String[] a) throws Exception {

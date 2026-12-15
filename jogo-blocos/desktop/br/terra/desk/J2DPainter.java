@@ -68,7 +68,7 @@ public final class J2DPainter implements Painter {
     }
 
     public void tile(int t, float x, float y, float size) {
-        int sx = (t % 16) * 16, sy = (t / 16) * 16;
-        g.drawImage(atlas, Math.round(x), Math.round(y), Math.round(x + size), Math.round(y + size), sx, sy, sx + 16, sy + 16, null);
+        int sx = (t % Tex.PER_ROW) * Tex.TILE, sy = (t / Tex.PER_ROW) * Tex.TILE;
+        g.drawImage(atlas, Math.round(x), Math.round(y), Math.round(x + size), Math.round(y + size), sx, sy, sx + Tex.TILE, sy + Tex.TILE, null);
     }
 }

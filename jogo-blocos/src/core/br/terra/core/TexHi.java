@@ -1,0 +1,449 @@
+package br.terra.core;
+
+import java.util.Random;
+
+/**
+ * Atlas final em 32px por bloco. Amplia o desenho base de 16px e redesenha em 32px
+ * os blocos que mais aparecem na tela (terreno, madeira, minerios, tijolos, agua).
+ */
+final class TexHi {
+    private static final int T = Tex.TILE, S = Tex.SIZE, N = Tex.PER_ROW;
+    private final int[] px = new int[S * S];
+    private final Random rnd = new Random(4242);
+
+    static int[] build(int[] lo) {
+        TexHi h = new TexHi();
+        h.upscale(lo);
+        h.draw();
+        return h.px;
+    }
+
+    // ---------------------------------------------------------------- utilidades
+    private static int rgb(int r, int g, int b) {
+        r = r < 0 ? 0 : (r > 255 ? 255 : r);
+        g = g < 0 ? 0 : (g > 255 ? 255 : g);
+        b = b < 0 ? 0 : (b > 255 ? 255 : b);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private static int shade(int c, float f) {
+        return rgb((int) (((c >> 16) & 255) * f), (int) (((c >> 8) & 255) * f), (int) ((c & 255) * f));
+    }
+
+    private static int mix(int a, int b, float t) {
+        int r = (int) (((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+        int g = (int) (((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+        int bl = (int) ((a & 255) * (1 - t) + (b & 255) * t);
+        return rgb(r, g, bl);
+    }
+
+    private void set(int tile, int x, int y, int c) {
+        x = ((x % T) + T) % T;
+        y = ((y % T) + T) % T;
+        px[((tile / N) * T + y) * S + (tile % N) * T + x] = c;
+    }
+
+    private int get(int tile, int x, int y) {
+        x = ((x % T) + T) % T;
+        y = ((y % T) + T) % T;
+        return px[((tile / N) * T + y) * S + (tile % N) * T + x];
+    }
+
+    private static float hash(int x, int y, int seed) {
+        int h = x * 374761393 + y * 668265263 + seed * 1442695041;
+        h = (h ^ (h >>> 13)) * 1274126177;
+        h ^= h >>> 16;
+        return (h & 0xFFFFFF) / (float) 0x1000000;
+    }
+
+    /** Ruido de valor que repete a cada T pixels (o bloco emenda sem costura). cells divide T. */
+    private static float vnoise(float x, float y, int cells, int seed) {
+        float gx = x * cells / T, gy = y * cells / T;
+        int x0 = (int) Math.floor(gx), y0 = (int) Math.floor(gy);
+        float fx = gx - x0, fy = gy - y0;
+        fx = fx * fx * (3 - 2 * fx);
+        fy = fy * fy * (3 - 2 * fy);
+        int ax = ((x0 % cells) + cells) % cells, ay = ((y0 % cells) + cells) % cells;
+        int bx = (ax + 1) % cells, by = (ay + 1) % cells;
+        float a = hash(ax, ay, seed), b = hash(bx, ay, seed), c = hash(ax, by, seed), d = hash(bx, by, seed);
+        return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
+    }
+
+    private static float fbm(float x, float y, int seed) {
+        return vnoise(x, y, 4, seed) * 0.5f + vnoise(x, y, 8, seed + 7) * 0.3f + vnoise(x, y, 16, seed + 13) * 0.2f;
+    }
+
+    private float jitter(float amt) { return 1f - amt + rnd.nextFloat() * amt * 2; }
+
+    // ---------------------------------------------------------------- ampliacao
+    private void upscale(int[] lo) {
+        int L = 256;
+        for (int y = 0; y < S; y++)
+            for (int x = 0; x < S; x++) px[y * S + x] = lo[(y / 2) * L + x / 2];
+        // detalhe fino nos blocos ampliados (nao nos icones, que ficam nitidos)
+        for (int tile = 0; tile < 60; tile++) {
+            for (int y = 0; y < T; y++)
+                for (int x = 0; x < T; x++) {
+                    int c = get(tile, x, y);
+                    if ((c >>> 24) == 0) continue;
+                    set(tile, x, y, shade(c, 0.96f + hash(x, y, tile) * 0.08f));
+                }
+        }
+    }
+
+    // ---------------------------------------------------------------- blocos em 32px
+    private void draw() {
+        dirt(Tex.DIRT, 0);
+        grassTop(Tex.GRASS_TOP);
+        grassSide(Tex.GRASS_SIDE);
+        stone(Tex.STONE, 11);
+        cobble(Tex.COBBLE);
+        sand(Tex.SAND);
+        gravel(Tex.GRAVEL);
+        logSide(Tex.LOG_SIDE);
+        logTop(Tex.LOG_TOP);
+        planks(Tex.PLANKS);
+        leaves(Tex.LEAVES);
+        water(Tex.WATER);
+        ore(Tex.COAL_ORE, rgb(38, 38, 44), rgb(70, 70, 78), 1);
+        ore(Tex.IRON_ORE, rgb(216, 160, 120), rgb(240, 200, 165), 2);
+        ore(Tex.GOLD_ORE, rgb(245, 200, 45), rgb(255, 240, 140), 3);
+        ore(Tex.DIAMOND_ORE, rgb(70, 220, 215), rgb(200, 255, 250), 4);
+        bricks(Tex.BRICK);
+        stoneBricks(Tex.STONE_BRICK);
+        snow(Tex.SNOW);
+        bedrock(Tex.BEDROCK);
+        snowSideless();
+    }
+
+    private void dirt(int tile, int seed) {
+        int base = rgb(140, 94, 58);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float v = fbm(x, y, 100 + seed);
+                set(tile, x, y, shade(base, 0.78f + v * 0.38f + (hash(x, y, 5) - 0.5f) * 0.06f));
+            }
+        // pedrinhas e torroes
+        for (int i = 0; i < 14; i++) {
+            int cx = rnd.nextInt(T), cy = rnd.nextInt(T);
+            boolean light = rnd.nextBoolean();
+            int c = light ? rgb(176, 128, 86) : rgb(98, 64, 38);
+            set(tile, cx, cy, c);
+            if (rnd.nextFloat() < 0.6f) set(tile, cx + 1, cy, shade(c, 0.92f));
+            if (rnd.nextFloat() < 0.4f) set(tile, cx, cy + 1, shade(c, 0.85f));
+        }
+    }
+
+    private void grassTop(int tile) {
+        int base = rgb(92, 178, 66);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float v = fbm(x, y, 200);
+                set(tile, x, y, shade(base, 0.8f + v * 0.34f));
+            }
+        // folhinhas: tracos curtos claros e escuros
+        for (int i = 0; i < 140; i++) {
+            int cx = rnd.nextInt(T), cy = rnd.nextInt(T), len = 2 + rnd.nextInt(3);
+            int c = rnd.nextFloat() < 0.5f ? rgb(126, 212, 92) : rgb(62, 140, 50);
+            int dx = rnd.nextInt(3) - 1;
+            for (int k = 0; k < len; k++) set(tile, cx + (k * dx) / 2, cy - k, shade(c, jitter(0.06f)));
+        }
+    }
+
+    private void grassSide(int tile) {
+        dirt(tile, 3);
+        int grass = rgb(92, 178, 66);
+        for (int x = 0; x < T; x++) {
+            int h = 6 + (int) (vnoise(x, 0, 8, 300) * 5) + (hash(x, 1, 301) < 0.18f ? 2 + (int) (hash(x, 2, 302) * 4) : 0);
+            for (int y = 0; y < h; y++) {
+                float v = fbm(x, y, 310);
+                int c = shade(grass, 0.78f + v * 0.34f);
+                if (y == h - 1) c = shade(grass, 0.68f); // borda inferior mais escura
+                set(tile, x, y, c);
+            }
+            set(tile, x, h, shade(get(tile, x, h), 0.8f)); // sombra da grama na terra
+        }
+    }
+
+    private void stone(int tile, int seed) {
+        int base = rgb(128, 131, 138);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float v = fbm(x, y, 400 + seed);
+                float v2 = vnoise(x, y, 16, 450 + seed);
+                set(tile, x, y, shade(base, 0.82f + v * 0.3f + (v2 - 0.5f) * 0.08f));
+            }
+        // rachaduras
+        for (int i = 0; i < 5; i++) {
+            int x = rnd.nextInt(T), y = rnd.nextInt(T), len = 4 + rnd.nextInt(7);
+            int dx = rnd.nextBoolean() ? 1 : -1;
+            for (int k = 0; k < len; k++) {
+                set(tile, x, y, shade(get(tile, x, y), 0.72f));
+                set(tile, x, y - 1, shade(get(tile, x, y - 1), 1.08f));
+                if (rnd.nextFloat() < 0.6f) x += dx;
+                else y += rnd.nextBoolean() ? 1 : -1;
+            }
+        }
+        for (int i = 0; i < 10; i++) set(tile, rnd.nextInt(T), rnd.nextInt(T), rgb(168, 172, 180));
+    }
+
+    private void cobble(int tile) {
+        int n = 10;
+        float[] cx = new float[n], cy = new float[n], tone = new float[n];
+        for (int i = 0; i < n; i++) {
+            cx[i] = rnd.nextFloat() * T;
+            cy[i] = rnd.nextFloat() * T;
+            tone[i] = 0.88f + rnd.nextFloat() * 0.22f;
+        }
+        int base = rgb(150, 152, 158), mortar = rgb(92, 94, 100);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float d1 = 1e9f, d2 = 1e9f;
+                int best = 0;
+                for (int i = 0; i < n; i++)
+                    for (int oy = -1; oy <= 1; oy++)
+                        for (int ox = -1; ox <= 1; ox++) {
+                            float dx = x + 0.5f - (cx[i] + ox * T), dy = y + 0.5f - (cy[i] + oy * T);
+                            float d = (float) Math.sqrt(dx * dx + dy * dy);
+                            if (d < d1) {
+                                d2 = d1;
+                                d1 = d;
+                                best = i;
+                            } else if (d < d2) d2 = d;
+                        }
+                float edge = d2 - d1;
+                int c;
+                if (edge < 1.1f) c = shade(mortar, jitter(0.1f));
+                else {
+                    // pedra arredondada: mais clara no alto/esquerda
+                    float dx = x + 0.5f - cx[best], dy = y + 0.5f - cy[best];
+                    while (dx > T / 2f) dx -= T;
+                    while (dx < -T / 2f) dx += T;
+                    while (dy > T / 2f) dy -= T;
+                    while (dy < -T / 2f) dy += T;
+                    float lit = 1.04f - (dx + dy) * 0.01f - (edge < 2.2f ? 0.08f : 0);
+                    c = shade(base, tone[best] * lit * (0.94f + fbm(x, y, 500) * 0.12f));
+                }
+                set(tile, x, y, c);
+            }
+    }
+
+    private void sand(int tile) {
+        int base = rgb(234, 216, 152);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float v = fbm(x, y, 600);
+                float rip = (float) Math.sin((y + v * 6) * 0.78f) * 0.025f;
+                set(tile, x, y, shade(base, 0.9f + v * 0.12f + rip + (hash(x, y, 601) - 0.5f) * 0.07f));
+            }
+    }
+
+    private void gravel(int tile) {
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) set(tile, x, y, shade(rgb(96, 90, 86), jitter(0.08f)));
+        for (int i = 0; i < 46; i++) {
+            float cx = rnd.nextFloat() * T, cy = rnd.nextFloat() * T, r = 1.6f + rnd.nextFloat() * 2.6f;
+            int[] tones = {rgb(150, 144, 138), rgb(124, 116, 110), rgb(170, 160, 150), rgb(110, 104, 100), rgb(140, 128, 112)};
+            int c = tones[rnd.nextInt(tones.length)];
+            for (int y = (int) (cy - r - 1); y <= cy + r + 1; y++)
+                for (int x = (int) (cx - r - 1); x <= cx + r + 1; x++) {
+                    float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+                    if (dx * dx + dy * dy > r * r) continue;
+                    float lit = 1.08f - (dx + dy) / r * 0.12f;
+                    set(tile, x, y, shade(c, lit * jitter(0.04f)));
+                }
+        }
+    }
+
+    private void logSide(int tile) {
+        int bark = rgb(112, 76, 46);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float col = vnoise(x, 0, 8, 700);
+                float streak = vnoise(x, y, 4, 701) * 0.5f + vnoise(x * 2, y * 0.5f, 8, 702) * 0.5f;
+                float groove = ((x + col * 6) % 6) / 6f;
+                float f = 0.82f + streak * 0.25f;
+                if (groove < 0.22f) f *= 0.66f;
+                else if (groove < 0.34f) f *= 0.84f;
+                set(tile, x, y, shade(bark, f * jitter(0.03f)));
+            }
+    }
+
+    private void logTop(int tile) {
+        int wood = rgb(212, 168, 100), bark = rgb(112, 76, 46);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float dx = x + 0.5f - T / 2f, dy = y + 0.5f - T / 2f;
+                float edge = Math.max(Math.abs(dx), Math.abs(dy));
+                if (edge > T / 2f - 2.5f) {
+                    set(tile, x, y, shade(bark, jitter(0.08f)));
+                    continue;
+                }
+                float d = (float) Math.sqrt(dx * dx + dy * dy) + fbm(x, y, 710) * 1.4f;
+                float ring = (float) Math.sin(d * 1.45f) * 0.5f + 0.5f;
+                set(tile, x, y, shade(wood, 0.8f + ring * 0.18f + (hash(x, y, 711) - 0.5f) * 0.05f));
+            }
+    }
+
+    private void planks(int tile) {
+        int plank = rgb(200, 156, 94);
+        for (int y = 0; y < T; y++) {
+            int board = y / 8, yy = y % 8;
+            float tone = 0.9f + hash(board, 0, 800) * 0.16f;
+            int joint = (int) (hash(board, 1, 801) * T);
+            for (int x = 0; x < T; x++) {
+                float grain = (float) Math.sin((x + fbm(x, y, 802) * 9) * 0.45f + board * 2.3f) * 0.05f;
+                float f = tone + grain + (hash(x, y, 803) - 0.5f) * 0.04f;
+                if (yy == 7) f = 0.58f;
+                else if (yy == 0) f *= 1.08f;
+                else if (yy == 6) f *= 0.88f;
+                int dxj = ((x - joint) % T + T) % T;
+                if (dxj == 0 && yy != 7) f = 0.62f;
+                else if (dxj == 1 && yy != 7) f *= 1.06f;
+                set(tile, x, y, shade(plank, f));
+            }
+            // pregos perto da emenda
+            if (yy == 3) {
+                set(tile, joint + 2, y, rgb(90, 70, 50));
+                set(tile, joint - 2, y, rgb(90, 70, 50));
+            }
+        }
+    }
+
+    private void leaves(int tile) {
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) set(tile, x, y, shade(rgb(36, 100, 38), jitter(0.12f)));
+        for (int i = 0; i < 90; i++) {
+            float cx = rnd.nextFloat() * T, cy = rnd.nextFloat() * T;
+            float rx = 1.4f + rnd.nextFloat() * 1.6f, ry = 1f + rnd.nextFloat() * 1.2f;
+            int[] tones = {rgb(66, 160, 62), rgb(80, 178, 70), rgb(52, 138, 52), rgb(104, 196, 86)};
+            int c = tones[rnd.nextInt(tones.length)];
+            for (int y = (int) (cy - ry - 1); y <= cy + ry + 1; y++)
+                for (int x = (int) (cx - rx - 1); x <= cx + rx + 1; x++) {
+                    float dx = (x + 0.5f - cx) / rx, dy = (y + 0.5f - cy) / ry;
+                    if (dx * dx + dy * dy > 1) continue;
+                    set(tile, x, y, shade(c, (1.08f - dy * 0.12f) * jitter(0.04f)));
+                }
+        }
+    }
+
+    private void water(int tile) {
+        int base = rgb(44, 110, 222);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float v = fbm(x, y, 900);
+                float w = (float) Math.sin((x * 0.4f + y * 0.2f) + v * 5f);
+                float f = 0.88f + v * 0.16f + (w > 0.8f ? 0.22f : 0);
+                set(tile, x, y, shade(base, f));
+            }
+    }
+
+    private void ore(int tile, int c, int hi, int seed) {
+        stone(tile, seed * 31);
+        int clusters = 5;
+        for (int k = 0; k < clusters; k++) {
+            int cx = 3 + rnd.nextInt(T - 6), cy = 3 + rnd.nextInt(T - 6);
+            int n = 4 + rnd.nextInt(5);
+            int x = cx, y = cy;
+            for (int i = 0; i < n; i++) {
+                set(tile, x - 1, y + 1, shade(get(tile, x - 1, y + 1), 0.7f)); // sombra
+                set(tile, x, y, shade(c, jitter(0.08f)));
+                set(tile, x + 1, y, shade(c, 0.85f));
+                if (rnd.nextFloat() < 0.5f) set(tile, x, y - 1, hi);
+                x += rnd.nextInt(3) - 1;
+                y += rnd.nextInt(3) - 1;
+            }
+        }
+    }
+
+    private void bricks(int tile) {
+        int brick = rgb(186, 76, 58), mortar = rgb(196, 190, 180);
+        for (int y = 0; y < T; y++) {
+            int row = y / 8, yy = y % 8;
+            for (int x = 0; x < T; x++) {
+                int xx = (x + (row % 2) * 8) % 16;
+                int c;
+                if (yy >= 6 || xx >= 15) c = shade(mortar, jitter(0.05f));
+                else {
+                    int id = ((x + (row % 2) * 8) / 16) + row * 4;
+                    float f = 0.86f + hash(id, 0, 1000) * 0.22f + (hash(x, y, 1001) - 0.5f) * 0.07f;
+                    if (yy == 0) f *= 1.08f;
+                    if (yy == 5) f *= 0.86f;
+                    c = shade(brick, f);
+                }
+                set(tile, x, y, c);
+            }
+        }
+    }
+
+    private void stoneBricks(int tile) {
+        int stoneC = rgb(132, 135, 142), mortar = rgb(80, 83, 90);
+        for (int y = 0; y < T; y++) {
+            int row = y / 16, yy = y % 16;
+            for (int x = 0; x < T; x++) {
+                int xx = (x + row * 16) % 32;
+                int c;
+                if (yy >= 15 || xx == 31) c = mortar;
+                else {
+                    float f = 0.9f + fbm(x, y, 1100) * 0.16f;
+                    if (yy == 0 || xx == 0) f *= 1.1f;
+                    if (yy == 14 || xx == 30) f *= 0.82f;
+                    c = shade(stoneC, f);
+                }
+                set(tile, x, y, c);
+            }
+        }
+    }
+
+    private void snow(int tile) {
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float v = fbm(x, y, 1200);
+                set(tile, x, y, mix(rgb(250, 252, 255), rgb(208, 226, 246), v * 0.6f));
+            }
+    }
+
+    private void bedrock(int tile) {
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float v = fbm(x, y, 1300);
+                set(tile, x, y, shade(rgb(70, 70, 76), 0.5f + v * 0.8f + (hash(x, y, 1301) - 0.5f) * 0.2f));
+            }
+    }
+
+    /** Ponto de extensao para blocos futuros; mantem a ordem do gerador estavel. */
+    private void snowSideless() { }
+
+    // ---------------------------------------------------------------- mipmaps
+    /**
+     * Niveis menores do atlas, reduzidos bloco a bloco (sem misturar blocos vizinhos) ate 1px por bloco;
+     * dai para baixo, o atlas inteiro. Pixels transparentes ficam fora da media de cor.
+     */
+    static int[][] mipmaps(int[] base) {
+        java.util.ArrayList<int[]> levels = new java.util.ArrayList<int[]>();
+        levels.add(base);
+        int size = S;
+        int[] cur = base;
+        while (size > 1) {
+            int ns = size / 2;
+            int[] nx = new int[ns * ns];
+            for (int y = 0; y < ns; y++)
+                for (int x = 0; x < ns; x++) {
+                    int r = 0, g = 0, b = 0, n = 0;
+                    for (int k = 0; k < 4; k++) {
+                        int c = cur[(y * 2 + k / 2) * size + x * 2 + (k % 2)];
+                        if ((c >>> 24) < 128) continue;
+                        r += (c >> 16) & 255;
+                        g += (c >> 8) & 255;
+                        b += c & 255;
+                        n++;
+                    }
+                    nx[y * ns + x] = n >= 2 ? (0xFF000000 | (r / n) << 16 | (g / n) << 8 | (b / n)) : 0;
+                }
+            levels.add(nx);
+            cur = nx;
+            size = ns;
+        }
+        return levels.toArray(new int[0][]);
+    }
+}

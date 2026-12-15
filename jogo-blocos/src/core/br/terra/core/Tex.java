@@ -4,7 +4,10 @@ import java.util.Random;
 
 /** Atlas de texturas 256x256 (16x16 blocos de 16px) gerado proceduralmente. */
 public final class Tex {
-    public static final int SIZE = 256, TILE = 16, PER_ROW = 16;
+    /** Atlas final: 512x512, 16x16 blocos de 32px. */
+    public static final int SIZE = 512, TILE = 32, PER_ROW = 16;
+    /** Desenho base em 16px (itens e icones), ampliado para 32px no fim. */
+    private static final int LS = 256, LT = 16;
 
     public static final int GRASS_TOP = 0, GRASS_SIDE = 1, DIRT = 2, STONE = 3, COBBLE = 4, SAND = 5,
             GRAVEL = 6, LOG_SIDE = 7, LOG_TOP = 8, LEAVES = 9, PLANKS = 10, GLASS = 11, WATER = 12,
@@ -31,13 +34,13 @@ public final class Tex {
     /** Armaduras: I_ARMOR + material*4 + peca. */
     public static final int I_ARMOR = 112;
 
-    private final int[] px = new int[SIZE * SIZE];
+    private final int[] px = new int[LS * LS];
     private final Random rnd = new Random(1234);
 
     public static int[] build() {
         Tex t = new Tex();
         t.generate();
-        return t.px;
+        return TexHi.build(t.px);
     }
 
     // ---------------------------------------------------------------- utilidades
@@ -53,30 +56,30 @@ public final class Tex {
     }
 
     private void set(int tile, int x, int y, int c) {
-        if (x < 0 || y < 0 || x >= TILE || y >= TILE) return;
-        int tx = (tile % PER_ROW) * TILE, ty = (tile / PER_ROW) * TILE;
-        px[(ty + y) * SIZE + tx + x] = c;
+        if (x < 0 || y < 0 || x >= LT || y >= LT) return;
+        int tx = (tile % PER_ROW) * LT, ty = (tile / PER_ROW) * LT;
+        px[(ty + y) * LS + tx + x] = c;
     }
 
     private int get(int tile, int x, int y) {
-        int tx = (tile % PER_ROW) * TILE, ty = (tile / PER_ROW) * TILE;
-        return px[(ty + y) * SIZE + tx + x];
+        int tx = (tile % PER_ROW) * LT, ty = (tile / PER_ROW) * LT;
+        return px[(ty + y) * LS + tx + x];
     }
 
     private void noise(int tile, int base, float var) {
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++)
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++)
                 set(tile, x, y, shade(base, 1f - var + rnd.nextFloat() * var * 2));
     }
 
     private void copy(int from, int to) {
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) set(to, x, y, get(from, x, y));
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) set(to, x, y, get(from, x, y));
     }
 
     private void specks(int tile, int color, int count, int size) {
         for (int i = 0; i < count; i++) {
-            int cx = rnd.nextInt(TILE), cy = rnd.nextInt(TILE);
+            int cx = rnd.nextInt(LT), cy = rnd.nextInt(LT);
             for (int j = 0; j < size; j++) {
                 set(tile, cx, cy, shade(color, 0.85f + rnd.nextFloat() * 0.3f));
                 cx += rnd.nextInt(3) - 1;
@@ -97,8 +100,8 @@ public final class Tex {
     }
 
     private void disc(int tile, float cx, float cy, float rx, float ry, int c, float var) {
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 float dx = (x + 0.5f - cx) / rx, dy = (y + 0.5f - cy) / ry;
                 if (dx * dx + dy * dy <= 1f) set(tile, x, y, shade(c, 1f - var + rnd.nextFloat() * var * 2));
             }
@@ -106,14 +109,14 @@ public final class Tex {
 
     /** Contorno escuro em volta dos pixels opacos (estilo icone). */
     private void outline(int tile, int c) {
-        boolean[] op = new boolean[TILE * TILE];
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) op[y * TILE + x] = (get(tile, x, y) >>> 24) != 0;
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
-                if (op[y * TILE + x]) continue;
-                boolean n = (x > 0 && op[y * TILE + x - 1]) || (x < 15 && op[y * TILE + x + 1])
-                        || (y > 0 && op[(y - 1) * TILE + x]) || (y < 15 && op[(y + 1) * TILE + x]);
+        boolean[] op = new boolean[LT * LT];
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) op[y * LT + x] = (get(tile, x, y) >>> 24) != 0;
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                if (op[y * LT + x]) continue;
+                boolean n = (x > 0 && op[y * LT + x - 1]) || (x < 15 && op[y * LT + x + 1])
+                        || (y > 0 && op[(y - 1) * LT + x]) || (y < 15 && op[(y + 1) * LT + x]);
                 if (n) set(tile, x, y, c);
             }
     }
@@ -131,7 +134,7 @@ public final class Tex {
         specks(GRASS_TOP, rgb(60, 150, 55), 8, 2);
 
         copy(DIRT, GRASS_SIDE);
-        for (int x = 0; x < TILE; x++) {
+        for (int x = 0; x < LT; x++) {
             int h = 3 + rnd.nextInt(3);
             for (int y = 0; y < h; y++) set(GRASS_SIDE, x, y, shade(grass, 0.88f + rnd.nextFloat() * 0.24f));
         }
@@ -154,13 +157,13 @@ public final class Tex {
 
         int bark = rgb(118, 80, 48);
         noise(LOG_SIDE, bark, 0.08f);
-        for (int x = 0; x < TILE; x += 3 + rnd.nextInt(2))
-            for (int y = 0; y < TILE; y++)
+        for (int x = 0; x < LT; x += 3 + rnd.nextInt(2))
+            for (int y = 0; y < LT; y++)
                 if (rnd.nextFloat() < 0.85f) set(LOG_SIDE, x, y, shade(bark, 0.7f));
 
         int wood = rgb(214, 170, 100);
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 float dx = x - 7.5f, dy = y - 7.5f;
                 float d = Math.max(Math.abs(dx), Math.abs(dy));
                 int c = d > 6.5f ? bark : (((int) d) % 2 == 0 ? wood : shade(wood, 0.85f));
@@ -172,9 +175,9 @@ public final class Tex {
         specks(LEAVES, rgb(110, 205, 95), 8, 1);
 
         int plank = rgb(205, 160, 96);
-        for (int y = 0; y < TILE; y++) {
+        for (int y = 0; y < LT; y++) {
             int row = y / 4;
-            for (int x = 0; x < TILE; x++) {
+            for (int x = 0; x < LT; x++) {
                 int c = shade(plank, 0.93f + rnd.nextFloat() * 0.12f);
                 if (y % 4 == 3) c = shade(plank, 0.62f);
                 if ((x + row * 5) % 16 == 0 && y % 4 != 3) c = shade(plank, 0.7f);
@@ -183,8 +186,8 @@ public final class Tex {
         }
 
         // vidro: moldura opaca, centro transparente (descartado no shader)
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 boolean edge = x == 0 || y == 0 || x == 15 || y == 15;
                 set(GLASS, x, y, edge ? rgb(200, 235, 250) : 0);
             }
@@ -193,7 +196,7 @@ public final class Tex {
 
         noise(WATER, rgb(50, 120, 230), 0.08f);
         for (int i = 0; i < 6; i++) {
-            int y = rnd.nextInt(TILE), x = rnd.nextInt(10);
+            int y = rnd.nextInt(LT), x = rnd.nextInt(10);
             for (int k = 0; k < 5; k++) set(WATER, x + k, y, rgb(110, 175, 250));
         }
 
@@ -206,8 +209,8 @@ public final class Tex {
         specks(BEDROCK, rgb(20, 20, 22), 10, 4);
 
         int brick = rgb(196, 78, 60), mortar = rgb(205, 200, 190);
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 int row = y / 4;
                 boolean m = y % 4 == 3 || (x + (row % 2) * 4) % 8 == 7;
                 set(BRICK, x, y, m ? mortar : shade(brick, 0.9f + rnd.nextFloat() * 0.18f));
@@ -216,8 +219,8 @@ public final class Tex {
         noise(SNOW, rgb(244, 250, 255), 0.04f);
         specks(SNOW, rgb(215, 232, 248), 8, 2);
 
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 int row = y / 8;
                 boolean m = y % 8 == 7 || (x + row * 8) % 16 == 15;
                 set(STONE_BRICK, x, y, m ? rgb(85, 88, 95) : shade(stone, 0.95f + rnd.nextFloat() * 0.12f));
@@ -230,8 +233,8 @@ public final class Tex {
         colorBlock(C_BLACK, rgb(40, 40, 46));
         colorBlock(C_GREEN, rgb(70, 200, 90));
 
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 boolean frame = x <= 1 || y <= 1 || x >= 14 || y >= 14;
                 float d = (float) Math.sqrt((x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f));
                 int glow = rgb(255, (int) (245 - d * 9), (int) (170 - d * 16));
@@ -440,8 +443,8 @@ public final class Tex {
             int a = I_TOOLS + 4 + t; // machado
             clear(a);
             line(a, 3, 14, 11, 4, 1.5f, handle);
-            for (int y = 0; y < TILE; y++)
-                for (int x = 0; x < TILE; x++) {
+            for (int y = 0; y < LT; y++)
+                for (int x = 0; x < LT; x++) {
                     float dx = x - 7f, dy = y - 4.5f;
                     if (dx * dx + dy * dy < 13f && (x + y) < 13) set(a, x, y, mat[t]);
                 }
@@ -601,12 +604,12 @@ public final class Tex {
         drumstick(FOOD_HALF, 8);
         drumstick(FOOD_EMPTY, 0);
 
-        for (int y = 0; y < TILE; y++) for (int x = 0; x < TILE; x++) set(WHITE, x, y, 0xFFFFFFFF);
+        for (int y = 0; y < LT; y++) for (int x = 0; x < LT; x++) set(WHITE, x, y, 0xFFFFFFFF);
     }
 
     private void metalBlock(int tile, int c) {
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 boolean edge = x == 0 || y == 0 || x == 15 || y == 15;
                 set(tile, x, y, edge ? shade(c, 0.7f) : shade(c, 0.95f + rnd.nextFloat() * 0.1f));
             }
@@ -641,12 +644,12 @@ public final class Tex {
     }
 
     private void clear(int tile) {
-        for (int y = 0; y < TILE; y++) for (int x = 0; x < TILE; x++) set(tile, x, y, 0);
+        for (int y = 0; y < LT; y++) for (int x = 0; x < LT; x++) set(tile, x, y, 0);
     }
 
     private void colorBlock(int tile, int c) {
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 boolean edge = x == 0 || y == 0 || x == 15 || y == 15;
                 set(tile, x, y, edge ? shade(c, 0.78f) : shade(c, 0.96f + rnd.nextFloat() * 0.08f));
             }
@@ -656,8 +659,8 @@ public final class Tex {
 
     private void heart(int tile, int c, int fillCols) {
         clear(tile);
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 float fx = x + 0.5f, fy = y + 0.5f;
                 boolean in = (sq(fx - 5) + sq(fy - 6) <= 10) || (sq(fx - 11) + sq(fy - 6) <= 10)
                         || (fy >= 6 && fy <= 14 && Math.abs(fx - 8) <= (14 - fy) * 0.95f);
@@ -670,8 +673,8 @@ public final class Tex {
 
     private void drumstick(int tile, int fillCols) {
         clear(tile);
-        for (int y = 0; y < TILE; y++)
-            for (int x = 0; x < TILE; x++) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
                 float dx = x + 0.5f - 9.5f, dy = y + 0.5f - 6.5f;
                 boolean meat = dx * dx + dy * dy <= 22;
                 boolean bone = Math.abs((x - y) - (-1)) <= 1 && x >= 2 && x <= 7 && y >= 7 && y <= 13;
@@ -684,6 +687,8 @@ public final class Tex {
     private static float sq(float v) { return v * v; }
 
     /** Converte o atlas ARGB para RGBA em bytes (para upload OpenGL). */
+    public static int[][] mipmaps(int[] atlas) { return TexHi.mipmaps(atlas); }
+
     public static byte[] toRgba(int[] argb) {
         byte[] out = new byte[argb.length * 4];
         for (int i = 0; i < argb.length; i++) {

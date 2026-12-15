@@ -165,6 +165,19 @@ public final class Mesher {
         return sky[i] * 16 + blk[i];
     }
 
+    private int skyAt(int x, int y, int z) {
+        if (y > yTop) return 15;
+        if (y < 0) return 0;
+        return sky[ri(x + M, y, z + M)];
+    }
+
+    private int blkAt(int x, int y, int z) {
+        if (y > yTop || y < 0) return 0;
+        return blk[ri(x + M, y, z + M)];
+    }
+
+    private boolean opaqueAt(int x, int y, int z) { return Blocks.OPAQUE[at(x, y, z)]; }
+
     private int at(int x, int y, int z) {
         if (y < 0) return Blocks.BEDROCK;
         if (y >= H) return Blocks.AIR;
@@ -222,7 +235,8 @@ public final class Mesher {
             else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
             float sh = emis ? 2f : SHADE[f];
             ensureOp();
-            opN = quad(op, opN, f, x, y, z, 0, 0, 0, 1, 1, 1, tile, sh, lightAt(nx, ny, nz));
+            if (smooth && !emis) opN = smoothFace(f, x, y, z, nx, ny, nz, tile, sh);
+            else opN = quad(op, opN, f, x, y, z, 0, 0, 0, 1, 1, 1, tile, sh, lightAt(nx, ny, nz));
         }
     }
 
@@ -272,6 +286,55 @@ public final class Mesher {
         }
     }
 
+    /** Iluminacao suave: sombra nos cantos (oclusao) e luz media por vertice. Desligada no modo leve. */
+    public static boolean smooth = true;
+    /** Fator de sombra pelo numero de vizinhos que tampam o canto (0..3). */
+    private static final float[] AO = {1f, 0.8f, 0.66f, 0.52f};
+    private final float[] vSh = new float[4], vSky = new float[4], vBl = new float[4];
+
+    private int smoothFace(int f, int x, int y, int z, int nx, int ny, int nz, int tile, float sh) {
+        // eixos tangentes da face
+        int ax1, ax2;
+        if (f <= 1) { ax1 = 0; ax2 = 2; } else if (f <= 3) { ax1 = 1; ax2 = 2; } else { ax1 = 0; ax2 = 1; }
+        int[] cs = CORNERS[f];
+        for (int i = 0; i < 4; i++) {
+            int s1 = cs[i * 3 + ax1] == 1 ? 1 : -1, s2 = cs[i * 3 + ax2] == 1 ? 1 : -1;
+            // deslocamento ao longo do 1o eixo (a*) e do 2o eixo (b*)
+            int ax = ax1 == 0 ? s1 : 0, ay = ax1 == 1 ? s1 : 0, az = 0;
+            int bxx = 0, by = ax2 == 1 ? s2 : 0, bz = ax2 == 2 ? s2 : 0;
+            boolean o1 = opaqueAt(nx + ax, ny + ay, nz + az);
+            boolean o2 = opaqueAt(nx + bxx, ny + by, nz + bz);
+            boolean oc = (o1 && o2) || opaqueAt(nx + ax + bxx, ny + ay + by, nz + az + bz);
+            int occ = o1 && o2 ? 3 : (o1 ? 1 : 0) + (o2 ? 1 : 0) + (oc ? 1 : 0);
+            // media da luz nas celulas abertas que tocam o canto
+            int sk = skyAt(nx, ny, nz), bl = blkAt(nx, ny, nz), cnt = 1;
+            if (!o1) { sk += skyAt(nx + ax, ny + ay, nz + az); bl += blkAt(nx + ax, ny + ay, nz + az); cnt++; }
+            if (!o2) { sk += skyAt(nx + bxx, ny + by, nz + bz); bl += blkAt(nx + bxx, ny + by, nz + bz); cnt++; }
+            if (!oc) { sk += skyAt(nx + ax + bxx, ny + ay + by, nz + az + bz); bl += blkAt(nx + ax + bxx, ny + ay + by, nz + az + bz); cnt++; }
+            vSh[i] = sh * AO[occ];
+            vSky[i] = sk / (float) cnt;
+            vBl[i] = bl / (float) cnt;
+        }
+        // escolhe a diagonal que evita a "dobra" escura no meio do quad
+        float b0 = vSh[0] * (1 + vSky[0] + vBl[0]), b1 = vSh[1] * (1 + vSky[1] + vBl[1]);
+        float b2 = vSh[2] * (1 + vSky[2] + vBl[2]), b3 = vSh[3] * (1 + vSky[3] + vBl[3]);
+        int start = b0 + b2 < b1 + b3 ? 1 : 0;
+        float tu = (tile % Tex.PER_ROW) / 16f, tv = (tile / Tex.PER_ROW) / 16f;
+        int n = opN;
+        for (int k = 0; k < 4; k++) {
+            int i = (k + start) & 3;
+            float px = cs[i * 3], py = cs[i * 3 + 1], pz = cs[i * 3 + 2];
+            float u, v;
+            if (f <= 1) { u = px; v = pz; }
+            else if (f <= 3) { u = pz; v = 1 - py; }
+            else { u = px; v = 1 - py; }
+            u = Math.max(EPS * 16, Math.min(1 - EPS * 16, u));
+            v = Math.max(EPS * 16, Math.min(1 - EPS * 16, v));
+            n = vtxL(op, n, x + px, y + py, z + pz, tu + u / 16f, tv + v / 16f, vSh[i], vSky[i], vBl[i]);
+        }
+        return n;
+    }
+
     private int torchBox() {
         bx[0] = 0.4375f; bx[1] = 0; bx[2] = 0.4375f;
         bx[3] = 0.5625f; bx[4] = 0.625f; bx[5] = 0.5625f;
@@ -297,14 +360,20 @@ public final class Mesher {
 
     static final float EPS = 1f / 2048f;
 
+    /** lt no formato ceu*16+bloco (inteiros). Gravado como ceu*4*64 + bloco*4 (quartos de nivel). */
     private static int vtx(float[] a, int n, float x, float y, float z, float u, float v, float sh, float lt) {
+        float skyL = (float) Math.floor(lt / 16f + 0.001f);
+        return vtxL(a, n, x, y, z, u, v, sh, skyL, lt - skyL * 16);
+    }
+
+    private static int vtxL(float[] a, int n, float x, float y, float z, float u, float v, float sh, float skyL, float blL) {
         a[n++] = x;
         a[n++] = y;
         a[n++] = z;
         a[n++] = u;
         a[n++] = v;
         a[n++] = sh;
-        a[n++] = lt;
+        a[n++] = Math.round(skyL * 4) * 64 + Math.round(blL * 4);
         return n;
     }
 

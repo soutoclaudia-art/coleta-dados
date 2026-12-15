@@ -69,9 +69,9 @@ final class AndroidGL implements GL {
     public void activeTexture(int unit) { GLES20.glActiveTexture(unit); }
     public void texParameteri(int target, int pname, int v) { GLES20.glTexParameteri(target, pname, v); }
 
-    public void texImage2D(int w, int h, ByteBuffer rgba) {
+    public void texImage2D(int level, int w, int h, ByteBuffer rgba) {
         rgba.position(0);
-        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, rgba);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, level, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, rgba);
     }
 
     public void enable(int cap) { GLES20.glEnable(cap); }
