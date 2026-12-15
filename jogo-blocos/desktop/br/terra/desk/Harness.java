@@ -145,6 +145,26 @@ public final class Harness {
         key(Ui.K_BACK, false);
         expect(!ui.aim, "saiu do modo mira");
 
+        // controle: L2 chega como botao e como eixo, com tremida no gatilho -> um bloco so
+        g.inv.id[slot] = Blocks.DIRT; g.inv.count[slot] = 20; g.selectSlot(slot);
+        run(2);
+        boolean alvo = g.hasHit;
+        ui.onPadButton(Ui.AK_L2, true);
+        ui.onAxes(0, 0, 0, 0, 1f, 0);
+        run(2);
+        ui.onAxes(0, 0, 0, 0, 0.45f, 0); run(1);
+        ui.onAxes(0, 0, 0, 0, 0.9f, 0); run(1);
+        ui.onAxes(0, 0, 0, 0, 0.55f, 0); run(1);
+        ui.onAxes(0, 0, 0, 0, 1f, 0); run(10);
+        ui.onPadButton(Ui.AK_L2, false);
+        ui.onAxes(0, 0, 0, 0, 0, 0);
+        run(10);
+        System.out.printf("L2 controle: alvo=%b terra 20 -> %d%n", alvo, g.inv.count[slot]);
+        expect(!alvo || g.inv.count[slot] == 19, "L2 coloca um bloco por aperto");
+        ui.onPadButton(Ui.AK_L2, true); ui.onAxes(0, 0, 0, 0, 1f, 0); run(3);
+        ui.onPadButton(Ui.AK_L2, false); ui.onAxes(0, 0, 0, 0, 0, 0); run(10);
+        expect(!alvo || g.inv.count[slot] == 18, "segundo aperto coloca outro");
+
         // criaturas e noite
         Mob m = new Mob(Mob.CAPY, g.p.x - Math.sin(g.p.yaw) * 4, g.p.y + 1, g.p.z - Math.cos(g.p.yaw) * 4);
         m.yaw = g.p.yaw + 2.5f;

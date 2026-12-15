@@ -69,7 +69,7 @@ public final class Ui {
     public boolean aim;
     private boolean rUp, rDown, rLeft, rRight, rBreak, playHeld, okPending;
     private float okDownTime;
-    private boolean gA, gB, gR2, dUp, dDown;
+    private boolean gA, gB, gR2, gL2, dUp, dDown;
     private float lx, ly, rx, ry, lt, rt;
     private boolean ltWas;
     private int navX, navY;
@@ -108,7 +108,7 @@ public final class Ui {
         float okDownTime;
         boolean gA;
         boolean gB;
-        boolean gR2;
+        boolean gR2, gL2;
         boolean dUp;
         boolean dDown;
         float lx;
@@ -173,6 +173,7 @@ public final class Ui {
         u.gA = gA;
         u.gB = gB;
         u.gR2 = gR2;
+        u.gL2 = gL2;
         u.dUp = dUp;
         u.dDown = dDown;
         u.lx = lx;
@@ -219,6 +220,7 @@ public final class Ui {
         gA = u.gA;
         gB = u.gB;
         gR2 = u.gR2;
+        gL2 = u.gL2;
         dUp = u.dUp;
         dDown = u.dDown;
         lx = u.lx;
@@ -586,7 +588,8 @@ public final class Ui {
 
     private void releaseAll() {
         rUp = rDown = rLeft = rRight = rBreak = playHeld = okPending = false;
-        gA = gB = gR2 = dUp = dDown = false;
+        gA = gB = gR2 = gL2 = dUp = dDown = false;
+        ltWas = false;
         tJump = tDown = tBreak = false;
         joyId = -1;
         joyDX = joyDY = 0;
@@ -609,7 +612,7 @@ public final class Ui {
                 case K_UP: dUp = down; break;
                 case K_DOWN: dDown = down; break;
                 case G_R2: gR2 = down; break;
-                case G_L2: if (down) ctl.secondaryPresses++; break;
+                case G_L2: gL2 = down; break; // contado junto com o gatilho analogico
                 case G_Y: if (down) ctl.toggleFly = true; break;
                 case K_LEFT: case G_L1: if (down) game.selectSlot(game.selected - 1); break;
                 case K_RIGHT: case G_R1: if (down) game.selectSlot(game.selected + 1); break;
@@ -708,7 +711,9 @@ public final class Ui {
             ctl.down = gB || dDown;
             ctl.primary = gR2 || rt > 0.5f;
             ctl.aimAssist = true;
-            boolean l = lt > 0.5f;
+            // L2 chega como botao E como eixo analogico; unimos os dois e usamos
+            // histerese para que um aperto conte uma unica vez
+            boolean l = gL2 || (ltWas ? lt > 0.25f : lt > 0.6f);
             if (l && !ltWas) ctl.secondaryPresses++;
             ltWas = l;
             ctl.flyAlongLook = false;

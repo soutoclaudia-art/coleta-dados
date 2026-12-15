@@ -773,9 +773,14 @@ public final class Game {
             bx = Integer.MIN_VALUE;
         }
 
-        while (c.secondaryPresses > 0) {
-            c.secondaryPresses--;
+        // um aperto = uma acao; varios apertos no mesmo instante viram um so,
+        // e um aperto logo apos outro espera o intervalo minimo (nao se perde)
+        if (c.secondaryPresses > 0 && actionCd <= 0) {
+            c.secondaryPresses = 0;
             useItem(selectedItem());
+            actionCd = 0.18f;
+        } else if (c.secondaryPresses > 1) {
+            c.secondaryPresses = 1;
         }
         fishTick(dt);
     }
