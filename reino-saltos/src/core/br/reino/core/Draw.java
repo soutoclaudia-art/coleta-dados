@@ -321,7 +321,7 @@ public final class Draw {
                 flip = e.dir < 0;
                 break;
             case World.Enemy.SHELL:
-                id = Art.shell[e.state == 1 ? ((int) (e.t * 14)) % 2 : 0];
+                id = Art.shell[e.state == 1 ? ((int) (e.t * 20)) % 4 : 0];
                 if (e.state == 0 && e.t > 5.5f) ex += (float) Math.sin(t * 40);
                 break;
             case World.Enemy.BEE:
@@ -336,16 +336,17 @@ public final class Draw {
                 id = e.state == 0 ? Art.bat[2] : Art.bat[((int) (t * 10)) % 2];
                 break;
             case World.Enemy.FEATHER_SHOT:
-                b.draw(Art.CROW_FEATHER, Math.round(ex - 8), Math.round(ey - 8), e.vx < 0, 0xFFFFFFFF);
+                b.draw(Art.CROW_FEATHER, Math.round(ex - Art.dw(Art.CROW_FEATHER) / 2f), Math.round(ey - 8), e.vx < 0, 0xFFFFFFFF);
                 return;
             default: {
                 int f = e.dead || e.invuln > 0.6f ? 2 : (!e.ground ? 1 : (((int) (e.t * 2.5f)) % 2));
                 boolean flash = e.invuln > 0 && !e.dead && ((int) (t * 20)) % 2 == 0;
-                b.draw(flash ? Art.crowWhite[f] : Art.crow[f], Math.round(ex - 16), Math.round(ey - 32), e.dir < 0, flipY, col);
+                int cid = flash ? Art.crowWhite[f] : Art.crow[f];
+                b.draw(cid, Math.round(ex - Art.dw(cid) / 2f), Math.round(ey - Art.dh(cid) + 1), e.dir < 0, flipY, col);
                 return;
             }
         }
-        b.draw(id, Math.round(ex - 8), Math.round(ey - 16), flip, flipY, col);
+        b.draw(id, Math.round(ex - Art.dw(id) / 2f), Math.round(ey - Art.dh(id) + 1), flip, flipY, col);
     }
 
     static int palIndex(int power) { return power == 2 ? 1 : power == 3 ? 2 : 0; }
@@ -431,15 +432,15 @@ public final class Draw {
         if (p.dead && p.y - p.h > w.camY + Batch.VH + 40) return;
         if (!p.dead && p.invuln > 0 && p.transform <= 0 && ((int) (t * 18)) % 2 == 0) return;
         int pose = p.dead ? Art.P_DIE : p.pose;
-        if (p.throwT > 0 && !p.dead) pose = Art.P_SKID;
+        if (p.throwT > 0 && !p.dead && !p.spinning) pose = Art.P_KICK;
         // pisca os olhos de vez em quando (cada jogador num ritmo)
         if (pose == Art.P_STAND && ((t + p.idx * 1.7f) % 3.4f) < 0.14f) pose = Art.P_BLINK;
         int power = p.power;
         if (p.transform > 0 && ((int) (p.transform * 16)) % 2 == 0) power = power == 0 ? 1 : 0;
         int id = playerSprite(p.who, power, pose);
-        int h = Art.dh(id);
-        float px = Math.round(p.x - 8 - cx), py = Math.round(p.y - h - cy);
-        b.draw(id, px, py, p.left && !p.dead, 0xFFFFFFFF);
+        int h = Art.dh(id), wd = Art.dw(id);
+        float px = Math.round(p.x - wd / 2f - cx), py = Math.round(p.y - h - cy);
+        b.draw(id, px, py, (p.left ^ p.poseFlip) && !p.dead, 0xFFFFFFFF);
         if (p.bubble > 0) b.draw(Art.BUBBLE, Math.round(p.x - 16 - cx), Math.round(p.y - p.h / 2 - 16 - cy));
         if (w.pl[1] != null && !p.dead && w.state == World.PLAY) {
             // etiqueta J1 / J2 em cima da cabeca

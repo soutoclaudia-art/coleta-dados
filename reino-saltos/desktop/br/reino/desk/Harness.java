@@ -260,6 +260,7 @@ public final class Harness {
             run(40);
             sn.remove = true;
         }
+        novidades13(w, p);
         // flor de faisca
         p.power = 2;
         p.setSize();
@@ -438,6 +439,127 @@ public final class Harness {
     }
 
     // ================================================================== ajuda
+    /** Recursos da versao 1.3: pegar/arremessar, arrancada, giro, agachar. */
+    static void novidades13(World w, World.Player p) throws Exception {
+        for (World.Enemy o : w.enemies) o.remove = true;
+        run(2);
+        p.power = 0;
+        p.crouch = false;
+        p.setSize();
+        // pegar e arremessar a concha
+        World.Enemy s2 = new World.Enemy();
+        s2.type = World.Enemy.SHELL;
+        s2.w = 14;
+        s2.h = 13;
+        s2.x = 66 * 16 + 8;
+        s2.y = 13 * 16;
+        s2.active = true;
+        w.enemies.add(s2);
+        p.x = s2.x - 10;
+        p.y = 13 * 16;
+        p.vx = 0;
+        p.vy = 0;
+        p.left = false;
+        p.invuln = 0;
+        app.onButton(PAD1, App.B_RUN, true);
+        run(3);
+        check("pegar a concha segurando correr", p.carry == s2 && s2.state == 3);
+        run(10);
+        check("concha acompanha as maos", Math.abs(s2.x - p.x) < 14);
+        check("pose de carregar", p.pose == Art.P_HOLD);
+        app.onButton(PAD1, App.B_RUN, false);
+        run(2);
+        check("soltar correr arremessa a concha", p.carry == null && s2.state == 1 && Math.abs(s2.vx) > 100);
+        p.invuln = 99;
+        run(20);
+        s2.remove = true;
+        run(2);
+        // arrancada: correndo no maximo enche o medidor e passa da velocidade de corrida
+        p.x = 60 * 16;
+        p.y = 13 * 16;
+        p.vx = 0;
+        p.vy = 0;
+        p.pmeter = 0;
+        app.onButton(PAD1, App.B_RIGHT, true);
+        app.onButton(PAD1, App.B_RUN, true);
+        float maxV = 0;
+        for (int i = 0; i < 85; i++) { run(1); maxV = Math.max(maxV, p.vx); }
+        check("medidor de arrancada enche", p.pmeter >= 1);
+        check("arrancada passa da corrida", maxV > World.RUN + 20);
+        check("pose de arrancada", p.pose >= Art.P_SPR1 && p.pose <= Art.P_SPR3);
+        shot("14_arrancada");
+        app.onButton(PAD1, App.B_RIGHT, false);
+        app.onButton(PAD1, App.B_RUN, false);
+        run(40);
+        // pulo giratorio: derrota o espinhudo sem machucar
+        p.x = 62 * 16;
+        p.y = 13 * 16;
+        p.vx = 0;
+        p.vy = 0;
+        run(5);
+        app.onButton(PAD1, App.B_SPIN, true);
+        run(3);
+        check("pulo giratorio", p.spinning && p.vy < 0);
+        app.onButton(PAD1, App.B_SPIN, false);
+        shot("15_giro");
+        run(60);
+        check("giro acaba ao pousar", !p.spinning && p.ground);
+        World.Enemy k = new World.Enemy();
+        k.type = World.Enemy.SPIKY;
+        k.w = 13;
+        k.h = 14;
+        k.x = 64 * 16 + 8;
+        k.y = 13 * 16;
+        k.active = true;
+        w.enemies.add(k);
+        p.x = k.x;
+        p.y = k.y - 40;
+        p.prevY = p.y;
+        p.vy = 150;
+        p.spinning = true;
+        p.invuln = 0;
+        int pw = p.power;
+        run(10);
+        check("giro derrota o espinhudo", k.remove);
+        check("giro em espinho nao machuca", !p.dead && p.power == pw);
+        // giro grande quebra tijolo embaixo
+        p.power = 1;
+        p.setSize();
+        p.x = 127 * 16 + 8;
+        p.y = 7 * 16 - 4;
+        p.prevY = p.y;
+        p.vy = 200;
+        p.vx = 0;
+        p.spinning = true;
+        p.invuln = 99;
+        run(12);
+        check("giro grande quebra tijolo", w.lv.at(127, 8) == '.');
+        // agachar
+        p.x = 62 * 16;
+        p.y = 13 * 16;
+        p.vx = 0;
+        p.vy = 0;
+        p.spinning = false;
+        run(30);
+        app.onButton(PAD1, App.B_DOWN, true);
+        run(3);
+        check("agachar abaixa o corpo", p.crouch && p.h == 16 && p.pose == Art.P_CROUCH);
+        shot("16_agachado");
+        run(40);
+        check("agachado olha para baixo", w.look > 20);
+        app.onButton(PAD1, App.B_DOWN, false);
+        run(3);
+        check("levanta ao soltar", !p.crouch && p.h == 26);
+        app.onButton(PAD1, App.B_UP, true);
+        run(50);
+        check("olhar para cima", p.pose == Art.P_LOOKUP && w.look < -20);
+        app.onButton(PAD1, App.B_UP, false);
+        run(30);
+        p.power = 0;
+        p.setSize();
+        p.invuln = 99;
+    }
+
     static void check(String what, boolean ok) {
         if (ok) oks++;
         else fails++;

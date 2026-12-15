@@ -11,7 +11,7 @@ public final class Audio {
     public static final int JUMP = 1, JUMP_BIG = 2, COIN = 3, STOMP = 4, KICK = 5, BUMP = 6, BREAK = 7, SPROUT = 8,
             POWER = 9, HURT = 10, DIE = 11, FIRE = 12, SPRING = 13, ONEUP = 14, STAR = 15, CHECK = 16, GOAL = 17,
             POP = 18, BAT = 19, BOSS_HIT = 20, BOSS_JUMP = 21, BOSS_THROW = 22, BOSS_DOWN = 23, BOSS_START = 24,
-            MENU_MOVE = 25, MENU_OK = 26, PAUSE = 27, MAP_STEP = 28, ENTER = 29;
+            MENU_MOVE = 25, MENU_OK = 26, PAUSE = 27, MAP_STEP = 28, ENTER = 29, SPIN = 30, PMETER = 31, PICKUP = 32;
 
     public static final int M_NONE = -1, M_TITLE = 0, M_MAP = 1, M_FIELD = 2, M_CAVE = 3, M_SKY = 4, M_SWAMP = 5,
             M_ICE = 6, M_CASTLE = 7, M_BOSS = 8, M_CLEAR = 9, M_DIE = 10, M_GAMEOVER = 11, M_ENDING = 12, M_FOREST = 13;
@@ -120,6 +120,18 @@ public final class Audio {
                 break;
             case SPRING:
                 sfxv(TRI, 180, 0.35f, 4, 2.4f, 0.35f, 0);
+                break;
+            case SPIN:
+                // giro: varias rajadas de ar subindo
+                for (int k = 0; k < 4; k++) sfxv(NOISE, 0, 0.1f, 22, 0, 0.07f, k * 0.07f);
+                sfxv(PULSE, 280, 0.14f, 5, 1.6f, 0.25f, 0);
+                break;
+            case PMETER:
+                sfxv(SQUARE, midi(79), 0.07f, 10, 0, 0.05f, 0);
+                sfxv(SQUARE, midi(84), 0.07f, 10, 0, 0.05f, 0.05f);
+                break;
+            case PICKUP:
+                sfxv(TRI, 300, 0.25f, 14, 1.2f, 0.1f, 0);
                 break;
             case ONEUP:
                 arp(SQUARE, 0.12f, 0.1f, 0.12f, 76, 79, 88, 84, 86, 91);

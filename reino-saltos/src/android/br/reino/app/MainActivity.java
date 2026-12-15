@@ -135,9 +135,11 @@ public final class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_DOWN: btn = App.B_DOWN; break;
             case KeyEvent.KEYCODE_DPAD_LEFT: btn = App.B_LEFT; break;
             case KeyEvent.KEYCODE_DPAD_RIGHT: btn = App.B_RIGHT; break;
-            // pular: X / bolinha (A / B no padrao Android), OK do controle remoto
-            case KeyEvent.KEYCODE_BUTTON_A:
+            // giro: bolinha (B no padrao Android)
             case KeyEvent.KEYCODE_BUTTON_B:
+            case KeyEvent.KEYCODE_C: btn = App.B_SPIN; break;
+            // pular: X (A no padrao Android), OK do controle remoto
+            case KeyEvent.KEYCODE_BUTTON_A:
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER:

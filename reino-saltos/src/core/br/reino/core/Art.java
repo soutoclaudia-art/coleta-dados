@@ -5,7 +5,7 @@ package br.reino.core;
  * Nada vem de arquivo: personagens, inimigos, blocos, cenario e letras sao gerados aqui.
  */
 public final class Art {
-    public static final int SIZE = 1024;
+    public static final int SIZE = 2048;
     public static final int[] px = new int[SIZE * SIZE]; // ARGB
 
     // regioes (x, y, largura, altura) de cada sprite
@@ -25,9 +25,11 @@ public final class Art {
 
     // ------------------------------------------------------------------ ids
     public static final int HERO = 0, PRINCESS = 1;
-    public static final int POSES = 10;
+    public static final int POSES = 25;
     public static final int P_STAND = 0, P_WALK1 = 1, P_WALK2 = 2, P_JUMP = 3, P_DIE = 4, P_SKID = 5, P_GLIDE = 6,
-            P_WALK3 = 7, P_FALL = 8, P_BLINK = 9;
+            P_WALK3 = 7, P_FALL = 8, P_BLINK = 9, P_WALK4 = 10, P_SPR1 = 11, P_SPR2 = 12, P_SPR3 = 13, P_CROUCH = 14,
+            P_LOOKUP = 15, P_KICK = 16, P_VICTORY = 17, P_SPIN_FRONT = 18, P_SPIN_BACK = 19, P_HOLD = 20,
+            P_HOLD_W1 = 21, P_HOLD_W2 = 22, P_HOLD_JUMP = 23, P_SPR_JUMP = 24;
     /** [quem][pose] pequeno; [quem][paleta 0 normal,1 fogo,2 pena][pose] grande. */
     public static final int[][] small = new int[2][POSES];
     public static final int[][][] big = new int[2][3][POSES];
@@ -43,7 +45,7 @@ public final class Art {
     public static int STARCOIN, APPLE, FLOWER, FEATHER, HEART, CROWN;
     public static int[] spark = new int[2];
     public static int[] acorn = new int[3]; // anda1, anda2, amassado
-    public static int[] snail = new int[2], shell = new int[2];
+    public static int[] snail = new int[2], shell = new int[4];
     public static int[] bee = new int[2], spiky = new int[2], bat = new int[3];
     public static int[] crow = new int[3]; // asas baixas, asas altas, ferido
     public static final int[] crowWhite = new int[3]; // silhueta branca (piscar ao levar golpe)
@@ -71,13 +73,23 @@ public final class Art {
 
     private static boolean built;
 
-    /** Ciclo de caminhada em 4 passos: passada, cruzando, outra passada, cruzando. */
+    /** Ciclo de caminhada em 4 passos: passada, cruzando, outra passada, cruzando com a outra perna. */
     public static int walkFrame(int step) {
         switch (step & 3) {
             case 0: return P_WALK1;
+            case 1: return P_WALK2;
             case 2: return P_WALK3;
-            default: return P_WALK2;
+            default: return P_WALK4;
         }
+    }
+
+    /** Arrancada: 3 quadros com os bracos para tras. */
+    public static int sprintFrame(int step) { return P_SPR1 + (step % 3); }
+
+    /** Carregando a concha: parado ou andando. */
+    public static int holdFrame(int step, boolean moving) {
+        if (!moving) return P_HOLD;
+        return (step & 1) == 0 ? P_HOLD_W1 : P_HOLD_W2;
     }
 
     public static int rgb(int r, int g, int b) { return 0xFF000000 | (r << 16) | (g << 8) | b; }
@@ -417,6 +429,175 @@ public final class Art {
         {rgb(150, 140, 150), rgb(110, 100, 112), rgb(80, 72, 84)},   // castelo
     };
 
+    // ---- blocos em alta definicao (2x)
+    private static void uRect(float x0, float y0, float x1, float y1, int c) {
+        for (int fy = Math.round(y0 * U); fy < Math.round(y1 * U); fy++)
+            for (int fx = Math.round(x0 * U); fx < Math.round(x1 * U); fx++) pf(fx, fy, c);
+    }
+
+    /** Retangulo chanfrado: luz em cima/esquerda, sombra embaixo/direita. */
+    private static void bevel(float x0, float y0, float x1, float y1, int c, float edge) {
+        uRect(x0, y0, x1, y1, c);
+        uRect(x0, y0, x1, y0 + edge, shade(c, 1.25f));
+        uRect(x0, y0, x0 + edge, y1, shade(c, 1.14f));
+        uRect(x0, y1 - edge, x1, y1, shade(c, 0.68f));
+        uRect(x1 - edge, y0 + edge, x1, y1, shade(c, 0.76f));
+    }
+
+    /** Terra em estilo 16 bits: pintas arredondadas que repetem sem costura. */
+    private static void dirtHD(int dirt, int dark, int t) {
+        uRect(0, 0, 16, 16, dirt);
+        boolean rock = t == 2 || t == 7, cold = t == 3 || t == 6;
+        if (rock) {
+            float[][] blk = {{0, 0, 6, 8}, {6, 0, 16, 8}, {0, 8, 11, 16}, {11, 8, 16, 16}};
+            for (float[] k : blk) bevel(k[0], k[1], k[2], k[3], shade(dirt, 0.97f + 0.06f * (int) (k[0] % 3)), 0.5f);
+            if (t == 2) { uCel(8.5f, 4, 0.9f, 1.3f, rgb(130, 200, 255)); uCel(3.2f, 12.2f, 0.8f, 1.1f, rgb(200, 140, 255)); }
+            return;
+        }
+        int lite = shade(dirt, 1.12f);
+        float[][] dots = {{3.5f, 4, 1.6f}, {11, 3, 1.2f}, {7.5f, 9.5f, 1.8f}, {13, 12, 1.4f}, {2.5f, 13, 1.1f}};
+        for (float[] d : dots) {
+            if (cold) {
+                uCel(d[0], d[1], d[2] * 0.7f, d[2] * 0.45f, shade(dirt, 1.1f));
+                uPix(d[0] - 0.3f, d[1] - 0.2f, 0xFFFFFFFF);
+            } else {
+                uOval(d[0] + 0.25f, d[1] + 0.3f, d[2], d[2] * 0.8f, dark);
+                uOval(d[0], d[1], d[2] * 0.85f, d[2] * 0.68f, shade(dirt, 0.86f));
+                uOval(d[0] - d[2] * 0.3f, d[1] - d[2] * 0.25f, d[2] * 0.3f, d[2] * 0.22f, lite);
+            }
+        }
+        seed = 300 + t;
+        for (int k = 0; k < 10; k++) uPix(rnd() * 16, rnd() * 16, shade(dirt, rnd() < 0.5f ? 1.1f : 0.9f));
+    }
+
+    private static void buildTilesHD() {
+        for (int t = 0; t < 8; t++) {
+            int top = THEME_GROUND[t][0], dirt = THEME_GROUND[t][1], dark = THEME_GROUND[t][2];
+            boolean snow = t == 3 || t == 6, rock = t == 2 || t == 7;
+            ground[t] = beginD(16, 16, 2);
+            dirtHD(dirt, dark, t);
+            for (int v = 0; v < 3; v++) {
+                int id = beginD(16, 16, 2);
+                if (v == 0) groundTop[t] = id;
+                else if (v == 1) groundTopL[t] = id;
+                else groundTopR[t] = id;
+                dirtHD(dirt, dark, t);
+                // camada de cima com borda ondulada (grama, neve ou musgo)
+                int hi = shade(top, snow ? 1.0f : 1.25f), mid = top, lo = shade(top, rock ? 0.72f : 0.74f);
+                for (int fx = 0; fx < ow; fx++) {
+                    float x = fx / U;
+                    float depth = snow ? 4.6f + 0.9f * (float) Math.sin(x * 0.8f + t) : rock ? 3.2f + 0.5f * (float) Math.sin(x * 1.3f)
+                            : 4.4f + 1.2f * (float) Math.abs(Math.sin(x * Math.PI / 4));
+                    int dpx = Math.round(depth * U);
+                    for (int fy = 0; fy < dpx; fy++) {
+                        float y = fy / U;
+                        int c = y < 0.8f ? hi : (y > depth - 1.0f ? lo : (y < 1.8f ? shade(top, 1.1f) : mid));
+                        pf(fx, fy, c);
+                    }
+                    // sombra da grama na terra
+                    for (int k = 0; k < 2; k++) pf(fx, dpx + k, shade(gf(fx, dpx + k), 0.7f));
+                }
+                if (!snow && !rock) {
+                    // laminas de grama e brilhos
+                    for (int k = 0; k < 6; k++) {
+                        float x = 1.2f + k * 2.7f;
+                        uCap(x, 2.6f, x + 0.6f, 1.2f, 0.28f, shade(top, 0.82f));
+                        uPix(x + 1.1f, 0.6f, shade(top, 1.4f));
+                    }
+                }
+                if (snow) for (int k = 0; k < 5; k++) uPix(1.5f + k * 3.1f, 1.2f + (k % 2), 0xFFFFFFFF);
+                if (rock && t == 2) for (int k = 0; k < 4; k++) uCel(2 + k * 4, 1.3f, 1.0f, 0.6f, rgb(110, 176, 140));
+                // cantos arredondados e lateral
+                if (v == 1 || v == 2) {
+                    boolean left = v == 1;
+                    for (int fy = 0; fy < oh; fy++)
+                        for (int fx = 0; fx < ow; fx++) {
+                            float x = left ? fx / U : 16 - (fx + 1) / U, y = fy / U;
+                            float r = 2.2f;
+                            if (x < r && y < r) {
+                                float dx = r - x, dy = r - y;
+                                if (dx * dx + dy * dy > r * r) { pf(fx, fy, 0); continue; }
+                            }
+                            if (x < 0.7f) pf(fx, fy, shade(gf(fx, fy), 0.62f));
+                            else if (x < 1.6f && y > 4 && y < 9 + (fx % 3)) pf(fx, fy, shade(top, 0.86f));
+                        }
+                }
+            }
+        }
+        STONE = beginD(16, 16, 2);
+        int st = rgb(152, 152, 164);
+        bevel(0, 0, 16, 16, st, 1);
+        uCap(4, 4, 6.5f, 6, 0.3f, shade(st, 0.7f)); uCap(6.5f, 6, 6, 8, 0.3f, shade(st, 0.7f));
+        uCap(10, 10, 12.5f, 11.5f, 0.3f, shade(st, 0.7f));
+        uPix(3, 11, shade(st, 1.2f)); uPix(12, 4, shade(st, 1.2f));
+
+        BRICK = beginD(16, 16, 2);
+        int br = rgb(206, 112, 60), mortar = rgb(112, 56, 34);
+        uRect(0, 0, 16, 16, mortar);
+        for (int row = 0; row < 4; row++) {
+            float y0 = row * 4, off = (row % 2) * 4;
+            for (int b = -1; b < 3; b++) {
+                float x0 = b * 8 + off;
+                bevel(Math.max(0, x0 + 0.5f), y0 + 0.5f, Math.min(16, x0 + 8), y0 + 4, shade(br, 0.96f + 0.05f * ((b + row) & 1)), 0.5f);
+            }
+        }
+
+        // bloco de cristal (premiado): moldura chanfrada, rebites e gema facetada com brilho que corre
+        for (int f = 0; f < 4; f++) {
+            crystal[f] = beginD(16, 16, 2);
+            int c = rgb(70, 150, 232), rim = rgb(34, 66, 146);
+            uRect(0, 0, 16, 16, rim);
+            bevel(0.5f, 0.5f, 15.5f, 15.5f, c, 1);
+            for (float[] rv : new float[][]{{2.6f, 2.6f}, {13.4f, 2.6f}, {2.6f, 13.4f}, {13.4f, 13.4f}}) {
+                uCel(rv[0], rv[1], 0.7f, 0.7f, shade(c, 0.72f));
+                uPix(rv[0] - 0.3f, rv[1] - 0.3f, shade(c, 1.4f));
+            }
+            int gem = rgb(255, 228, 84);
+            for (int fy = 0; fy < oh; fy++)
+                for (int fx = 0; fx < ow; fx++) {
+                    float x = fx / U - 8, y = fy / U - 8;
+                    if (Math.abs(x) + Math.abs(y) * 0.85f > 4.6f) continue;
+                    int col = gem;
+                    if (x < 0 && y < 0) col = shade(gem, 1.18f);
+                    else if (x > 0 && y > 0) col = shade(gem, 0.72f);
+                    else if (x > 0) col = shade(gem, 0.9f);
+                    // faixa de brilho que corre pela gema
+                    float band = x + y + 6 - f * 3.2f;
+                    if (band > -0.6f && band < 0.6f) col = 0xFFFFFFFF;
+                    pf(fx, fy, col);
+                }
+            uCap(5.6f, 7.8f, 7.8f, 5.6f, 0.25f, 0xFFFFFFFF);
+        }
+        USED = beginD(16, 16, 2);
+        int u = rgb(152, 112, 72);
+        uRect(0, 0, 16, 16, shade(u, 0.55f));
+        bevel(0.5f, 0.5f, 15.5f, 15.5f, u, 1);
+        for (float[] rv : new float[][]{{2.6f, 2.6f}, {13.4f, 2.6f}, {2.6f, 13.4f}, {13.4f, 13.4f}}) uCel(rv[0], rv[1], 0.7f, 0.7f, shade(u, 0.7f));
+
+        // plataforma semi-solida (tabua com veios e pregos)
+        int wood = rgb(208, 152, 82);
+        for (int v = 0; v < 3; v++) {
+            int id = beginD(16, 16, 2);
+            if (v == 0) SEMI = id;
+            else if (v == 1) SEMI_L = id;
+            else SEMI_R = id;
+            bevel(v == 1 ? 0.5f : 0, 0, v == 2 ? 15.5f : 16, 6, wood, 0.8f);
+            uCap(1, 2.6f, 6, 2.9f, 0.2f, shade(wood, 0.82f));
+            uCap(8, 3.4f, 14.5f, 3.2f, 0.2f, shade(wood, 0.82f));
+            uCel(3, 4.2f, 0.55f, 0.55f, rgb(120, 110, 110));
+            uCel(13, 4.2f, 0.55f, 0.55f, rgb(120, 110, 110));
+        }
+        CASTLE = beginD(16, 16, 2);
+        int ca = rgb(102, 98, 114), cm = rgb(56, 52, 66);
+        uRect(0, 0, 16, 16, cm);
+        for (int row = 0; row < 2; row++)
+            for (int b = -1; b < 2; b++) {
+                float x0 = b * 8 + (row % 2) * 4 + 4, y0 = row * 8;
+                bevel(Math.max(0, x0 + 0.5f), y0 + 0.5f, Math.min(16, x0 + 8), y0 + 8, shade(ca, 0.95f + 0.08f * ((b + row + 2) % 2)), 0.6f);
+            }
+        K = 1;
+    }
+
     private static void buildTiles() {
         for (int t = 0; t < 8; t++) {
             int top = THEME_GROUND[t][0], dirt = THEME_GROUND[t][1], dark = THEME_GROUND[t][2];
@@ -619,6 +800,7 @@ public final class Art {
         rect(0, 2, 15, 5, rgb(250, 120, 160));
         hline(0, 15, 2, rgb(255, 200, 220));
         for (int x = 2; x < 16; x += 5) rect(x, 2, x + 1, 5, rgb(255, 240, 120));
+        buildTilesHD(); // substitui terra, tijolo, cristal, pedra, tabua e castelo por versoes 2x
     }
 
     private static void buildDeco() {
@@ -944,168 +1126,213 @@ public final class Art {
     private static void capL(float ax, float ay, float bx, float by, float r, int c) { capsule(ax * K, ay * K, bx * K, by * K, r * K, c); }
 
     private static void buildEnemies() {
-        K = 2; // inimigos em alta definicao
-        // Bolota (noz andante e brava)
-        int nut = rgb(196, 128, 60), cap = rgb(120, 76, 36);
+        int nut = rgb(200, 130, 62), cap = rgb(124, 78, 38), feet = rgb(74, 46, 30);
+        // Bolota: noz brava com chapeu quadriculado
         for (int f = 0; f < 3; f++) {
-            acorn[f] = begin(16, 16);
+            acorn[f] = beginD(20, 20, 3);
             if (f == 2) {
-                ovalShaded(8, 12.5f, 7, 3.5f, nut);
-                oval(8, 10, 7, 2, cap);
-                hline(5, 6, 12, INK); hline(9, 10, 12, INK);
-                outline(INK);
+                uCel(10, 17.4f, 8, 2.6f, nut);
+                uClip(10, 16.2f, 8.6f, 2.4f, cap, 16.4f);
+                uCap(6.6f, 17.2f, 8.4f, 18.2f, 0.3f, INK); uCap(6.6f, 18.2f, 8.4f, 17.2f, 0.3f, INK);
+                uCap(11.6f, 17.2f, 13.4f, 18.2f, 0.3f, INK); uCap(11.6f, 18.2f, 13.4f, 17.2f, 0.3f, INK);
+                outlineBold(INK);
                 continue;
             }
-            int lift = f == 1 ? 1 : 0;
-            ovalShaded(8, 9.5f, 6.5f, 5.5f, nut);
-            // chapeu quadriculado
-            oval(8, 5.5f, 7, 3.6f, cap);
-            for (int y = 3; y < 8; y++) for (int x = 2; x < 15; x++) if ((get(x, y) == cap) && ((x + y) % 3 == 0)) p(x, y, shade(cap, 1.35f));
-            rect(7, 0, 8, 2, rgb(90, 60, 30));
-            // olhos bravos
-            rect(5, 8, 6, 10, 0xFFFFFFFF);
-            rect(9, 8, 10, 10, 0xFFFFFFFF);
-            p(6, 9, INK); p(6, 10, INK); p(9, 9, INK); p(9, 10, INK);
-            shine(6, 9); shine(9, 9);
-            hline(4, 6, 7, INK); hline(9, 11, 7, INK);
-            p(4, 7, nut);
-            p(11, 7, nut);
-            // pes
-            rect(2 , 14 - lift, 5, 15 - lift, rgb(70, 44, 30));
-            rect(10, 14 - (1 - lift), 13, 15 - (1 - lift), rgb(70, 44, 30));
-            outline(INK);
+            // pes (andando: alternam)
+            uCel(f == 0 ? 6 : 6.8f, f == 0 ? 18.6f : 19, 2.3f, 1.3f, feet);
+            uCel(f == 0 ? 14 : 13.2f, f == 0 ? 19 : 18.6f, 2.3f, 1.3f, shade(feet, 0.85f));
+            uCel(10, 12.6f, 6.8f, 6, nut);
+            uClip(10, 8.2f, 8, 4.6f, cap, 10.2f);
+            for (int fy = (int) (4 * U); fy < 10.2f * U; fy++)
+                for (int fx = 0; fx < ow; fx++) {
+                    int c = gf(fx, fy);
+                    if (c != 0 && ((fx / 4 + fy / 4) % 2 == 0)) pf(fx, fy, shade(c, 1.18f));
+                }
+            for (int fx = (int) (2 * U); fx < 18 * U; fx++) pf(fx, (int) (10.1f * U), shade(cap, 0.7f));
+            uCapCel(10, 4.2f, 10.8f, 1.6f, 0.8f, rgb(96, 62, 30));
+            // olhos bravos olhando para a esquerda
+            uOval(7.4f, 12.6f, 1.55f, 2.1f, 0xFFFFFFFF);
+            uOval(12.4f, 12.6f, 1.55f, 2.1f, 0xFFFFFFFF);
+            uOval(6.9f, 13, 0.85f, 1.3f, INK);
+            uOval(11.9f, 13, 0.85f, 1.3f, INK);
+            uPix(6.7f, 12.5f, 0xFFFFFFFF); uPix(11.7f, 12.5f, 0xFFFFFFFF);
+            uCap(5.4f, 10.2f, 8.8f, 11.3f, 0.5f, INK);
+            uCap(11.1f, 11.3f, 14.4f, 10.2f, 0.5f, INK);
+            // boca com dentinho
+            uCap(8.3f, 16.4f, 11.7f, 16.0f, 0.32f, INK);
+            uPix(9.2f, 16.6f, 0xFFFFFFFF); uPix(9.5f, 16.6f, 0xFFFFFFFF);
+            outlineBold(INK);
         }
-        // Caracol
-        int body = rgb(170, 214, 100), sh = rgb(236, 126, 70);
+        // Caracol: corpo verde, olhos nas antenas, concha em espiral
+        int body = rgb(160, 216, 96), sh = rgb(240, 128, 70);
         for (int f = 0; f < 2; f++) {
-            snail[f] = begin(16, 16);
-            int s = f;
-            rect(1, 12, 14, 14, body);
-            hline(1, 14, 14, shade(body, 0.75f));
-            rect(11, 6 + s, 14, 14, body);
-            rect(11, 2 + s, 11, 6 + s, body);
-            rect(14, 2 + s, 14, 6 + s, body);
-            p(11, 1 + s, 0xFFFFFFFF); p(14, 1 + s, 0xFFFFFFFF);
-            p(11, 2 + s, INK); p(14, 2 + s, INK);
-            shine(11, 2 + s); shine(14, 2 + s);
-            p(13, 9 + s, INK);
-            shellArt(6 - s * 0.5f, 8, 5.5f, sh, f);
-            outline(INK);
+            snail[f] = beginD(20, 20, 3);
+            float st = f * 0.7f;
+            uCapCel(3, 18.2f, 15.5f + st, 18.2f, 1.6f, body);
+            uCapCel(15.5f + st, 18, 16.4f + st, 11.5f, 1.9f, body);
+            uCap(15.4f + st, 11.5f, 14.6f + st, 6.6f - f * 0.4f, 0.45f, body);
+            uCap(17.2f + st, 11.5f, 18.1f + st, 7.0f - f * 0.4f, 0.45f, body);
+            for (int k = 0; k < 2; k++) {
+                float ex = (k == 0 ? 14.5f : 18.1f) + st, ey = (k == 0 ? 6.2f : 6.6f) - f * 0.4f;
+                uOval(ex, ey, 1.1f, 1.2f, 0xFFFFFFFF);
+                uOval(ex + 0.35f, ey + 0.2f, 0.55f, 0.7f, INK);
+                uPix(ex + 0.15f, ey - 0.15f, 0xFFFFFFFF);
+            }
+            uCap(16.2f + st, 14.2f, 17.6f + st, 14.0f, 0.3f, rgb(60, 110, 40));
+            shellArt3(8.4f, 12.3f - f * 0.3f, 6.1f, sh, 0);
+            outlineBold(INK);
         }
-        for (int f = 0; f < 2; f++) {
-            shell[f] = begin(16, 16);
-            shellArt(8, 9, 6.2f, sh, f);
-            outline(INK);
+        for (int f = 0; f < 4; f++) {
+            shell[f] = beginD(20, 20, 3);
+            shellArt3(10, 13.4f, 6.6f, sh, f);
+            outlineBold(INK);
         }
         // Abelha
         for (int f = 0; f < 2; f++) {
-            bee[f] = begin(16, 16);
-            int y = rgb(250, 206, 50);
-            ovalShaded(7.5f, 10, 5.5f, 4, y);
-            for (int yy = 6; yy < 15; yy++) { if (get(6, yy) != 0) p(6, yy, INK); if (get(9, yy) != 0) p(9, yy, INK); }
-            oval(12.5f, 8.5f, 3, 3, INK);
-            p(13, 8, 0xFFFFFFFF); p(14, 8, 0xFFFFFFFF);
-            pf(27, 17, INK); pf(28, 17, INK);
-            p(1, 10, INK); p(2, 10, INK);
-            outline(INK);
-            int wing = argb(200, 230, 245, 255);
+            bee[f] = beginD(20, 20, 3);
+            int y = rgb(252, 208, 52);
+            uCap(4.2f, 12.6f, 1.6f, 13.4f, 0.55f, INK); // ferrao
+            uCel(9.4f, 12.2f, 5.6f, 4.4f, y);
+            for (int fy = 0; fy < oh; fy++)
+                for (int fx = 0; fx < ow; fx++) {
+                    int c = gf(fx, fy);
+                    if (c == 0 || fx > 13 * U) continue;
+                    float x = fx / U;
+                    if ((x > 6.2f && x < 7.6f) || (x > 9.6f && x < 11.0f)) pf(fx, fy, shade(INK, 1.3f));
+                }
+            uCel(15, 10.6f, 3.3f, 3.2f, rgb(54, 46, 60));
+            uOval(15.9f, 10.2f, 1.25f, 1.55f, 0xFFFFFFFF);
+            uOval(16.3f, 10.4f, 0.65f, 0.95f, INK);
+            uPix(16.0f, 9.8f, 0xFFFFFFFF);
+            uCap(14.6f, 7.8f, 13.6f, 5.2f, 0.3f, INK); uCap(16.4f, 7.8f, 17.2f, 5.4f, 0.3f, INK);
+            uOval(13.6f, 5.0f, 0.6f, 0.6f, INK); uOval(17.3f, 5.2f, 0.6f, 0.6f, INK);
+            uCap(16.2f, 12.6f, 17.4f, 12.3f, 0.25f, rgb(240, 120, 120));
+            outlineBold(INK);
+            int wing = argb(190, 232, 246, 255), wingE = argb(230, 255, 255, 255);
             if (f == 0) {
-                oval(6, 3.5f, 3, 3, wing);
-                oval(9.5f, 3, 2.5f, 2.5f, wing);
+                uOval(7.5f, 5.6f, 3.2f, 3.6f, wing);
+                uOval(10.9f, 5.0f, 2.6f, 3.0f, wingE);
             } else {
-                oval(4, 6, 3.5f, 2, wing);
-                oval(9, 5.5f, 3, 2, wing);
+                uOval(6, 8.3f, 3.9f, 2.0f, wing);
+                uOval(10.5f, 7.9f, 3.2f, 1.8f, wingE);
             }
         }
-        // Espinhudo
+        // Espinhudo: cupula vermelha com espinhos brancos
         for (int f = 0; f < 2; f++) {
-            spiky[f] = begin(16, 16);
-            int red = rgb(226, 60, 60);
+            spiky[f] = beginD(20, 20, 3);
+            int red = rgb(228, 56, 60), bone = rgb(244, 240, 230);
             for (int k = 0; k < 7; k++) {
-                double a = Math.PI + k * Math.PI / 6 + (f == 1 ? 0.12 : 0);
-                float sx = (float) (8 + Math.cos(a) * 7.6), sy = (float) (10 + Math.sin(a) * 7.2);
-                capL(8 + (float) Math.cos(a) * 4, 10 + (float) Math.sin(a) * 4, sx, sy, 0.75f, rgb(236, 236, 244));
-                capL(8 + (float) Math.cos(a) * 4, 10 + (float) Math.sin(a) * 4, sx, sy, 0.3f, 0xFFFFFFFF);
+                double a = Math.PI + (k + 0.5) * Math.PI / 7 + (f == 1 ? 0.1 : 0);
+                float bx = 10 + (float) Math.cos(a) * 5.4f, by = 13.2f + (float) Math.sin(a) * 4.6f;
+                float tx = 10 + (float) Math.cos(a) * 9.2f, ty = 13.2f + (float) Math.sin(a) * 8.4f;
+                uCapCel(bx, by, (bx + tx) / 2, (by + ty) / 2, 1.1f, bone);
+                uCap((bx + tx) / 2, (by + ty) / 2, tx, ty, 0.45f, bone);
             }
-            ovalShaded(8, 10, 6, 5, red);
-            rect(9, 8, 10, 10, 0xFFFFFFFF);
-            p(10, 9, INK); p(10, 10, INK);
-            shine(10, 9);
-            rect(3 + f, 14, 5 + f, 15, rgb(250, 220, 120));
-            rect(10 - f, 14, 12 - f, 15, rgb(250, 220, 120));
-            outline(INK);
+            uCel(f == 0 ? 6 : 6.8f, 18.9f, 2.2f, 1.2f, rgb(250, 214, 110));
+            uCel(f == 0 ? 14 : 13.2f, 19.1f, 2.2f, 1.2f, rgb(230, 190, 90));
+            uCel(10, 13.6f, 7, 5.8f, red);
+            uOval(13.4f, 13.4f, 1.6f, 2.1f, 0xFFFFFFFF);
+            uOval(14, 13.8f, 0.85f, 1.3f, INK);
+            uPix(13.8f, 13.1f, 0xFFFFFFFF);
+            uCap(11.6f, 10.8f, 15, 11.8f, 0.5f, INK);
+            uCap(14.4f, 16.6f, 16.4f, 16.4f, 0.3f, INK);
+            outlineBold(INK);
         }
-        // Morcego: asas em cima, embaixo, pendurado
+        // Morcego
         for (int f = 0; f < 3; f++) {
-            bat[f] = begin(16, 16);
-            int pur = rgb(130, 80, 170), wingc = rgb(96, 56, 130);
+            bat[f] = beginD(20, 20, 3);
+            int pur = rgb(134, 84, 176), wingc = rgb(98, 58, 134);
             if (f == 2) {
-                oval(8, 8, 3.5f, 6, wingc);
-                rect(7, 0, 8, 2, INK);
-                p(7, 11, rgb(255, 80, 80)); p(9, 11, rgb(255, 80, 80));
-                outline(INK);
+                uCel(10, 10.5f, 4, 7, wingc);
+                uCap(10, 0.5f, 10, 3.6f, 0.6f, INK);
+                uOval(8.7f, 13.6f, 0.6f, 0.6f, rgb(255, 90, 90)); uOval(11.3f, 13.6f, 0.6f, 0.6f, rgb(255, 90, 90));
+                outlineBold(INK);
                 continue;
             }
-            oval(8, 8, 3, 3, pur);
-            p(6, 4, pur); p(10, 4, pur);
-            p(7, 8, rgb(255, 80, 80)); p(9, 8, rgb(255, 80, 80));
             for (int side = -1; side <= 1; side += 2) {
-                float tipY = f == 0 ? 2.5f : 13.5f;
-                for (int k = 0; k < 3; k++) {
-                    float tx = 8 + side * (7.4f - k * 1.6f), ty = tipY + (f == 0 ? k * 2.2f : -k * 2.2f);
-                    capL(8 + side * 2, 8, tx, ty, 1.25f, wingc);
+                float tipY = f == 0 ? 3.0f : 16.5f;
+                for (int k = 0; k < 4; k++) {
+                    float tx = 10 + side * (9.2f - k * 1.6f), ty = tipY + (f == 0 ? k * 1.9f : -k * 1.9f);
+                    uCapCel(10 + side * 2.4f, 10, tx, ty, 1.35f, wingc);
                 }
-                capL(8 + side * 2, 7.5f, 8 + side * 7.4f, tipY, 0.45f, shade(wingc, 1.3f));
+                uCap(10 + side * 2.4f, 9.6f, 10 + side * 9.2f, tipY, 0.35f, shade(wingc, 1.35f));
             }
-            oval(8, 8, 3, 3, pur);
-            p(7, 8, rgb(255, 80, 80)); p(9, 8, rgb(255, 80, 80));
-            outline(INK);
+            uCap(7.6f, 7.4f, 7.0f, 4.6f, 0.8f, pur); uCap(12.4f, 7.4f, 13.0f, 4.6f, 0.8f, pur);
+            uCel(10, 10, 3.8f, 3.6f, pur);
+            uOval(8.6f, 9.6f, 0.9f, 1.0f, rgb(255, 90, 90)); uOval(11.4f, 9.6f, 0.9f, 1.0f, rgb(255, 90, 90));
+            uPix(8.4f, 9.3f, 0xFFFFFFFF); uPix(11.2f, 9.3f, 0xFFFFFFFF);
+            uPix(9.2f, 12.2f, 0xFFFFFFFF); uPix(10.8f, 12.2f, 0xFFFFFFFF);
+            outlineBold(INK);
         }
-        // Rei Corvo (chefe), 32x32
+        // Rei Corvo (chefe): 40x40 unidades
         for (int f = 0; f < 3; f++) {
-            crow[f] = begin(32, 32);
-            int black = rgb(52, 50, 72), wingc = rgb(70, 66, 96);
-            ovalShaded(15, 20, 10, 9.5f, black);
-            ovalShaded(21, 11, 6.5f, 6, black);
-            for (int y = 9; y <= 13; y++) hline(26, 31 - Math.abs(y - 11), y, rgb(250, 190, 40));
-            hline(27, 30, 12, rgb(200, 130, 20));
+            crow[f] = beginD(40, 40, 2);
+            int black = rgb(54, 52, 76), wingc = rgb(74, 68, 102), belly = rgb(96, 90, 126), gold = rgb(252, 202, 44);
+            // cauda em leque
+            for (int k = 0; k < 4; k++) uCapCel(13, 26, 2 + k * 0.6f, 16 + k * 3.6f, 2.4f, k % 2 == 0 ? black : shade(black, 0.85f));
+            // pernas
+            int leg = rgb(250, 152, 40);
+            uCap(15.5f, 33, 15, 38.2f, 0.9f, leg); uCap(22.5f, 33, 23, 38.2f, 0.9f, leg);
+            for (int k = -1; k <= 1; k++) { uCap(15, 38.2f, 15 + k * 1.8f + 1, 39.4f, 0.5f, leg); uCap(23, 38.2f, 23 + k * 1.8f + 1, 39.4f, 0.5f, leg); }
+            uCel(19, 25.5f, 12, 10.5f, black);
+            uCel(21.5f, 28, 7, 6.5f, belly);
+            for (int k = 0; k < 4; k++) uCap(17 + k * 2.2f, 26 + (k % 2), 18.2f + k * 2.2f, 27.4f + (k % 2), 0.3f, shade(belly, 0.8f));
+            // cabeca
+            uCel(28, 14.5f, 8, 7.6f, black);
+            // bico
+            for (int k = 0; k < 4; k++) uCapCel(33, 14.2f + k * 0.8f, 39.4f, 16.6f, 1.6f - k * 0.25f, k < 2 ? gold : rgb(222, 150, 30));
+            uCap(33.4f, 16.4f, 39, 16.6f, 0.3f, rgb(160, 100, 20));
             if (f == 2) {
-                p(22, 8, 0xFFFFFFFF); p(24, 10, 0xFFFFFFFF); p(24, 8, 0xFFFFFFFF); p(22, 10, 0xFFFFFFFF); p(23, 9, 0xFFFFFFFF);
+                uCap(28.4f, 11.6f, 31.4f, 14.6f, 0.45f, 0xFFFFFFFF); uCap(28.4f, 14.6f, 31.4f, 11.6f, 0.45f, 0xFFFFFFFF);
             } else {
-                rect(22, 8, 24, 10, 0xFFFFFFFF);
-                rect(23, 9, 24, 10, rgb(220, 30, 40));
-                shine(23, 9);
-                hline(21, 25, 7, INK);
+                uOval(30, 13.2f, 2.3f, 2.6f, 0xFFFFFFFF);
+                uOval(30.6f, 13.6f, 1.35f, 1.7f, rgb(220, 30, 44));
+                uOval(30.8f, 13.7f, 0.6f, 0.9f, INK);
+                uPix(30.2f, 12.9f, 0xFFFFFFFF);
+                uCap(26.6f, 9.6f, 33.2f, 11.2f, 0.8f, INK);
             }
             // coroa
-            int gold = rgb(250, 200, 40);
-            rect(16, 3, 25, 5, gold);
-            for (int k = 0; k < 3; k++) { p(16 + k * 4, 2, gold); p(16 + k * 4, 1, gold); p(17 + k * 4, 2, gold); }
-            p(20, 4, rgb(230, 40, 80));
+            uCapCel(22.5f, 7.6f, 32.5f, 7.6f, 1.3f, gold);
+            for (int k = 0; k < 3; k++) {
+                float px2 = 23.5f + k * 4.2f;
+                uCap(px2, 7.4f, px2 + 0.4f, 2.6f, 0.9f, k == 1 ? gold : rgb(226, 170, 30));
+                uCel(px2 + 0.4f, 2.4f, 0.9f, 0.9f, gold);
+            }
+            uCel(27.7f, 7.6f, 1.1f, 1.0f, rgb(232, 40, 84));
             // asa
             if (f == 1) {
-                for (int k = 0; k < 4; k++) capL(12, 18, 3 + k * 2.2f, 4.5f + k * 0.6f, 2.1f, k % 2 == 0 ? wingc : shade(wingc, 0.88f));
-                capL(12, 18, 4, 5, 0.6f, shade(wingc, 1.25f));
+                for (int k = 0; k < 5; k++) uCapCel(16, 24, 4 + k * 2.6f, 4 + k * 0.7f, 2.4f, k % 2 == 0 ? wingc : shade(wingc, 0.88f));
+                uCap(16, 24, 5, 4.5f, 0.45f, shade(wingc, 1.3f));
+            } else if (f == 2) {
+                for (int k = 0; k < 4; k++) uCapCel(16, 24, 2, 26 + k * 3, 2.2f, k % 2 == 0 ? wingc : shade(wingc, 0.88f));
             } else {
-                oval(11, 21, 7, 5, wingc);
-                for (int k = 0; k < 3; k++) hline(5 + k * 2, 14, 23 + k, shade(wingc, 0.8f));
+                uCel(15, 26, 8.5f, 5.8f, wingc);
+                for (int k = 0; k < 4; k++) uCap(8 + k * 2.4f, 27 + k * 0.6f, 18 + k * 1.2f, 28.5f + k * 0.4f, 0.3f, shade(wingc, 0.75f));
             }
-            // pes e rabo
-            rect(11, 29, 13, 31, rgb(250, 150, 40));
-            rect(18, 29, 20, 31, rgb(250, 150, 40));
-            capL(9, 18, 1.5f, 14, 2.2f, black);
-            capL(9, 19, 1, 18.5f, 2.2f, shade(black, 0.9f));
-            capL(9, 20, 2, 22.5f, 2, black);
-            outline(INK);
+            outlineBold(INK);
         }
-        CROW_FEATHER = begin(16, 8);
-        for (int x = 1; x < 15; x++) {
-            int hw = x < 3 || x > 12 ? 0 : 2;
-            rect(x, 4 - hw, x, 4 + hw - (x % 3 == 0 ? 1 : 0), rgb(70, 66, 96));
-        }
-        hline(0, 15, 4, rgb(140, 130, 170));
-        outline(INK);
+        CROW_FEATHER = beginD(18, 9, 3);
+        for (int k = 0; k < 6; k++) uCap(2.5f + k * 2.2f, 4.5f, 4 + k * 2.2f, 1.6f + (k % 2), 0.9f, rgb(74, 68, 102));
+        for (int k = 0; k < 6; k++) uCap(2.5f + k * 2.2f, 4.5f, 4 + k * 2.2f, 7.4f - (k % 2), 0.9f, rgb(64, 58, 90));
+        uCap(0.6f, 4.5f, 17.2f, 4.5f, 0.45f, rgb(150, 140, 180));
+        outlineBold(INK);
         K = 1;
+    }
+
+    /** Concha em espiral (f gira a espiral em quartos de volta). */
+    private static void shellArt3(float cx, float cy, float r, int c, int f) {
+        uCel(cx, cy, r, r * 0.92f, c);
+        int d = shade(c, 0.6f);
+        double rot = f * Math.PI / 2;
+        for (int k = 0; k < 400; k++) {
+            double t = k / 400.0;
+            double a = t * 1.8 * Math.PI * 2 + rot;
+            double rr = (1 - t) * (r - 1.0);
+            uOval((float) (cx + Math.cos(a) * rr), (float) (cy + Math.sin(a) * rr * 0.92), 0.28f, 0.28f, d);
+        }
+        uOval(cx - r * 0.45f, cy - r * 0.55f, r * 0.14f, r * 0.1f, 0xFFFFFFFF);
+        // aba de baixo
+        uCapCel(cx - r * 0.85f, cy + r * 0.82f, cx + r * 0.85f, cy + r * 0.82f, 0.7f, shade(c, 0.85f));
     }
 
     /** Copia um sprite como silhueta branca (efeito de golpe). */
@@ -1119,20 +1346,6 @@ public final class Art {
                 if ((c >>> 24) > 0) p(x, y, ((c >>> 24) << 24) | 0xFFFFFF);
             }
         return id;
-    }
-
-    private static void shellArt(float cx, float cy, float r, int c, int f) {
-        ovalShaded(cx, cy, r, r * 0.9f, c);
-        int d = shade(c, 0.62f);
-        // espiral
-        double turns = 1.7;
-        for (int k = 0; k < 160; k++) {
-            double t = k / 160.0;
-            double a = t * turns * Math.PI * 2 + (f == 1 ? Math.PI : 0);
-            double rr = (1 - t) * (r - 1.2);
-            pf((int) Math.floor((cx + Math.cos(a) * rr) * K), (int) Math.floor((cy + Math.sin(a) * rr * 0.9) * K), d);
-        }
-        p((int) (cx - r * 0.5f), (int) (cy - r * 0.6f), 0xFFFFFFFF);
     }
 
     // ------------------------------------------------------------------ jogadores
@@ -1158,46 +1371,96 @@ public final class Art {
     private static void buildPlayers() {
         for (int who = 0; who < 2; who++)
             for (int pose = 0; pose < POSES; pose++) {
-                small[who][pose] = beginHD(16, 16);
+                small[who][pose] = beginD(20, 22, PD);
                 person(who, palette(who, 0), pose, false);
             }
         newShelf();
         for (int who = 0; who < 2; who++)
             for (int pal = 0; pal < 3; pal++)
                 for (int pose = 0; pose < POSES; pose++) {
-                    big[who][pal][pose] = beginHD(16, 32);
+                    big[who][pal][pose] = beginD(20, 36, PD);
                     person(who, palette(who, pal), pose, true);
                 }
         newShelf();
         for (int who = 0; who < 2; who++) {
-            portrait[who][0] = beginHD(16, 32);
+            portrait[who][0] = beginD(20, 36, PD);
             person(who, palette(who, 0), P_STAND, true);
         }
     }
 
-    // ---- primitivas finas (pixels da regiao HD)
-    /** Segmento grosso (membros): pinta tudo a distancia <= r do segmento a-b. */
+    /** Densidade dos bonecos: 3x3 pixels por unidade do jogo. */
+    private static final int PD = 3;
+    /** Escala da pintura em unidades (pixels finos por unidade). */
+    private static float U = 1;
+
+    /** Regiao w x h (em unidades) com densidade d, pintada em pixels finos. */
+    private static int beginD(int w, int h, int d) {
+        K = 1;
+        int id = begin(w * d, h * d);
+        rs[id] = (byte) d;
+        U = d;
+        return id;
+    }
+
+    // ---- primitivas finas
+    /** Segmento grosso: pinta tudo a distancia <= r do segmento a-b (coordenadas finas). */
     private static void capsule(float ax, float ay, float bx, float by, float r, int c) {
+        capsuleCel(ax, ay, bx, by, r, c, false);
+    }
+
+    /** Segmento grosso com luz em cima/esquerda e sombra embaixo/direita (estilo desenho animado). */
+    private static void capsuleCel(float ax, float ay, float bx, float by, float r, int c, boolean cel) {
         int x0 = (int) Math.floor(Math.min(ax, bx) - r - 1), x1 = (int) Math.ceil(Math.max(ax, bx) + r + 1);
         int y0 = (int) Math.floor(Math.min(ay, by) - r - 1), y1 = (int) Math.ceil(Math.max(ay, by) + r + 1);
         float vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+        int hi = shade(c, 1.16f), lo = shade(c, 0.8f);
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++) {
                 float qx = x + 0.5f, qy = y + 0.5f;
                 float t = l2 == 0 ? 0 : ((qx - ax) * vx + (qy - ay) * vy) / l2;
                 t = Math.max(0, Math.min(1, t));
                 float dx = qx - (ax + t * vx), dy = qy - (ay + t * vy);
-                if (dx * dx + dy * dy <= r * r) pf(x, y, c);
+                if (dx * dx + dy * dy > r * r) continue;
+                int col = c;
+                if (cel && r > 1.5f) {
+                    float s = (dx * 0.6f + dy * 0.8f) / r;
+                    if (s > 0.42f) col = lo;
+                    else if (s < -0.6f) col = hi;
+                }
+                pf(x, y, col);
+            }
+    }
+
+    /** Oval com 3 tons (luz, base, sombra) e brilho, coordenadas finas. */
+    private static void ovalCel(float cx, float cy, float rx2, float ry2, int c) {
+        int hi = shade(c, 1.15f), lo = shade(c, 0.8f), sp = shade(c, 1.3f);
+        int x0 = Math.max(0, (int) (cx - rx2 - 1)), x1 = Math.min(ow - 1, (int) (cx + rx2 + 1));
+        int y0 = Math.max(0, (int) (cy - ry2 - 1)), y1 = Math.min(oh - 1, (int) (cy + ry2 + 1));
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) {
+                float dx = (x + 0.5f - cx) / rx2, dy = (y + 0.5f - cy) / ry2;
+                float d = dx * dx + dy * dy;
+                if (d > 1f) continue;
+                int col = c;
+                float s = dx * 0.6f + dy * 0.8f;
+                if (s > 0.38f && d > 0.25f) col = lo;
+                else if (s < -0.45f && d > 0.3f) col = hi;
+                float hx = dx + 0.42f, hy = dy + 0.5f;
+                if (hx * hx + hy * hy < 0.025f) col = sp;
+                pf(x, y, col);
             }
     }
 
     /** Oval sombreado so acima de yMax (calota do gorro, franja). */
     private static void ovalShadedClip(float cx, float cy, float rx2, float ry2, int c, float yMax) {
+        int hi = shade(c, 1.15f), lo = shade(c, 0.82f);
         for (int y = 0; y < oh && y + 0.5f < yMax; y++)
             for (int x = 0; x < ow; x++) {
                 float dx = (x + 0.5f - cx) / rx2, dy = (y + 0.5f - cy) / ry2;
                 float d = dx * dx + dy * dy;
-                if (d <= 1f) pf(x, y, shade(c, Math.min(1.25f, 1f - 0.2f * (dx + dy))));
+                if (d > 1f) continue;
+                float s = dx * 0.7f + dy * 0.7f;
+                pf(x, y, s > 0.4f ? lo : (s < -0.5f ? hi : c));
             }
     }
 
@@ -1210,267 +1473,408 @@ public final class Art {
             }
     }
 
-    // pes (tras dx, tras sobe, frente dx, frente sobe) e maos (tras dx, dy, frente dx, dy) por pose
-    private static final float[][] FEET = {
-        {-3, 0, 3, 0}, {-7, 1, 7, 0}, {-1, 3, 2, 0}, {-5, 6, 6, 9}, {-4, 0, 4, 0},
-        {-8, 0, 6, 0}, {-4, 3, 5, 2}, {6, 0, -6, 2}, {-6, 1, 7, 4}, {-3, 0, 3, 0}};
-    private static final float[][] HANDS = {
-        {-5, 11, 5, 11}, {-8, 9, 8, 9}, {-2, 11, 2, 11}, {-9, 5, 6, -11}, {-10, -10, 10, -10},
-        {8, 6, 11, 4}, {-14, 1, 14, 1}, {7, 9, -7, 9}, {-11, -5, 11, -5}, {-5, 11, 5, 11}};
+    // ---- as mesmas primitivas em unidades do jogo (x U pixels finos)
+    private static void uOval(float cx, float cy, float rx2, float ry2, int c) { oval(cx * U, cy * U, rx2 * U, ry2 * U, c); }
+
+    private static void uCel(float cx, float cy, float rx2, float ry2, int c) { ovalCel(cx * U, cy * U, rx2 * U, ry2 * U, c); }
+
+    private static void uCap(float ax, float ay, float bx, float by, float r, int c) { capsuleCel(ax * U, ay * U, bx * U, by * U, r * U, c, false); }
+
+    private static void uCapCel(float ax, float ay, float bx, float by, float r, int c) { capsuleCel(ax * U, ay * U, bx * U, by * U, r * U, c, true); }
+
+    private static void uClip(float cx, float cy, float rx2, float ry2, int c, float yMax) { ovalShadedClip(cx * U, cy * U, rx2 * U, ry2 * U, c, yMax * U); }
+
+    private static void uBlend(float cx, float cy, float rx2, float ry2, int c) { ovalBlend(cx * U, cy * U, rx2 * U, ry2 * U, c); }
+
+    private static void uPix(float x, float y, int c) { pf((int) (x * U), (int) (y * U), c); }
+
+    /** Linha de trapezio (meia largura hw em volta de cx) com luz a esquerda e sombra a direita. */
+    private static void uRow(int fy, float cx, float hw, int c, int light, int dark) {
+        int l = Math.round((cx - hw) * U), r = Math.round((cx + hw) * U) - 1;
+        for (int x = l; x <= r; x++) pf(x, fy, c);
+        int band = Math.max(1, (int) (U * 0.7f));
+        for (int k = 0; k < band; k++) {
+            pf(l + k, fy, light);
+            pf(r - k, fy, dark);
+        }
+    }
+
+    /** Contorno grosso (2 pixels finos) em volta do desenho. */
+    private static void outlineBold(int c) {
+        for (int pass = 0; pass < 2; pass++) {
+            int[] copy = new int[ow * oh];
+            for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) copy[y * ow + x] = gf(x, y);
+            for (int y = 0; y < oh; y++)
+                for (int x = 0; x < ow; x++) {
+                    if ((copy[y * ow + x] >>> 24) != 0) continue;
+                    int sr = 0, sg = 0, sb = 0, cnt = 0;
+                    int[] nb = {x > 0 ? copy[y * ow + x - 1] : 0, x < ow - 1 ? copy[y * ow + x + 1] : 0,
+                            y > 0 ? copy[(y - 1) * ow + x] : 0, y < oh - 1 ? copy[(y + 1) * ow + x] : 0};
+                    for (int q : nb)
+                        if ((q >>> 24) > 200) {
+                            sr += (q >> 16) & 255; sg += (q >> 8) & 255; sb += q & 255; cnt++;
+                        }
+                    if (cnt == 0) continue;
+                    float mix = pass == 0 ? 0.22f : 0f;
+                    int r = (int) (((c >> 16) & 255) * (1 - mix) + sr / cnt * mix * 0.5f);
+                    int g = (int) (((c >> 8) & 255) * (1 - mix) + sg / cnt * mix * 0.5f);
+                    int b = (int) ((c & 255) * (1 - mix) + sb / cnt * mix * 0.5f);
+                    pf(x, y, rgb(r, g, b));
+                }
+        }
+    }
+
+    // ---- poses: pe de tras (dx, sobe), pe da frente (dx, sobe), mao de tras (dx, dy), mao da frente (dx, dy),
+    //      joelho, inclinacao, corpo desce, vista (0 lado, 1 frente, 2 costas), expressao
+    private static final int V_SIDE = 0, V_FRONT = 1, V_BACK = 2;
+    private static final int X_NORMAL = 0, X_BLINK = 1, X_UP = 2, X_HAPPY = 3, X_OH = 4, X_FOCUS = 5;
+    private static final float[][] POSE = {
+        /* 0 parado    */ {-2, 0, 2, 0, -3.5f, 7, 3.5f, 7, 0.3f, 0, 0, V_SIDE, X_NORMAL},
+        /* 1 andar 1   */ {-5, 0.5f, 5, 0, -5, 6, 5, 6, 1, 0.3f, 0, V_SIDE, X_NORMAL},
+        /* 2 andar 2   */ {-1, 2, 1.5f, 0, -1.5f, 7, 1.5f, 7, 1, 0.3f, -0.4f, V_SIDE, X_NORMAL},
+        /* 3 pulo      */ {-3.5f, 4, 4, 6.5f, -6, 3, 4, -8, 2.5f, 0, 0, V_SIDE, X_OH},
+        /* 4 derrota   */ {-3, 0, 3, 0, -7, -7, 7, -7, 0, 0, 0, V_FRONT, X_OH},
+        /* 5 derrapar  */ {-6, 0, 4, 0, 5, 4, 7, 3, 0.5f, -1, 0, V_SIDE, X_OH},
+        /* 6 planar    */ {-3, 2, 3.5f, 1.5f, -9, 1, 9, 1, 1, 0, 0, V_SIDE, X_NORMAL},
+        /* 7 andar 3   */ {5, 0, -5, 0.5f, 5, 6, -5, 6, 1, 0.3f, 0, V_SIDE, X_NORMAL},
+        /* 8 cair      */ {-4.5f, 1, 5, 3, -7, -3, 7, -3, 1.5f, 0, 0, V_SIDE, X_OH},
+        /* 9 piscar    */ {-2, 0, 2, 0, -3.5f, 7, 3.5f, 7, 0.3f, 0, 0, V_SIDE, X_BLINK},
+        /* 10 andar 4  */ {1.5f, 0, -1, 2, 1.5f, 7, -1.5f, 7, 1, 0.3f, -0.4f, V_SIDE, X_NORMAL},
+        /* 11 arranc 1 */ {-7, 1, 7, 0, -8, 3, -6, 4, 1.5f, 1.3f, 0, V_SIDE, X_FOCUS},
+        /* 12 arranc 2 */ {-2, 3, 3, 0, -8, 3, -6, 4, 1.5f, 1.3f, -0.5f, V_SIDE, X_FOCUS},
+        /* 13 arranc 3 */ {7, 0, -7, 1.5f, -8, 3, -6, 4, 1.5f, 1.3f, 0, V_SIDE, X_FOCUS},
+        /* 14 agachar  */ {-3, 0, 3, 0, -2, 4, 4, 3, 3, 0.5f, 7, V_SIDE, X_NORMAL},
+        /* 15 olhar    */ {-2, 0, 2, 0, -3, 7, 3.5f, 7, 0.3f, -0.4f, 0, V_SIDE, X_UP},
+        /* 16 chute    */ {-2, 0, 7, 4, -6, 5, 5, 2, 0.5f, -0.6f, 0, V_SIDE, X_FOCUS},
+        /* 17 vitoria  */ {-2.5f, 0, 2.5f, 0, -4, 8, 6, -9, 0, 0, 0, V_FRONT, X_HAPPY},
+        /* 18 giro fr  */ {-1.5f, 1, 1.5f, 1, -9, 1, 9, 1, 0, 0, 0, V_FRONT, X_FOCUS},
+        /* 19 giro cos */ {-1.5f, 1, 1.5f, 1, -9, 1, 9, 1, 0, 0, 0, V_BACK, X_NORMAL},
+        /* 20 segurar  */ {-2, 0, 2, 0, 6, 3, 7, 3.5f, 0.3f, 0, 0, V_SIDE, X_NORMAL},
+        /* 21 seg and1 */ {-5, 0.5f, 5, 0, 6, 3, 7, 3.5f, 1, 0, 0, V_SIDE, X_NORMAL},
+        /* 22 seg and2 */ {5, 0, -5, 0.5f, 6, 3, 7, 3.5f, 1, 0, 0, V_SIDE, X_NORMAL},
+        /* 23 seg pulo */ {-3.5f, 4, 4, 6.5f, 6, 2, 7, 2.5f, 2.5f, 0, 0, V_SIDE, X_OH},
+        /* 24 arr pulo */ {-6, 3, 6, 2, -7, -2, 8, -4, 1.5f, 1, 0, V_SIDE, X_FOCUS},
+    };
 
     /**
-     * Desenha Leo (gorro, tunica, botas) ou Aurora (cabelo longo, tiara, vestido) olhando para a direita,
-     * em alta definicao: 32x32 (pequeno) ou 32x64 (grande) pixels finos.
+     * Leo (gorro com pena, tunica, botas) ou Aurora (cabelo longo, tiara, vestido), estilo desenho animado
+     * de 16 bits: cabeca grande, olhos grandes, contorno grosso. Pequeno 20x20; grande 20x34 (unidades).
      */
     private static void person(int who, int[] pal, int pose, boolean bigSize) {
         int cloth = pal[0], clothD = pal[1], acc = pal[2], accD = pal[3];
-        boolean front = pose == P_DIE;
         boolean hero = who == HERO;
-        int hair = hero ? rgb(120, 70, 40) : rgb(250, 208, 90);
-        int hairD = hero ? rgb(80, 46, 26) : rgb(214, 156, 50);
-        float hx = 16.5f, hy = bigSize ? 15 : 10, R = bigSize ? 12 : 9;
-        float shY = bigSize ? 30 : 19.5f, hipY = bigSize ? 45 : 24.5f, footY = bigSize ? 60.5f : 29.5f;
+        float[] q = POSE[pose];
+        int view = (int) q[11], expr = (int) q[12];
+        boolean front = view == V_FRONT, back = view == V_BACK;
+        int hair = hero ? rgb(124, 72, 40) : rgb(252, 212, 92);
+        int hairD = hero ? rgb(82, 46, 26) : rgb(216, 158, 52);
         float sx = bigSize ? 1 : 0.72f, sy = bigSize ? 1 : 0.5f;
-        float legR = bigSize ? 2.7f : 2.0f, armR = bigSize ? 2.1f : 1.6f, handR = bigSize ? 2.3f : 1.8f;
-        float[] ft = FEET[pose], hd = HANDS[pose];
-        float bfx = 16 + ft[0] * sx, bfy = footY - ft[1] * sy, ffx = 16.5f + ft[2] * sx, ffy = footY - ft[3] * sy;
-        float bsx = front ? 11 : 14, fsx = front ? 22 : 18.5f, shoulderY = shY + 1.5f;
-        float bhx = bsx + hd[0] * sx, bhy = shoulderY + hd[1] * (bigSize ? 1 : 0.55f);
-        float fhx = fsx + hd[2] * sx, fhy = shoulderY + hd[3] * (bigSize ? 1 : 0.55f);
-        float bend = pose == P_JUMP ? 4 : (pose == P_FALL ? 2 : (pose == P_WALK1 || pose == P_WALK3 ? 1.5f : 0.6f));
-        if (front) bend = 0;
-        bend *= sx;
-        int boots = rgb(98, 60, 36);
+        float bodyDy = q[10] * (bigSize ? 1 : 0.45f);
+        float cx = 10.2f, T = 2; // T: folga em cima para o gorro, a pena e a tiara
+        float headX = cx + 0.3f + q[9] * 0.8f, headY = (bigSize ? 9.2f : 6.4f) + T + bodyDy + (pose == P_LOOKUP ? -0.3f : 0);
+        float R = bigSize ? 7.4f : 5.7f;
+        float shY = (bigSize ? 16.8f : 11.6f) + T + bodyDy, hipY = (bigSize ? 24.6f : 15.3f) + T + bodyDy;
+        float footY = (bigSize ? 32.0f : 18.2f) + T;
+        float legR = bigSize ? 1.5f : 1.15f, armR = bigSize ? 1.1f : 0.85f, handR = bigSize ? 1.3f : 1.0f;
+        float lean = q[9];
+        float bfx = cx + q[0] * sx, bfy = footY - q[1] * sy, ffx = cx + 0.4f + q[2] * sx, ffy = footY - q[3] * sy;
+        float bsx = front || back ? cx - 3.4f * (bigSize ? 1 : 0.8f) : cx - 1.2f + lean, fsx = front || back ? cx + 3.6f * (bigSize ? 1 : 0.8f) : cx + 1.6f + lean;
+        float shoulderY = shY + 0.9f;
+        float hs = bigSize ? 1 : 0.6f;
+        float bhx = bsx + q[4] * sx, bhy = shoulderY + q[5] * hs, fhx = fsx + q[6] * sx, fhy = shoulderY + q[7] * hs;
+        float bend = q[8] * sx;
+        int boots = rgb(104, 62, 36);
+        int sleeve = hero ? cloth : SKIN;
 
         // cabelo comprido da princesa (atras de tudo)
         if (!hero) {
-            float bottom = bigSize ? hipY - 1 : hipY - 1.5f;
-            float backX = front ? hx : hx - R * 0.45f;
-            for (int y = (int) hy; y < bottom; y++) {
-                float t = (y - hy) / (bottom - hy);
-                float w = R * (0.85f - 0.35f * t) * (front ? 1.25f : 1);
-                float wave = (float) Math.sin(y * 0.55f) * 0.8f;
-                for (int x = (int) (backX - w + wave); x <= backX + w * 0.55f + wave; x++)
-                    pf(x, y, ((x + y / 3) % 5 == 0) ? hairD : (x < backX - w * 0.5f ? shade(hair, 0.9f) : hair));
+            float bottom = hipY - (bigSize ? 0.5f : 0.3f);
+            float bx = front ? headX : (back ? headX : headX - R * 0.35f);
+            for (int fy = (int) (headY * U); fy < bottom * U; fy++) {
+                float y = fy / U, t = (y - headY) / (bottom - headY);
+                float w = R * (0.92f - 0.3f * t) * (front || back ? 1.15f : 1);
+                float wave = (float) Math.sin(y * 1.3f) * 0.35f;
+                float l = bx - w + wave, r = bx + (front || back ? w : w * 0.45f) + wave;
+                for (int fx = (int) (l * U); fx < r * U; fx++) {
+                    float x = fx / U, u = (x - l) / (r - l);
+                    int c = u < 0.18f ? shade(hair, 0.82f) : (u > 0.85f ? hairD : hair);
+                    if (((int) (x * 1.6f + y * 0.3f)) % 4 == 0) c = shade(c, 0.9f);
+                    pf(fx, fy, c);
+                }
+                // pontas cacheadas
             }
+            for (int k = 0; k < 3; k++) uCel(bx - R * 0.6f + k * R * 0.45f, bottom - 0.3f, R * 0.26f, R * 0.18f, k == 1 ? hair : shade(hair, 0.9f));
         }
 
+        boolean armsBehind = !front && !back;
         // braco de tras
-        int sleeve = hero ? cloth : SKIN;
-        int sleeveBack = shade(sleeve, 0.78f);
-        capsule(bsx, shoulderY, bhx, bhy, hero ? armR : armR * 0.75f, sleeveBack);
-        oval(bhx, bhy, handR, handR, shade(SKIN, 0.85f));
+        if (armsBehind) {
+            uCapCel(bsx, shoulderY, bhx, bhy, hero ? armR : armR * 0.92f, shade(sleeve, 0.78f));
+            uCel(bhx, bhy, handR, handR, shade(SKIN, 0.86f));
+        }
 
         // pernas
         if (hero) {
-            int pants = acc;
-            leg(16, hipY, bfx, bfy, bend, legR, shade(pants, 0.78f), shade(boots, 0.8f), bigSize);
-            leg(17, hipY, ffx, ffy, bend, legR, pants, boots, bigSize);
+            leg(cx - 0.4f, hipY, bfx, bfy, bend, legR, shade(acc, 0.8f), shade(boots, 0.82f), bigSize, front || back);
+            leg(cx + 0.6f, hipY, ffx, ffy, bend, legR, acc, boots, bigSize, front || back);
         }
 
         // tronco
-        float cx = 16.5f;
         if (hero) {
-            float top = shY - 1, bottom = hipY + (bigSize ? 3 : 1.5f);
-            float waist = hipY - (bigSize ? 3 : 1.5f);
-            for (int y = (int) top; y <= bottom; y++) {
-                float hw;
-                if (y < waist) hw = (bigSize ? 6 : 4.6f) - (y - top) / (waist - top) * (bigSize ? 1 : 0.6f);
-                else hw = (bigSize ? 5 : 4) + (y - waist) / Math.max(1, bottom - waist) * (bigSize ? 2.2f : 1.6f);
-                int l = Math.round(cx - hw), r = Math.round(cx + hw) - 1;
-                for (int x = l; x <= r; x++) pf(x, y, cloth);
-                pf(l, y, shade(cloth, 1.2f));
-                pf(l + 1, y, shade(cloth, 1.08f));
-                pf(r, y, clothD);
-                if (y == (int) bottom) for (int x = l; x <= r; x++) pf(x, y, clothD);
+            float top = shY - 0.6f, bottom = hipY + (bigSize ? 1.6f : 0.9f), waist = hipY - (bigSize ? 1.4f : 0.8f);
+            float w0 = bigSize ? 3.7f : 2.9f, w1 = bigSize ? 3.3f : 2.6f, w2 = bigSize ? 4.4f : 3.3f;
+            int hi = shade(cloth, 1.18f);
+            for (int fy = (int) (top * U); fy <= bottom * U; fy++) {
+                float y = fy / U;
+                float hw = y < waist ? w0 + (w1 - w0) * (y - top) / (waist - top) : w1 + (w2 - w1) * (y - waist) / Math.max(0.1f, bottom - waist);
+                float ccx = cx + 0.4f + lean * (1 - (y - top) / (bottom - top)) * 0.8f;
+                uRow(fy, ccx, hw, cloth, hi, clothD);
+                if (y > bottom - 0.45f) uRow(fy, ccx, hw, clothD, clothD, shade(clothD, 0.85f));
             }
-            // gola em V e cinto com fivela
-            int vy = (int) top;
-            for (int k = 0; k < (bigSize ? 3 : 2); k++) { pf((int) cx - 1 + k, vy + k, SKIN_D); pf((int) cx - k + 1, vy + k, SKIN_D); }
-            int by = (int) (hipY - (bigSize ? 2 : 1.5f));
-            for (int y = by; y < by + (bigSize ? 2 : 1); y++)
-                for (int x = Math.round(cx - 6.5f); x <= Math.round(cx + 6.5f); x++) if (gf(x, y) != 0) pf(x, y, rgb(110, 70, 40));
-            pf((int) cx + 1, by, rgb(255, 214, 70));
-            pf((int) cx + 2, by, rgb(255, 214, 70));
-            if (bigSize) { pf((int) cx + 1, by + 1, rgb(200, 150, 30)); pf((int) cx + 2, by + 1, rgb(200, 150, 30)); }
-        } else {
-            // corpete
-            float top = shY - 1, waist = hipY - (bigSize ? 3 : 2);
-            for (int y = (int) top; y <= waist; y++) {
-                float hw = (bigSize ? 5.5f : 4.2f) - (y - top) / (waist - top) * (bigSize ? 1.3f : 0.8f);
-                int l = Math.round(cx - hw), r = Math.round(cx + hw) - 1;
-                for (int x = l; x <= r; x++) pf(x, y, cloth);
-                pf(l, y, shade(cloth, 1.2f));
-                pf(r, y, clothD);
-            }
-            // saia rodada
-            float hem = footY - (bigSize ? 1.5f : 1);
-            boolean air = pose == P_JUMP || pose == P_FALL || pose == P_GLIDE;
-            if (air) hem -= bigSize ? 2 : 1;
-            float hw0 = bigSize ? 4.5f : 3.4f, hw1 = (bigSize ? 11 : 7.5f) + (air ? 1.5f : 0);
-            float sway = front ? 0 : ((ft[0] + ft[2]) * 0.25f + (air ? -1.5f : 0)) * sx;
-            for (int y = (int) waist; y <= hem; y++) {
-                float t = (y - waist) / (hem - waist);
-                float tt = (float) Math.sqrt(t);
-                float hw = hw0 + (hw1 - hw0) * tt, off = sway * t * t;
-                int l = Math.round(cx - hw + off), r = Math.round(cx + hw + off) - 1;
-                for (int x = l; x <= r; x++) {
-                    float u = (x - (cx + off)) / hw; // -1..1
-                    int c = cloth;
-                    // pregas: faixas claras e escuras
-                    double fold = Math.sin((u * 3.2 + t * 0.4) * Math.PI);
-                    if (fold > 0.55) c = shade(cloth, 1.12f);
-                    else if (fold < -0.6) c = shade(cloth, 0.84f);
-                    if (u > 0.75f) c = clothD;
-                    pf(x, y, c);
+            // gola, cinto e fivela
+            float ncx = cx + 0.4f + lean * 0.8f;
+            if (!back) {
+                for (int k = 0; k < (bigSize ? 4 : 3); k++) {
+                    uPix(ncx - 0.4f + k / U, top + k / U, SKIN_D);
+                    uPix(ncx + 0.4f - k / U, top + k / U, SKIN_D);
+                    uPix(ncx - k / U * 0.5f, top + k / U, SKIN_D);
                 }
-                pf(l, y, shade(cloth, 1.22f));
-                if (y >= hem - (bigSize ? 2 : 1)) for (int x = l; x <= r; x++) pf(x, y, y == (int) hem ? accD : acc);
             }
-            // faixa da cintura com laco
-            int wy = (int) waist;
-            for (int x = Math.round(cx - hw0 - 0.5f); x <= Math.round(cx + hw0); x++) { pf(x, wy, acc); if (bigSize) pf(x, wy + 1, accD); }
-            if (bigSize) { oval(cx - 4.5f, wy + 1, 1.6f, 1.2f, acc); oval(cx - 2.5f, wy + 1, 1.2f, 1.2f, accD); }
-            // decote de renda e joia
-            int ty = (int) top;
-            for (int x = Math.round(cx - 4); x <= Math.round(cx + 3); x++) pf(x, ty, rgb(255, 240, 246));
-            if (bigSize) { pf((int) cx, ty + 2, rgb(240, 70, 140)); pf((int) cx + 1, ty + 2, rgb(240, 70, 140)); pf((int) cx, ty + 3, rgb(180, 40, 100)); }
-            // sapatos
-            int shoe = accD;
-            oval(bfx + 1, footY + 1.2f - ft[1] * sy * 0.4f, bigSize ? 3.2f : 2.4f, bigSize ? 1.9f : 1.5f, shade(shoe, 0.8f));
-            oval(ffx + 1.5f, footY + 1.2f - ft[3] * sy * 0.4f, bigSize ? 3.4f : 2.6f, bigSize ? 2f : 1.5f, shoe);
+            float by = hipY - (bigSize ? 1.3f : 0.8f);
+            for (int fy = (int) (by * U); fy < (by + (bigSize ? 1.0f : 0.6f)) * U; fy++)
+                for (int fx = (int) ((cx - 5) * U); fx < (cx + 6) * U; fx++) if (gf(fx, fy) != 0) pf(fx, fy, rgb(112, 70, 40));
+            if (!back) {
+                float bx = front ? cx + 0.4f : cx + 1.8f + lean * 0.3f;
+                uOval(bx, by + (bigSize ? 0.5f : 0.3f), bigSize ? 0.8f : 0.55f, bigSize ? 0.6f : 0.4f, rgb(255, 214, 70));
+                uPix(bx - 0.2f, by + 0.3f, rgb(255, 250, 200));
+            }
+        } else {
+            // sapatos (por baixo da saia: so a ponta aparece)
+            uCel(bfx + 0.4f, footY + 1.1f - q[1] * sy * 0.3f, bigSize ? 1.5f : 1.1f, bigSize ? 0.9f : 0.7f, shade(accD, 0.82f));
+            uCel(ffx + 0.6f, footY + 1.1f - q[3] * sy * 0.3f, bigSize ? 1.6f : 1.2f, bigSize ? 0.95f : 0.7f, accD);
+            // corpete
+            float top = shY - 0.6f, waist = hipY - (bigSize ? 1.6f : 1.0f);
+            float w0 = bigSize ? 3.3f : 2.6f, w1 = bigSize ? 2.5f : 2.0f;
+            for (int fy = (int) (top * U); fy <= waist * U; fy++) {
+                float y = fy / U;
+                float hw = w0 + (w1 - w0) * (y - top) / (waist - top);
+                uRow(fy, cx + 0.4f + lean * 0.5f, hw, cloth, shade(cloth, 1.18f), clothD);
+            }
+            // saia rodada em sino
+            boolean air = pose == P_JUMP || pose == P_FALL || pose == P_GLIDE || pose == P_HOLD_JUMP || pose == P_SPR_JUMP;
+            float hem = footY + (bigSize ? 0.3f : 0.1f) - (air ? (bigSize ? 1.6f : 0.8f) : 0);
+            if (pose == P_CROUCH) hem = footY + 0.4f;
+            float hw0 = bigSize ? 2.8f : 2.2f, hw1 = (bigSize ? 6.4f : 4.6f) + (air ? 0.9f : 0) + (pose == P_CROUCH ? 1 : 0);
+            float sway = front || back ? 0 : ((q[0] + q[2]) * 0.2f - (air ? 0.8f : 0) + lean * 0.3f) * sx;
+            for (int fy = (int) (waist * U); fy <= hem * U; fy++) {
+                float y = fy / U, t = (y - waist) / (hem - waist);
+                float hw = hw0 + (hw1 - hw0) * (float) Math.pow(t, 0.6f), off = sway * t * t;
+                float ccx = cx + 0.4f + off;
+                int l = Math.round((ccx - hw) * U), r = Math.round((ccx + hw) * U) - 1;
+                for (int fx = l; fx <= r; fx++) {
+                    float u = (fx / U - ccx) / hw;
+                    double fold = Math.sin((u * 2.6 + t * 0.3) * Math.PI);
+                    int c = fold > 0.6 ? shade(cloth, 1.12f) : (fold < -0.65 ? shade(cloth, 0.84f) : cloth);
+                    if (u > 0.72f) c = clothD;
+                    if (u < -0.82f) c = shade(cloth, 1.2f);
+                    pf(fx, fy, c);
+                }
+                if (y > hem - (bigSize ? 1.1f : 0.7f)) for (int fx = l; fx <= r; fx++) pf(fx, fy, y > hem - 0.35f ? accD : acc);
+            }
+            // faixa da cintura e laco
+            float wy = waist;
+            for (int fy = (int) (wy * U); fy < (wy + (bigSize ? 0.9f : 0.6f)) * U; fy++)
+                for (int fx = (int) ((cx - 4) * U); fx < (cx + 5) * U; fx++) if (gf(fx, fy) != 0) pf(fx, fy, acc);
+            if (!front && bigSize) {
+                uCel(cx - 2.6f, wy + 0.5f, 1.1f, 0.8f, acc);
+                uCap(cx - 2.6f, wy + 0.8f, cx - 3.3f, wy + 2.6f, 0.4f, accD);
+            }
+            // decote e joia
+            if (!back) {
+                for (int fx = (int) ((cx - 2.2f) * U); fx < (cx + 3) * U; fx++) pf(fx, (int) ((shY - 0.5f) * U), rgb(255, 240, 246));
+                if (bigSize) uCel(cx + 0.5f, shY + 1.2f, 0.55f, 0.55f, rgb(240, 70, 140));
+            }
         }
         // pescoco
-        if (bigSize) for (int y = (int) shY - 3; y < shY - 1; y++) for (int x = 15; x <= 18; x++) pf(x, y, SKIN_D);
+        if (bigSize) for (int fy = (int) ((shY - 1.6f) * U); fy < (shY - 0.4f) * U; fy++)
+            for (int fx = (int) ((headX - 0.9f) * U); fx < (headX + 1.1f) * U; fx++) pf(fx, fy, shade(SKIN, 0.95f));
 
-        // braco da frente
-        if (!hero) oval(fsx - 0.5f, shoulderY - 0.5f, bigSize ? 3.2f : 2.4f, bigSize ? 2.6f : 2f, acc); // manga bufante
-        capsule(fsx, shoulderY + (hero ? 0 : 1), fhx, fhy, hero ? armR : armR * 0.75f, sleeve);
-        if (hero) capsule(fsx, shoulderY, fsx + (fhx - fsx) * 0.2f, shoulderY + (fhy - shoulderY) * 0.2f, armR + 0.6f, cloth);
-        oval(fhx, fhy, handR, handR, SKIN);
-        if (!hero) oval(fsx - 1.2f, shoulderY - 1.4f, bigSize ? 1.4f : 1f, bigSize ? 1f : 0.8f, shade(acc, 1.25f));
+        // bracos da frente (na vista de frente/costas, os dois)
+        if (!armsBehind) {
+            arm(bsx, shoulderY, bhx, bhy, armR, handR, hero, sleeve, acc);
+        }
+        arm(fsx, shoulderY, fhx, fhy, armR, handR, hero, sleeve, acc);
 
-        head(who, hx, hy, R, front, pose == P_BLINK, cloth, clothD, hair, hairD);
+        head(who, headX, headY, R, view, expr, cloth, clothD, hair, hairD);
 
         if (pose == P_GLIDE) {
             int wing = 0xFFFFFFFF, wing2 = rgb(206, 226, 255);
-            oval(hx - 11, shY + 1, 5.5f, 2.6f, wing);
-            oval(hx - 12.5f, shY + 4, 4.5f, 2, wing2);
-            oval(hx - 10, shY - 1.5f, 3.5f, 1.6f, wing);
+            uCel(headX - 7.5f, shY + 1, 3.6f, 1.6f, wing);
+            uCel(headX - 8.3f, shY + 3, 3, 1.3f, wing2);
+            uCel(headX - 6.8f, shY - 0.8f, 2.4f, 1.1f, wing);
         }
-        outline(INK);
+        outlineBold(INK);
     }
 
-    /** Perna em dois segmentos (quadril, joelho, pe) com bota. */
-    private static void leg(float hx, float hy, float fx, float fy, float bend, float r, int pants, int boot, boolean bigSize) {
+    private static void arm(float sx, float sy, float hx, float hy, float armR, float handR, boolean hero, int sleeve, int acc) {
+        if (!hero) uCel(sx - 0.2f, sy - 0.4f, armR * 1.75f, armR * 1.45f, acc); // manga bufante
+        uCapCel(sx, sy + (hero ? 0 : 0.5f), hx, hy, hero ? armR : armR * 0.92f, sleeve);
+        if (hero) uCel(sx, sy + 0.2f, armR * 1.25f, armR * 1.2f, sleeve);
+        uCel(hx, hy, handR, handR, SKIN);
+    }
+
+    /** Perna em dois segmentos (quadril, joelho, pe) com bota grande arredondada. */
+    private static void leg(float hx, float hy, float fx, float fy, float bend, float r, int pants, int boot, boolean bigSize, boolean frontView) {
         float kx = (hx + fx) / 2 + bend, ky = (hy + fy) / 2;
-        capsule(hx, hy, kx, ky, r, pants);
-        capsule(kx, ky, fx, fy - (bigSize ? 2.5f : 1.5f), r * 0.95f, pants);
-        float bw = bigSize ? 4.2f : 3f, bh = bigSize ? 3 : 2.1f;
-        oval(fx + 1.4f, fy, bw, bh, boot);
-        // sola e brilho
-        for (int x = (int) (fx + 1.4f - bw + 1); x < fx + 1.4f + bw - 0.5f; x++) if (gf(x, (int) (fy + bh - 0.6f)) != 0) pf(x, (int) (fy + bh - 0.6f), shade(boot, 0.6f));
-        pf((int) (fx + 2.2f), (int) (fy - bh * 0.4f), shade(boot, 1.45f));
+        uCapCel(hx, hy, kx, ky, r, pants);
+        uCapCel(kx, ky, fx, fy - (bigSize ? 0.8f : 0.5f), r * 0.95f, pants);
+        float bw = bigSize ? 2.3f : 1.7f, bh = bigSize ? 1.5f : 1.15f;
+        float bx = frontView ? fx : fx + bw * 0.35f;
+        uCel(bx, fy + bh * 0.35f, frontView ? bw * 0.75f : bw, bh, boot);
+        // sola
+        int sole = shade(boot, 0.55f);
+        int sy = (int) ((fy + bh * 1.2f) * U);
+        for (int k = 0; k < 2; k++)
+            for (int x = (int) ((bx - bw) * U); x < (bx + bw) * U; x++) if (gf(x, sy - k) != 0) pf(x, sy - k, sole);
     }
 
-    private static void head(int who, float hx, float hy, float R, boolean front, boolean blink,
+    private static void head(int who, float hx, float hy, float R, int view, int expr,
                              int cloth, int clothD, int hair, int hairD) {
-        boolean hero = who == HERO;
-        float fx = front ? hx : hx + R * 0.13f, fy = hy + R * 0.16f;
-        // volume do cabelo (atras)
-        ovalShaded(front ? hx : hx - R * 0.12f, hy + R * 0.04f, R * (hero ? 0.9f : 0.97f), R * (hero ? 0.88f : 0.94f), hair);
-        // rosto
-        ovalShaded(fx, fy, R * 0.8f, R * 0.78f, SKIN);
-        if (!front) {
-            // orelha e costeleta
-            oval(hx - R * 0.36f, hy + R * 0.22f, R * 0.15f, R * 0.22f, SKIN_D);
-            oval(hx - R * 0.34f, hy + R * 0.22f, R * 0.08f, R * 0.13f, SKIN);
-            capsule(hx - R * 0.52f, hy - R * 0.1f, hx - R * 0.55f, hy + R * 0.42f, R * 0.12f, hero ? hairD : hair);
-        }
-        // franja
-        if (hero) {
-            capsule(hx - R * 0.35f, hy - R * 0.22f, hx + R * 0.15f, hy - R * 0.3f, R * 0.14f, hair);
-            if (front) capsule(hx - R * 0.2f, hy - R * 0.22f, hx + R * 0.35f, hy - R * 0.25f, R * 0.13f, hair);
+        boolean hero = who == HERO, front = view == V_FRONT, back = view == V_BACK, side = view == V_SIDE;
+        // volume do cabelo
+        uCel(side ? hx - R * 0.12f : hx, hy + R * 0.02f, R * (hero ? 0.92f : 1.0f), R * (hero ? 0.9f : 0.97f), hair);
+        if (back) {
+            // nuca: so cabelo (e orelhas)
+            uCel(hx - R * 0.88f, hy + R * 0.2f, R * 0.14f, R * 0.2f, SKIN_D);
+            uCel(hx + R * 0.88f, hy + R * 0.2f, R * 0.14f, R * 0.2f, SKIN_D);
+            for (int k = 0; k < 4; k++) uCap(hx - R * 0.5f + k * R * 0.33f, hy - R * 0.2f, hx - R * 0.45f + k * R * 0.3f, hy + R * 0.75f, R * 0.03f, hairD);
         } else {
-            ovalShadedClip(front ? hx : hx + R * 0.02f, hy - R * 0.18f, R * 0.9f, R * 0.72f, hair, hy - R * 0.12f);
-            // mechas da franja
-            for (int k = 0; k < 3; k++) {
-                float bx = hx - R * 0.2f + k * R * 0.32f;
-                capsule(bx, hy - R * 0.3f, bx + R * 0.12f, hy - R * 0.08f, R * 0.09f, hair);
+            float fx = front ? hx : hx + R * 0.14f, fy = hy + R * 0.14f;
+            // rosto liso: sem sombra embaixo (parecia barba), so um leve brilho em cima
+            uOval(fx, fy, R * 0.84f, R * 0.8f, SKIN);
+            uOval(fx - R * 0.2f, fy - R * 0.32f, R * 0.4f, R * 0.22f, shade(SKIN, 1.05f));
+            if (side) {
+                uCel(hx - R * 0.3f, hy + R * 0.2f, R * 0.14f, R * 0.2f, SKIN_D);
+                uCel(hx - R * 0.28f, hy + R * 0.2f, R * 0.08f, R * 0.12f, SKIN);
+                uCapCel(hx - R * 0.52f, hy - R * 0.15f, hx - R * 0.55f, hy + R * 0.12f, R * 0.12f, hero ? hairD : hair);
             }
-            capsule(hx - R * 0.45f, hy - R * 0.55f, hx + R * 0.25f, hy - R * 0.72f, R * 0.06f, shade(hair, 1.2f));
-            if (front) {
-                capsule(hx - R * 0.72f, hy - R * 0.1f, hx - R * 0.78f, hy + R * 0.6f, R * 0.14f, hair);
-                capsule(hx + R * 0.72f, hy - R * 0.1f, hx + R * 0.78f, hy + R * 0.6f, R * 0.14f, hair);
+            // franja
+            if (hero) {
+                uCapCel(hx - R * 0.35f, hy - R * 0.24f, hx + R * (front ? 0.35f : 0.2f), hy - R * 0.3f, R * 0.15f, hair);
             } else {
-                capsule(hx - R * 0.42f, hy - R * 0.1f, hx - R * 0.5f, hy + R * 0.7f, R * 0.15f, hair);
+                uClip(front ? hx : hx + R * 0.05f, hy - R * 0.16f, R * 0.95f, R * 0.74f, hair, hy - R * 0.1f);
+                for (int k = 0; k < 4; k++) {
+                    float bx = hx - R * (front ? 0.55f : 0.28f) + k * R * 0.3f;
+                    uCap(bx, hy - R * 0.32f, bx + R * 0.1f, hy - R * 0.04f, R * 0.1f, hair);
+                }
+                uCap(hx - R * 0.5f, hy - R * 0.55f, hx + R * 0.25f, hy - R * 0.74f, R * 0.06f, shade(hair, 1.22f));
+                if (front) {
+                    uCapCel(hx - R * 0.82f, hy - R * 0.1f, hx - R * 0.9f, hy + R * 0.6f, R * 0.15f, hair);
+                    uCapCel(hx + R * 0.82f, hy - R * 0.1f, hx + R * 0.9f, hy + R * 0.6f, R * 0.15f, hair);
+                } else {
+                    uCapCel(hx - R * 0.5f, hy - R * 0.1f, hx - R * 0.6f, hy + R * 0.5f, R * 0.15f, hair);
+                }
+            }
+            // olhos grandes de desenho animado
+            float ey = hy + R * 0.12f + (expr == X_UP ? -R * 0.06f : 0);
+            float e1 = front ? hx - R * 0.3f : hx + R * 0.06f, e2 = front ? hx + R * 0.3f : hx + R * 0.44f;
+            int iris = hero ? rgb(60, 120, 56) : rgb(56, 108, 224);
+            cartoonEye(e1, ey, R * (front ? 1 : 0.88f), iris, expr, !hero);
+            cartoonEye(e2, ey, R, iris, expr, !hero);
+            if (hero) {
+                float by = ey - R * 0.36f - (expr == X_FOCUS ? -R * 0.03f : 0);
+                uCap(e1 - R * 0.12f, by + (expr == X_FOCUS ? R * 0.05f : 0), e1 + R * 0.12f, by, R * 0.06f, hairD);
+                uCap(e2 - R * 0.13f, by, e2 + R * 0.14f, by + (expr == X_FOCUS ? R * 0.05f : 0), R * 0.06f, hairD);
+            }
+            // nariz redondo
+            if (side) uCel(hx + R * (hero ? 0.88f : 0.82f), hy + R * 0.36f, R * (hero ? 0.25f : 0.12f), R * (hero ? 0.21f : 0.1f), SKIN);
+            else if (hero) uCel(hx, hy + R * 0.4f, R * 0.2f, R * 0.17f, SKIN);
+            // bochechas
+            int blush = argb(120, 255, 120, 120);
+            uBlend(front ? hx - R * 0.5f : hx - R * 0.08f, hy + R * 0.47f, R * 0.14f, R * 0.08f, blush);
+            uBlend(front ? hx + R * 0.5f : hx + R * 0.62f, hy + R * 0.47f, R * 0.12f, R * 0.08f, blush);
+            // boca
+            int mouth = hero ? rgb(150, 50, 60) : rgb(214, 70, 110);
+            float mx = front ? hx : hx + R * 0.5f, my = hy + R * 0.6f;
+            if (expr == X_OH) {
+                uOval(mx, my, R * 0.09f, R * 0.11f, rgb(90, 30, 40));
+            } else if (expr == X_HAPPY) {
+                uOval(mx, my - R * 0.02f, R * 0.17f, R * 0.12f, rgb(120, 40, 50));
+                uOval(mx, my + R * 0.04f, R * 0.09f, R * 0.05f, rgb(240, 120, 130));
+            } else if (expr == X_FOCUS) {
+                uCap(mx - R * 0.12f, my, mx + R * 0.12f, my, Math.max(0.25f, R * 0.035f), mouth);
+            } else {
+                uCap(mx - R * 0.14f, my - R * 0.04f, mx, my + R * 0.03f, Math.max(0.25f, R * 0.04f), mouth);
+                uCap(mx, my + R * 0.03f, mx + R * 0.14f, my - R * 0.05f, Math.max(0.25f, R * 0.04f), mouth);
             }
         }
-        // olhos
-        float e1 = front ? hx - R * 0.33f : hx + R * 0.05f, e2 = front ? hx + R * 0.33f : hx + R * 0.47f, ey = hy + R * 0.12f;
-        int iris = hero ? rgb(70, 130, 64) : rgb(60, 110, 220);
-        eye(e1, ey, R * (front ? 1 : 0.85f), iris, blink, !hero);
-        eye(e2, ey, R, iris, blink, !hero);
-        // sobrancelhas (heroi)
-        if (hero) {
-            capsule(e1 - R * 0.12f, ey - R * 0.33f, e1 + R * 0.12f, ey - R * 0.36f, R * 0.06f, hairD);
-            capsule(e2 - R * 0.13f, ey - R * 0.36f, e2 + R * 0.14f, ey - R * 0.33f, R * 0.06f, hairD);
-        }
-        // nariz, bochechas e boca
-        if (!front) {
-            float nr = hero ? 0.17f : 0.1f;
-            ovalShaded(hx + R * 0.84f, hy + R * 0.33f, R * nr, R * nr * 0.85f, SKIN);
-        }
-        int blush = argb(110, 255, 120, 120);
-        ovalBlend(front ? hx - R * 0.48f : hx - R * 0.1f, hy + R * 0.45f, R * 0.13f, R * 0.08f, blush);
-        ovalBlend(front ? hx + R * 0.48f : hx + R * 0.62f, hy + R * 0.45f, R * 0.12f, R * 0.08f, blush);
-        int mouth = hero ? rgb(170, 70, 70) : rgb(220, 80, 120);
-        if (front) oval(hx, hy + R * 0.55f, R * 0.11f, R * 0.13f, rgb(90, 30, 40));
-        else capsule(hx + R * 0.36f, hy + R * 0.56f, hx + R * 0.6f, hy + R * 0.5f, Math.max(0.6f, R * 0.055f), mouth);
 
         if (hero) {
-            // gorro: calota, aba e ponta caida para tras com pena
-            float capY = hy - R * 0.12f;
-            ovalShadedClip(front ? hx : hx - R * 0.03f, hy - R * 0.2f, R * 0.98f, R * 0.88f, cloth, capY);
-            if (!front) {
-                capsule(hx - R * 0.55f, hy - R * 0.58f, hx - R * 1.18f, hy + R * 0.05f, R * 0.2f, cloth);
-                capsule(hx - R * 0.75f, hy - R * 0.4f, hx - R * 1.18f, hy + R * 0.05f, R * 0.1f, clothD);
+            // gorro: calota, aba, ponta caida e pena
+            float capY = hy - R * 0.14f;
+            uClip(side ? hx - R * 0.04f : hx, hy - R * 0.22f, R * 1.0f, R * 0.9f, cloth, capY);
+            if (side) {
+                uCapCel(hx - R * 0.5f, hy - R * 0.6f, hx - R * 1.22f, hy + R * 0.12f, R * 0.22f, cloth);
+                uCap(hx - R * 0.95f, hy - R * 0.2f, hx - R * 1.22f, hy + R * 0.12f, R * 0.1f, clothD);
+                uCapCel(hx - R * 0.7f, capY, hx + R * 1.1f, capY + R * 0.04f, R * 0.11f, clothD);
+                uCap(hx - R * 0.5f, capY - R * 0.1f, hx + R * 1.0f, capY - R * 0.07f, R * 0.035f, shade(cloth, 1.3f));
+            } else if (front) {
+                uCapCel(hx - R * 0.98f, capY, hx + R * 0.98f, capY, R * 0.11f, clothD);
+                uCap(hx - R * 0.8f, capY - R * 0.1f, hx + R * 0.8f, capY - R * 0.1f, R * 0.035f, shade(cloth, 1.3f));
+            } else {
+                uCapCel(hx, hy - R * 0.3f, hx + R * 0.1f, hy + R * 0.6f, R * 0.22f, cloth);
+                uCapCel(hx - R * 0.98f, capY, hx + R * 0.98f, capY, R * 0.1f, clothD);
             }
-            float bx0 = front ? hx - R * 0.95f : hx - R * 0.75f, bx1 = front ? hx + R * 0.95f : hx + R * 1.08f;
-            capsule(bx0, capY, bx1, capY, R * 0.1f, clothD);
-            capsule(bx0 + R * 0.2f, capY - R * 0.1f, bx1 - R * 0.1f, capY - R * 0.1f, R * 0.04f, shade(cloth, 1.25f));
-            float fbx = front ? hx + R * 0.5f : hx - R * 0.35f;
-            capsule(fbx, hy - R * 0.55f, fbx - R * 0.65f, hy - R * 1.02f, R * 0.11f, rgb(230, 60, 60));
-            capsule(fbx - R * 0.1f, hy - R * 0.62f, fbx - R * 0.6f, hy - R * 0.98f, R * 0.035f, rgb(255, 150, 140));
+            float fbx = side ? hx - R * 0.32f : (front ? hx + R * 0.5f : hx - R * 0.5f);
+            uCapCel(fbx, hy - R * 0.58f, fbx - R * 0.6f, hy - R * 1.05f, R * 0.12f, rgb(232, 56, 56));
+            uCap(fbx - R * 0.08f, hy - R * 0.64f, fbx - R * 0.55f, hy - R * 1.0f, R * 0.04f, rgb(255, 160, 150));
         } else {
             // tiara de ouro com pedra rosa
             int gold = rgb(255, 214, 60), goldD = rgb(200, 150, 30);
-            float ty = hy - R * 0.76f;
-            capsule(hx - R * 0.42f, ty + R * 0.06f, hx + R * 0.42f, ty, R * 0.08f, gold);
-            for (int k = -1; k <= 1; k++) {
-                float px2 = hx + k * R * 0.34f, top = ty - R * (k == 0 ? 0.36f : 0.22f);
-                capsule(px2, ty, px2, top, R * 0.07f, k == 0 ? gold : goldD);
-                oval(px2, top, R * 0.07f, R * 0.07f, gold);
+            float ty = hy - R * 0.78f;
+            uCapCel(hx - R * 0.45f, ty + R * 0.06f, hx + R * 0.45f, ty, R * 0.09f, gold);
+            if (!back) {
+                for (int k = -1; k <= 1; k++) {
+                    float px2 = hx + k * R * 0.34f, top = ty - R * (k == 0 ? 0.38f : 0.24f);
+                    uCap(px2, ty, px2, top, R * 0.07f, k == 0 ? gold : goldD);
+                    uCel(px2, top, R * 0.08f, R * 0.08f, gold);
+                }
+                uCel(hx, ty - R * 0.08f, R * 0.12f, R * 0.12f, rgb(240, 70, 140));
+                uPix(hx - R * 0.04f, ty - R * 0.14f, 0xFFFFFFFF);
             }
-            oval(hx, ty - R * 0.08f, R * 0.1f, R * 0.1f, rgb(240, 70, 140));
-            pf((int) (hx - R * 0.03f), (int) (ty - R * 0.14f), 0xFFFFFFFF);
         }
     }
 
-    private static void eye(float ex, float ey, float R, int iris, boolean blink, boolean lashes) {
-        if (blink) {
-            capsule(ex - R * 0.13f, ey + R * 0.06f, ex + R * 0.13f, ey + R * 0.06f, Math.max(0.6f, R * 0.05f), INK);
+    /** Olho grande: branco alto, iris e pupila enormes, brilho; piscando, feliz ou olhando para cima. */
+    private static void cartoonEye(float ex, float ey, float R, int iris, int expr, boolean lashes) {
+        float wr = R * 0.17f, hr = R * 0.29f;
+        if (expr == X_BLINK) {
+            uCap(ex - wr, ey + hr * 0.2f, ex + wr, ey + hr * 0.2f, Math.max(0.3f, R * 0.045f), INK);
             return;
         }
-        float wr = R * 0.14f, hr = Math.max(1.8f, R * 0.23f);
-        oval(ex, ey, wr, hr, 0xFFFFFFFF);
-        oval(ex + wr * 0.25f, ey + hr * 0.1f, wr * 0.75f, hr * 0.78f, iris);
-        oval(ex + wr * 0.35f, ey + hr * 0.15f, wr * 0.42f, hr * 0.48f, rgb(20, 16, 30));
-        pf((int) (ex + wr * 0.35f), (int) (ey + hr * 0.15f), rgb(20, 16, 30));
-        pf((int) (ex - wr * 0.1f), (int) (ey - hr * 0.35f), 0xFFFFFFFF);
+        if (expr == X_HAPPY) {
+            uCap(ex - wr, ey + hr * 0.1f, ex, ey - hr * 0.35f, Math.max(0.3f, R * 0.045f), INK);
+            uCap(ex, ey - hr * 0.35f, ex + wr, ey + hr * 0.1f, Math.max(0.3f, R * 0.045f), INK);
+            return;
+        }
+        float py = expr == X_UP ? -hr * 0.35f : 0;
+        uOval(ex, ey, wr, hr, 0xFFFFFFFF);
+        uOval(ex + wr * 0.2f, ey + hr * 0.12f + py, wr * 0.78f, hr * 0.7f, iris);
+        uOval(ex + wr * 0.3f, ey + hr * 0.18f + py, wr * 0.48f, hr * 0.45f, rgb(18, 14, 28));
+        uPix(ex + wr * 0.3f, ey + hr * 0.18f + py, rgb(18, 14, 28));
+        uOval(ex - wr * 0.05f, ey - hr * 0.2f + py, wr * 0.26f, hr * 0.17f, 0xFFFFFFFF);
+        if (expr == X_FOCUS) {
+            // palpebra baixa: olhar determinado
+            for (int fy = (int) ((ey - hr) * U); fy < (ey - hr * 0.35f) * U; fy++)
+                for (int fx = (int) ((ex - wr - 0.3f) * U); fx < (ex + wr + 0.3f) * U; fx++) {
+                    int c = gf(fx, fy);
+                    if (c == 0xFFFFFFFF || c == iris) pf(fx, fy, SKIN_D);
+                }
+        }
         if (lashes) {
-            capsule(ex - wr * 1.1f, ey - hr * 0.95f, ex + wr * 1.1f, ey - hr * 1.05f, Math.max(0.55f, R * 0.045f), INK);
-            capsule(ex + wr * 1.1f, ey - hr * 1.05f, ex + wr * 1.6f, ey - hr * 1.4f, Math.max(0.5f, R * 0.035f), INK);
+            uCap(ex - wr * 1.15f, ey - hr * 0.92f, ex + wr * 1.15f, ey - hr * 1.02f, Math.max(0.3f, R * 0.04f), INK);
+            uCap(ex + wr * 1.1f, ey - hr * 1.02f, ex + wr * 1.7f, ey - hr * 1.38f, Math.max(0.25f, R * 0.03f), INK);
+            uCap(ex + wr * 0.4f, ey - hr * 1.0f, ex + wr * 0.8f, ey - hr * 1.4f, Math.max(0.25f, R * 0.025f), INK);
         }
     }
 

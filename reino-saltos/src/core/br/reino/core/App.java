@@ -12,7 +12,7 @@ public final class App {
     }
 
     // botoes logicos
-    public static final int B_UP = 1, B_DOWN = 2, B_LEFT = 3, B_RIGHT = 4, B_JUMP = 5, B_RUN = 6, B_START = 7, B_BACK = 8;
+    public static final int B_UP = 1, B_DOWN = 2, B_LEFT = 3, B_RIGHT = 4, B_JUMP = 5, B_RUN = 6, B_START = 7, B_BACK = 8, B_SPIN = 9;
     public static final int T_DOWN = 0, T_MOVE = 1, T_UP = 2;
 
     public static final int TITLE = 0, PLAYERS = 1, CHARSEL = 2, MAP = 3, INTRO = 4, PLAY = 5, GAMEOVER = 6, ENDING = 7, HELP = 8;
@@ -78,7 +78,7 @@ public final class App {
             // quem usava o controle remoto pegou o controle de videogame: continua sendo o jogador 1
             dev[0] = d;
             dev0Pad = true;
-        } else if (down && btn == B_JUMP && pad && d >= 0 && dev[1] < 0 && dev[0] >= 0 && d != dev[0] && canJoin()) {
+        } else if (down && (btn == B_JUMP || btn == B_SPIN) && pad && d >= 0 && dev[1] < 0 && dev[0] >= 0 && d != dev[0] && canJoin()) {
             // segundo jogador entrando com outro controle
             join(d);
             return;
@@ -102,9 +102,13 @@ public final class App {
                 if (down && !in.run) in.runP = true;
                 in.run = down;
                 break;
+            case B_SPIN:
+                if (down && !in.spin) in.spinP = true;
+                in.spin = down;
+                break;
         }
         in.combine();
-        if (down) menuKey(pi, btn);
+        if (down) menuKey(pi, btn == B_SPIN ? B_JUMP : btn);
     }
 
     public void onStick(int d, float x, float y) {
@@ -195,18 +199,22 @@ public final class App {
 
     private void updateTouchPad(float vw) {
         Input in = inputs[0];
-        boolean l = false, r = false, j = false, run = false;
+        boolean l = false, r = false, j = false, run = false, sp = false;
         for (int i = 0; i < MAXP; i++) {
             if (!tOn[i]) continue;
             float x = tx[i], y = ty[i];
             if (y < 120) continue;
             if (x < 56) l = true;
             else if (x < 120) r = true;
+            else if (x > vw - 70 && y < Batch.UI_VH - 56) sp = true;
             else if (x > vw - 70) j = true;
             else if (x > vw - 130) run = true;
         }
         if (j && !in.tJump) in.jumpP = true;
         if (run && !in.tRun) in.runP = true;
+        if (sp && !in.tSpin) in.spinP = true;
+        in.tSpin = sp;
+        in.spin = sp;
         in.tLeft = l;
         in.tRight = r;
         in.tJump = j;
@@ -628,9 +636,9 @@ public final class App {
         }
         // os dois personagens correndo
         int pose = Art.walkFrame((int) (time * 9));
-        b.draw(Art.big[Art.HERO][0][pose], Math.round(b.vw / 2 - 40), 176);
-        b.draw(Art.big[Art.PRINCESS][0][pose], Math.round(b.vw / 2 + 24), 176);
-        b.draw(Art.acorn[((int) (time * 6)) % 2], Math.round(b.vw - 60 - (time * 20) % (b.vw + 60)), 192);
+        b.draw(Art.big[Art.HERO][0][pose], Math.round(b.vw / 2 - 42), 173);
+        b.draw(Art.big[Art.PRINCESS][0][pose], Math.round(b.vw / 2 + 22), 173);
+        b.draw(Art.acorn[((int) (time * 6)) % 2], Math.round(b.vw - 60 - (time * 20) % (b.vw + 60)), 189);
     }
 
     private void logo(Batch b, float y) {
@@ -696,7 +704,7 @@ public final class App {
             if (on && p1Chosen) pose = Art.P_JUMP;
             if (on) b.rect(cx - 44, 34, 88, 120, 0x60FFFFFF);
             int id = Art.big[i][0][pose];
-            b.drawScaled(id, Math.round(cx - 24), 44, 48, 96, i == 1, false, on || p2 ? 0xFFFFFFFF : 0xFF909090);
+            b.drawScaled(id, Math.round(cx - 26), 46, 52, 94, i == 1, false, on || p2 ? 0xFFFFFFFF : 0xFF909090);
             b.textCenter(names[i], cx, 146, 1.5f, on ? Art.rgb(255, 230, 90) : 0xFFFFFFFF);
             b.textCenter(desc[i], cx, 166, 1, 0xFFDDDDDD);
             if (on) b.textCenter("J1", cx, 22 + 14, 1, Art.rgb(255, 230, 90));
@@ -779,8 +787,8 @@ public final class App {
         // jogadores
         float px = nodeX(b, ses.mapNode), py = NODES[ses.mapNode][1];
         float hop = mapMoveT > 0 ? -(float) Math.sin(mapMoveT / 0.25f * Math.PI) * 6 : (float) -Math.abs(Math.sin(time * 3)) * 2;
-        b.draw(Art.small[ses.who[0]][Art.P_STAND], Math.round(px - 8 - (ses.players == 2 ? 6 : 0)), Math.round(py - 20 + hop));
-        if (ses.players == 2) b.draw(Art.small[ses.who[1]][Art.P_STAND], Math.round(px - 2), Math.round(py - 18 + hop), true, 0xFFFFFFFF);
+        b.draw(Art.small[ses.who[0]][Art.P_STAND], Math.round(px - 10 - (ses.players == 2 ? 6 : 0)), Math.round(py - 26 + hop));
+        if (ses.players == 2) b.draw(Art.small[ses.who[1]][Art.P_STAND], Math.round(px - 4), Math.round(py - 24 + hop), true, 0xFFFFFFFF);
         // painel da fase
         int n = ses.mapNode;
         b.rect(0, 0, b.vw, 58, 0xA0000000);
@@ -826,6 +834,21 @@ public final class App {
             boolean got = (w.stars & (1 << k)) != 0 || (saved & (1 << k)) != 0;
             b.draw(got ? Art.ICON_STAR : Art.ICON_STAR_EMPTY, sx + k * 10, 5, false, (w.stars & (1 << k)) != 0 || !got ? 0xFFFFFFFF : 0x90FFFFFF);
         }
+        // medidor de arrancada de cada jogador
+        for (int k = 0; k < 2; k++) {
+            World.Player p = w.pl[k];
+            if (p == null) continue;
+            float mx = 196 + k * 62;
+            int filled = (int) (p.pmeter * 6 + 0.001f);
+            boolean full = p.pmeter >= 1;
+            if (w.pl[1] != null) b.text(k == 0 ? "1" : "2", mx - 8, 4, 1, k == 0 ? Art.rgb(255, 230, 90) : Art.rgb(120, 220, 255));
+            for (int s = 0; s < 6; s++) {
+                int c = s < filled ? (full ? Art.rgb(255, 230, 90) : 0xFFFFFFFF) : 0x50FFFFFF;
+                b.drawScaled(Art.ARROW, mx + s * 6, 5, 5, 6, false, false, c);
+            }
+            if (full && ((int) (time * 8)) % 2 == 0) b.textShadow("P", mx + 37, 4, 1, Art.rgb(255, 90, 90));
+            else b.text("P", mx + 37, 4, 1, full ? Art.rgb(200, 60, 60) : 0x50FFFFFF);
+        }
         String tm = "TEMPO " + (int) Math.ceil(w.timeLeft);
         b.textShadow(tm, b.vw - Batch.textWidth(tm, 1) - (touchMode ? 34 : 8), 4, 1, w.timeLeft < 100 ? Art.rgb(255, 120, 100) : 0xFFFFFFFF);
         if (w.boss != null && w.bossActive && !w.bossDefeated) {
@@ -850,6 +873,8 @@ public final class App {
         b.drawScaled(Art.ARROW, 80, y + 16, 10, 12, false, false, 0xFFFFFFFF);
         b.drawScaled(Art.CIRCLE, b.vw - 60, y - 6, 52, 52, false, false, in.tJump ? 0x90FFFFFF : 0x50FFFFFF);
         b.textCenter("PULO", b.vw - 34, y + 15, 1, 0xFFFFFFFF);
+        b.drawScaled(Art.CIRCLE, b.vw - 54, y - 52, 40, 40, false, false, in.tSpin ? 0x90FFFFFF : 0x50FFFFFF);
+        b.textCenter("GIRO", b.vw - 34, y - 37, 1, 0xFFFFFFFF);
         b.drawScaled(Art.CIRCLE, b.vw - 112, y + 6, 40, 40, false, false, in.tRun ? 0x90FFFFFF : 0x50FFFFFF);
         b.textCenter("CORRE", b.vw - 92, y + 21, 1, 0xFFFFFFFF);
     }

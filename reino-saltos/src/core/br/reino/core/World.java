@@ -8,7 +8,9 @@ public final class World {
     public static final float DT = 1f / 60f;
 
     // fisica (pixels por segundo)
-    public static final float WALK = 92, RUN = 156, ACC = 380, ACC_AIR = 270, FRICTION = 520, SKID = 1000;
+    public static final float WALK = 92, RUN = 156, SPRINT = 200, ACC = 380, ACC_AIR = 270, FRICTION = 520, SKID = 1000;
+    /** Tempo correndo no maximo para encher o medidor de arrancada. */
+    public static final float PMETER_TIME = 0.9f;
     public static final float JUMP = 292, JUMP_BONUS = 0.13f, G_HOLD = 660, G_FALL = 1500, MAX_FALL = 340, GLIDE_FALL = 48;
 
     public interface Events {
@@ -42,6 +44,8 @@ public final class World {
     /** Modo de teste do caminho: sem inimigos, blocos nao mudam. */
     public boolean solverMode;
     public float shake;
+    /** Deslocamento da camera ao olhar para cima/baixo. */
+    public float look, lead;
 
     public World(Level level, Session ses, boolean fromCheckpoint) {
         this.lv = level;
@@ -223,7 +227,19 @@ public final class World {
         boolean run = auto ? false : (in.run || ses.autoRun);
         if (state == CLEAR && p.x > goalX * TS + 120) dir = 0;
         boolean ice = p.ground && lv.at((int) Math.floor(p.x / TS), (int) Math.floor((p.y + 1) / TS)) == 'I';
-        float max = run ? RUN : WALK;
+        // agachar (no chao, segurando baixo); levanta so se couber
+        if (!auto && in.down && p.ground && !p.crouch) setCrouch(p, true);
+        else if (p.crouch && (auto || !in.down)) setCrouch(p, false);
+        if (p.crouch && p.ground) dir = 0;
+        // medidor de arrancada: correndo no maximo, no chao
+        if (p.ground) {
+            boolean full = p.pmeter >= 1;
+            if (!auto && in.run && dir != 0 && Math.abs(p.vx) >= RUN - 3 && !p.crouch) p.pmeter = Math.min(1, p.pmeter + dt / PMETER_TIME);
+            else p.pmeter = Math.max(0, p.pmeter - dt * 1.6f);
+            if (!full && p.pmeter >= 1) sfx(Audio.PMETER);
+        }
+        boolean sprint = p.pmeter >= 1 && run && (p.ground || p.sprintJump);
+        float max = sprint ? SPRINT : (run ? RUN : WALK);
         float acc = p.ground ? (ice ? 150 : ACC) : ACC_AIR;
         p.skid = false;
         if (dir != 0) {
@@ -232,49 +248,68 @@ public final class World {
                 p.vx += dir * d * dt;
                 if (p.ground && Math.abs(p.vx) > 40) {
                     p.skid = true;
+                    p.pmeter = 0;
                     if (((int) (p.animT * 20)) % 3 == 0) dust(p.x, p.y);
                 }
             } else if (Math.abs(p.vx) < max) {
                 p.vx += dir * acc * dt;
                 if (Math.abs(p.vx) > max) p.vx = dir * max;
-            } else if (p.ground) {
-                p.vx -= Math.signum(p.vx) * 300 * dt;
+            } else if (p.ground && Math.abs(p.vx) > max + 0.5f) {
+                // acima do limite (ex.: acabou a arrancada): desacelera ate o limite, sem passar
+                p.vx -= Math.signum(p.vx) * Math.min(300 * dt, Math.abs(p.vx) - max);
             }
             p.left = dir < 0;
         } else {
-            float f = p.ground ? (ice ? 70 : FRICTION) : 90;
+            float f = p.ground ? (ice ? 70 : (p.crouch ? FRICTION * 0.6f : FRICTION)) : 90;
             if (Math.abs(p.vx) <= f * dt) p.vx = 0;
             else p.vx -= Math.signum(p.vx) * f * dt;
         }
-        // pulo com tolerancia (beirada e aperto antecipado)
+        // pulo com tolerancia (beirada e aperto antecipado); giro no outro botao
         if (!auto && in.jumpP) {
             p.jumpBuf = 0.12f;
+            p.spinBuf = false;
             in.jumpP = false;
+        }
+        if (!auto && in.spinP) {
+            in.spinP = false;
+            if (p.carry == null) {
+                p.jumpBuf = 0.12f;
+                p.spinBuf = true;
+            }
         }
         if (p.ground) p.coyote = 0.09f;
         else p.coyote -= dt;
         if (p.jumpBuf > 0 && p.coyote > 0) {
-            p.vy = -(JUMP + JUMP_BONUS * Math.abs(p.vx));
+            float v = JUMP + JUMP_BONUS * Math.abs(p.vx);
+            if (sprint) v += 14;
+            if (p.spinBuf) v *= 0.93f;
+            p.vy = -v;
             p.ground = false;
             p.ride = null;
             p.coyote = 0;
             p.jumpBuf = 0;
-            sfx(p.power > 0 ? Audio.JUMP_BIG : Audio.JUMP);
+            p.spinning = p.spinBuf;
+            p.sprintJump = sprint && !p.spinBuf;
+            sfx(p.spinning ? Audio.SPIN : (p.power > 0 ? Audio.JUMP_BIG : Audio.JUMP));
         }
         p.jumpBuf -= dt;
-        boolean hold = !auto && in.jump;
+        if (p.jumpBuf <= 0) p.spinBuf = false;
+        boolean hold = !auto && (in.jump || in.spin);
         float g = (p.vy < 0 && hold) ? G_HOLD : G_FALL;
         p.vy += g * dt;
         p.gliding = false;
-        if (p.power == 3 && !p.ground && p.vy > GLIDE_FALL && hold) {
+        if (p.power == 3 && !p.ground && p.vy > GLIDE_FALL && hold && !p.spinning) {
             p.vy = GLIDE_FALL;
             p.gliding = true;
         }
         if (p.vy > MAX_FALL) p.vy = MAX_FALL;
+        // concha carregada: solta o botao de correr para arremessar
+        if (p.carry != null && (p.carry.remove || p.carry.dead || p.carry.type != Enemy.SHELL || p.carry.state != 3)) p.carry = null;
+        if (p.carry != null && (auto || !in.run)) throwCarry(p, in);
         // faisca
         if (!auto && in.runP) {
             in.runP = false;
-            if (p.power == 2 && p.fireCd <= 0) {
+            if (p.power == 2 && p.fireCd <= 0 && p.carry == null) {
                 int mine = 0;
                 for (Spark s : sparks) if (s.owner == p.idx) mine++;
                 if (mine < 2) {
@@ -295,6 +330,7 @@ public final class World {
         }
         p.fireCd -= dt;
         p.throwT -= dt;
+        p.kickT -= dt;
 
         float prevY = p.y;
         p.prevY = prevY;
@@ -303,6 +339,24 @@ public final class World {
         if (p.hitCeil >= 0) {
             bumpFromBelow(p);
         }
+        // pulo giratorio grande quebra tijolos embaixo
+        if (p.ground && p.spinning) {
+            boolean broke = false;
+            if (p.power > 0 && !solverMode) {
+                int fy = (int) Math.floor((p.y + 1) / TS);
+                int l = (int) Math.floor((p.x - p.w / 2 + 1) / TS), r = (int) Math.floor((p.x + p.w / 2 - 1) / TS);
+                for (int x = l; x <= r; x++)
+                    if (lv.at(x, fy) == 'B') {
+                        bumpTile(x, fy, true, p);
+                        broke = true;
+                    }
+            }
+            if (broke) {
+                p.ground = false;
+                p.vy = 80;
+            } else p.spinning = false;
+        }
+        if (p.ground) p.sprintJump = false;
         // mola
         if (p.ground) {
             int fx = (int) Math.floor(p.x / TS), fy = (int) Math.floor((p.y + 1) / TS);
@@ -340,16 +394,90 @@ public final class World {
         collectTiles(p);
         if (state == PLAY && goalX >= 0 && p.x >= goalX * TS + 26 && p.y > (goalY - 9) * TS && p.y <= (goalY + 1) * TS + 1) reachGoal(p);
         if (p.invuln > 0) p.invuln -= dt;
+        // olhar para cima / baixo (parado)
+        boolean still = p.ground && Math.abs(p.vx) < 5 && dir == 0 && !auto;
+        p.lookUpT = still && in.up && !p.crouch ? p.lookUpT + dt : 0;
+        p.crouchT = still && p.crouch ? p.crouchT + dt : 0;
         // pose
-        if (!p.ground) p.pose = p.gliding ? Art.P_GLIDE : (p.vy > 60 ? Art.P_FALL : Art.P_JUMP);
-        else if (p.skid) p.pose = Art.P_SKID;
-        else if (Math.abs(p.vx) > 5) {
-            p.walkT += dt * (4 + Math.abs(p.vx) / 14f);
-            p.pose = Art.walkFrame((int) p.walkT);
-            if (((int) p.walkT) != p.lastStep) {
-                p.lastStep = (int) p.walkT;
-            }
-        } else p.pose = Art.P_STAND;
+        p.poseFlip = false;
+        boolean moving = Math.abs(p.vx) > 5;
+        if (moving && p.ground) p.walkT += dt * (4 + Math.abs(p.vx) / 14f);
+        if (p.spinning) {
+            int k = ((int) (p.animT * 18)) & 3;
+            p.pose = k == 0 ? Art.P_SPIN_FRONT : (k == 2 ? Art.P_SPIN_BACK : Art.P_STAND);
+            p.poseFlip = k == 3;
+        } else if (!p.ground) {
+            if (p.carry != null) p.pose = Art.P_HOLD_JUMP;
+            else if (p.crouch) p.pose = Art.P_CROUCH;
+            else if (p.gliding) p.pose = Art.P_GLIDE;
+            else if (p.sprintJump) p.pose = Art.P_SPR_JUMP;
+            else p.pose = p.vy > 60 ? Art.P_FALL : Art.P_JUMP;
+        } else if (p.crouch) p.pose = Art.P_CROUCH;
+        else if (p.kickT > 0) p.pose = Art.P_KICK;
+        else if (p.skid && p.carry == null) p.pose = Art.P_SKID;
+        else if (p.carry != null) p.pose = Art.holdFrame((int) p.walkT, moving);
+        else if (moving) p.pose = sprint ? Art.sprintFrame((int) p.walkT) : Art.walkFrame((int) p.walkT);
+        else if (state == CLEAR || state == WON) p.pose = Art.P_VICTORY;
+        else if (p.lookUpT > 0.08f) p.pose = Art.P_LOOKUP;
+        else p.pose = Art.P_STAND;
+    }
+
+    /** Agacha (corpo baixo) ou tenta levantar (so se nao houver bloco em cima). */
+    private void setCrouch(Player p, boolean on) {
+        if (on) {
+            p.crouch = true;
+            p.setSize();
+            return;
+        }
+        float full = p.power == 0 ? 14 : 26;
+        int l = (int) Math.floor((p.x - p.w / 2 + 1) / TS), r = (int) Math.floor((p.x + p.w / 2 - 1) / TS);
+        int y0 = (int) Math.floor((p.y - full) / TS), y1 = (int) Math.floor((p.y - p.h - 1) / TS);
+        for (int y = y0; y <= y1; y++) for (int x = l; x <= r; x++) if (lv.solidAt(x, y)) return;
+        p.crouch = false;
+        p.setSize();
+    }
+
+    /** Arremessa a concha: para frente (chute), para cima (segurando cima) ou larga no chao (baixo). */
+    private void throwCarry(Player p, Input in) {
+        Enemy e = p.carry;
+        p.carry = null;
+        e.kicker = p.idx;
+        e.kickGrace = 0.3f;
+        e.t = 0;
+        e.vy = 0;
+        int d = p.left ? -1 : 1;
+        if (in.up && state == PLAY) {
+            e.state = 0;
+            e.x = p.x;
+            e.vy = -430;
+        } else if (in.down && state == PLAY) {
+            e.state = 0;
+            e.x = p.x + d * (p.w / 2 + e.w / 2 + 1);
+        } else {
+            e.state = 1;
+            e.dir = d;
+            e.x = p.x + d * (p.w / 2 + e.w / 2 + 1);
+            ses.score += 100;
+        }
+        if (bodyInWall(e)) e.x = p.x;
+        p.kickT = 0.2f;
+        sfx(Audio.KICK);
+    }
+
+    private boolean bodyInWall(Body b) {
+        int l = (int) Math.floor((b.x - b.w / 2 + 1) / TS), r = (int) Math.floor((b.x + b.w / 2 - 1) / TS);
+        int t = (int) Math.floor((b.y - b.h + 1) / TS), bt = (int) Math.floor((b.y - 1) / TS);
+        for (int y = t; y <= bt; y++) for (int x = l; x <= r; x++) if (lv.solidAt(x, y)) return true;
+        return false;
+    }
+
+    /** Solta o que estiver carregando (ao levar dano ou cair). */
+    private void dropCarry(Player p) {
+        if (p.carry == null) return;
+        p.carry.state = 0;
+        p.carry.vy = -120;
+        if (bodyInWall(p.carry)) p.carry.x = p.x;
+        p.carry = null;
     }
 
     private static final Input NO_INPUT = new Input();
@@ -365,6 +493,7 @@ public final class World {
         p.dead = false;
         p.deadT = 0;
         p.power = 0;
+        p.crouch = false;
         p.setSize();
         p.x = o.x;
         p.y = o.y - 50;
@@ -472,6 +601,10 @@ public final class World {
             p.dead = true;
             return;
         }
+        dropCarry(p);
+        p.spinning = false;
+        p.crouch = false;
+        p.pmeter = 0;
         p.dead = true;
         p.deadT = 0;
         p.vy = -330;
@@ -484,6 +617,7 @@ public final class World {
 
     public void hurt(Player p, boolean spikes) {
         if (p.invuln > 0 || p.dead || p.bubble > 0 || state != PLAY) return;
+        dropCarry(p);
         if (p.power >= 2) p.power = 1;
         else if (p.power == 1) p.power = 0;
         else {
@@ -745,16 +879,21 @@ public final class World {
     }
 
     private void updateCamera(float dt) {
-        float sx = 0, sy = 0;
+        float sx = 0, sy = 0, lk = 0, sv = 0;
         int n = 0;
         for (Player p : pl)
             if (p != null && !p.dead) {
                 sx += p.x;
                 sy += p.y;
+                sv += p.vx;
+                lk += p.lookUpT > 0.35f ? -64 : (p.crouchT > 0.35f ? 64 : 0);
                 n++;
             }
         if (n == 0) return;
-        float tx = sx / n - viewW / 2;
+        look += (lk / n - look) * Math.min(1, dt * 4);
+        // a camera adianta um pouco para o lado em que se corre
+        lead += ((sv / n) / RUN * 36 - lead) * Math.min(1, dt * 2.5f);
+        float tx = sx / n - viewW / 2 + lead;
         if (bossActive && lv.arenaX >= 0) tx = lv.arenaX * TS;
         float maxX = lv.w * TS - viewW;
         if (tx > maxX) tx = maxX;
@@ -764,7 +903,7 @@ public final class World {
         float maxY = lv.h * TS - viewH;
         if (maxY <= 0) camY = maxY;
         else {
-            float ty = sy / n - viewH * 0.625f;
+            float ty = sy / n - viewH * 0.625f + look;
             if (ty < 0) ty = 0;
             if (ty > maxY) ty = maxY;
             camY += (ty - camY) * Math.min(1, dt * 6);
@@ -858,6 +997,29 @@ public final class World {
                 break;
             }
             case Enemy.SHELL: {
+                if (e.state == 3) {
+                    // carregada: acompanha as maos de quem segura
+                    Player h = holder(e);
+                    if (h == null) {
+                        e.state = 0;
+                        break;
+                    }
+                    e.x = h.x + (h.left ? -1 : 1) * (h.w / 2 + 4);
+                    e.y = h.y - (h.crouch ? 0 : (h.power > 0 ? 7 : 1));
+                    e.vx = h.vx;
+                    e.vy = 0;
+                    e.t = 0;
+                    for (Enemy o : enemies) {
+                        if (o == e || o.dead || o.type == Enemy.BOSS || o.type == Enemy.FEATHER_SHOT) continue;
+                        if (overlap(e, o)) {
+                            killFlip(o, 200);
+                            killFlip(e, 0);
+                            h.carry = null;
+                            break;
+                        }
+                    }
+                    return;
+                }
                 if (e.state == 0) {
                     e.vx = 0;
                     if (e.t > 7) {
@@ -928,7 +1090,22 @@ public final class World {
         for (Player p : pl) {
             if (p == null || p.dead || p.bubble > 0 || e.dead || state != PLAY) continue;
             if (!overlap(p, e)) continue;
+            boolean above = p.vy > 0 && p.prevY <= e.y - e.h + 8;
+            if (p.spinning && above && e.type != Enemy.BOSS) {
+                spinStomp(e, p);
+                continue;
+            }
             if (e.type == Enemy.SHELL && e.state == 0) {
+                if (e.kickGrace > 0 && e.kicker == p.idx) continue;
+                Input pin = p.in != null ? p.in : NO_INPUT;
+                if (pin.run && p.carry == null && !(p.vy > 0 && p.prevY <= e.y - e.h + 8)) {
+                    // pega a concha
+                    e.state = 3;
+                    p.carry = e;
+                    sfx(Audio.PICKUP);
+                    continue;
+                }
+                p.kickT = 0.2f;
                 e.state = 1;
                 e.dir = p.x < e.x ? 1 : -1;
                 e.kickGrace = 0.25f;
@@ -991,6 +1168,24 @@ public final class World {
         moveBody(e, dt, false);
         if (air && e.ground) shake = 0.25f;
         if (e.hitWall) e.dir = -e.dir;
+    }
+
+    private Player holder(Enemy e) {
+        for (Player p : pl) if (p != null && p.carry == e) return p;
+        return null;
+    }
+
+    /** Pulo giratorio em cima: derrota qualquer inimigo (ate os de espinho) e quica de leve. */
+    private void spinStomp(Enemy e, Player p) {
+        Input in = p.in != null ? p.in : NO_INPUT;
+        p.vy = (in.jump || in.spin) ? -260 : -190;
+        e.remove = true;
+        if (e.type != Enemy.FEATHER_SHOT) {
+            ses.score += 200;
+            scoreText(e.x, e.y - e.h - 4, "200");
+        }
+        puff(e.x, e.y - e.h / 2);
+        sfx(Audio.STOMP);
     }
 
     private void stomp(Enemy e, Player p) {
@@ -1226,11 +1421,15 @@ public final class World {
         public float deadT, invuln, coyote, jumpBuf, animT, walkT, fireCd, throwT, transform, bubble, prevY;
         public int combo, lastStep;
         public Input in;
+        /** Medidor de arrancada (0..1), pulo giratorio, agachado, pulo em arrancada. */
+        public float pmeter, kickT, lookUpT, crouchT;
+        public boolean spinning, crouch, sprintJump, spinBuf, poseFlip;
+        /** Concha sendo carregada. */
+        public Enemy carry;
 
         public void setSize() {
-            float old = h;
             w = 12;
-            h = power == 0 ? 14 : 26;
+            h = crouch ? (power == 0 ? 10 : 16) : (power == 0 ? 14 : 26);
         }
     }
 
