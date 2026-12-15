@@ -93,6 +93,82 @@ public final class Renderer {
 
     public Renderer(GL gl) { this.gl = gl; }
 
+    // ---------------------------------------------------------------- personagens
+    private int[] atlas;
+    private final Look[] looks = {Look.boy(), Look.girl()};
+    private volatile boolean looksDirty = true;
+
+    /** Aparencia dos jogadores 1 e 2 (as texturas sao refeitas na thread do OpenGL). */
+    public void setLooks(Look a, Look b) {
+        synchronized (looks) {
+            looks[0].copy(a);
+            looks[1].copy(b);
+        }
+        looksDirty = true;
+    }
+
+    public Look look(int player) { return looks[player]; }
+
+    private void refreshLooks() {
+        if (!looksDirty || atlas == null) return;
+        looksDirty = false;
+        synchronized (looks) {
+            Skins.paint(atlas, 0, looks[0]);
+            Skins.paint(atlas, 1, looks[1]);
+        }
+        uploadAtlas();
+    }
+
+    private void uploadAtlas() {
+        gl.bindTexture(GL.TEXTURE_2D, tex);
+        int[][] mips = Tex.mipmaps(atlas);
+        for (int lv = 0, sz = Tex.SIZE; lv < mips.length; lv++, sz /= 2) {
+            byte[] rgba = Tex.toRgba(mips[lv]);
+            ByteBuffer tb = ByteBuffer.allocateDirect(rgba.length).order(ByteOrder.nativeOrder());
+            tb.put(rgba).position(0);
+            gl.texImage2D(lv, sz, sz, tb);
+        }
+    }
+
+    /** Personagem girando no centro do retangulo (editor de personagem). */
+    public void preview(int player, int vx, int vy, int w, int h, float t) {
+        refreshLooks();
+        gl.viewport(vx, vy, w, h);
+        gl.scissor(vx, vy, w, h);
+        gl.enable(GL.SCISSOR_TEST);
+        gl.clearColor(0.16f, 0.24f, 0.42f, 1);
+        gl.clear(GL.COLOR_BUFFER_BIT | GL.DEPTH_BUFFER_BIT);
+        Mat4.perspective(proj, (float) Math.toRadians(30), w / (float) h, 0.1f, 50f);
+        Mat4.rotX(rx, -0.04f);
+        Mat4.mul(vp, proj, rx);
+        gl.useProgram(prog);
+        gl.uniformMatrix4fv(uVP, vp);
+        gl.uniform1f(uDay, 1f);
+        gl.uniform1f(uFogStart, 1e6f);
+        gl.uniform1f(uFogEnd, 2e6f);
+        gl.uniform3f(uFogColor, 0, 0, 0);
+        gl.uniform1f(uAlpha, 1f);
+        gl.uniform1i(uTex, 0);
+        gl.uniform1f(uWave, 0f);
+        gl.uniform3f(uOffset, 0, 0, 0);
+        gl.activeTexture(GL.TEXTURE0);
+        gl.bindTexture(GL.TEXTURE_2D, tex);
+        gl.enable(GL.DEPTH_TEST);
+        gl.enable(GL.CULL_FACE);
+        gl.disable(GL.BLEND);
+        gl.depthMask(true);
+        for (int i = 0; i < 4; i++) gl.enableVertexAttribArray(i);
+        gl.bindBuffer(GL.ELEMENT_ARRAY_BUFFER, ibo);
+        float swing = (float) Math.sin(t * 2.4f) * 0.06f;
+        int n = Skins.mesh(dyn, 0, 0, -0.98, -4.5, (float) (Math.PI + Math.sin(t * 0.7) * 0.9), looks[player], player,
+                swing, -swing, 15 * 16);
+        gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
+        gl.bufferData(GL.ARRAY_BUFFER, floats(dyn, n), n * 4, GL.STREAM_DRAW);
+        bindVertexArrays(0);
+        gl.drawElements(GL.TRIANGLES, n / (Mesher.FLOATS * 4) * 6, GL.UNSIGNED_SHORT, 0);
+        gl.disable(GL.SCISSOR_TEST);
+    }
+
     /** Chamar quando a superficie OpenGL for (re)criada: recursos antigos foram perdidos. */
     public void initGL(int[] atlasArgb) {
         int vs = gl.createShader(GL.VERTEX_SHADER, VS);
@@ -118,13 +194,9 @@ public final class Renderer {
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.NEAREST);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.CLAMP_TO_EDGE);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_T, GL.CLAMP_TO_EDGE);
-        int[][] mips = Tex.mipmaps(atlasArgb);
-        for (int lv = 0, sz = Tex.SIZE; lv < mips.length; lv++, sz /= 2) {
-            byte[] rgba = Tex.toRgba(mips[lv]);
-            ByteBuffer tb = ByteBuffer.allocateDirect(rgba.length).order(ByteOrder.nativeOrder());
-            tb.put(rgba).position(0);
-            gl.texImage2D(lv, sz, sz, tb);
-        }
+        atlas = atlasArgb;
+        looksDirty = true;
+        uploadAtlas();
 
         // indices compartilhados: quad q -> 4q,4q+1,4q+2, 4q,4q+2,4q+3
         ByteBuffer ib = ByteBuffer.allocateDirect(MAX_QUADS * 6 * 2).order(ByteOrder.nativeOrder());
@@ -164,6 +236,11 @@ public final class Renderer {
         c.gpu = false;
         c.meshDirty = true;
     }
+
+    private volatile boolean remesh;
+
+    /** Refaz todas as malhas (mudou o modo de iluminacao). Seguro de chamar fora da thread do OpenGL. */
+    public void requestRemesh() { remesh = true; }
 
     private void freeAll() {
         for (int i = 0; i < onGpu.size(); i++) freeChunk(onGpu.get(i));
@@ -320,6 +397,12 @@ public final class Renderer {
     }
 
     private void frameView(Game g, int w, int h, boolean loading, int views) {
+        refreshLooks();
+        if (remesh) {
+            // refaz aos poucos: a malha antiga fica na tela ate a nova ficar pronta
+            remesh = false;
+            for (int i = 0; i < onGpu.size(); i++) onGpu.get(i).meshDirty = true;
+        }
         if (g != last) {
             freeAll();
             last = g;
@@ -506,15 +589,16 @@ public final class Renderer {
         float sw = g.swingT < 0.3f ? (float) Math.sin(g.swingT / 0.3f * Math.PI) : 0f;
         float lt = lightAt(g, g.p.x, g.eyeY(), g.p.z);
         int held = g.selectedItem();
-        int shirt = g.cur == 0 ? Tex.SHIRT1 : Tex.SHIRT2;
+        int sb = Skins.base(g.cur), shirt = sb + Skins.TORSO_S, hand = sb + Skins.SKINP;
         // posicao da mao no espaco da camera (x direita, y cima, z para tras)
         float hx = 0.5f + bobX - sw * 0.1f, hy = -0.34f + bobY + sw * 0.04f, hz = -0.82f - sw * 0.1f;
         int n = 0;
         n = ensureDyn(n, 4 * 6 * 4 * Mesher.FLOATS);
         float yaw = 0.25f + sw * 0.35f;
         // manga e mao
+        if (looks[g.cur].top != 1) shirt = hand; // manga curta: so o braco aparece
         n = Mesher.box(dyn, n, hx, hy, hz, yaw, -0.07f, -0.3f, -0.07f, 0.07f, -0.06f, 0.07f, shirt, shirt, 1f, lt);
-        n = Mesher.box(dyn, n, hx, hy, hz, yaw, -0.065f, -0.06f, -0.065f, 0.065f, 0.06f, 0.065f, Tex.SKIN, Tex.SKIN, 1f, lt);
+        n = Mesher.box(dyn, n, hx, hy, hz, yaw, -0.065f, -0.06f, -0.065f, 0.065f, 0.06f, 0.065f, hand, hand, 1f, lt);
         if (held > 0) {
             if (Items.isBlock(held) && Blocks.SHAPE[held] == Blocks.S_CUBE) {
                 float s = 0.075f;
@@ -759,14 +843,9 @@ public final class Renderer {
         float speed = (float) Math.sqrt(e.vx * e.vx + e.vz * e.vz);
         walk[j] += speed * 0.05f;
         float leg = speed > 0.3f ? (float) Math.sin(walk[j] * 2.2f) * 0.12f : 0;
-        int shirt = j == 0 ? Tex.SHIRT1 : Tex.SHIRT2, pants = Tex.PANTS, skin = Tex.SKIN;
-        float yaw = e.yaw, l = 1f;
-        n = Mesher.box(dyn, n, ox, oy, oz, yaw, -0.24f, 0f, -0.1f + leg, -0.02f, 0.72f, 0.1f + leg, pants, pants, l, lt);
-        n = Mesher.box(dyn, n, ox, oy, oz, yaw, 0.02f, 0f, -0.1f - leg, 0.24f, 0.72f, 0.1f - leg, pants, pants, l, lt);
-        n = Mesher.box(dyn, n, ox, oy, oz, yaw, -0.25f, 0.72f, -0.13f, 0.25f, 1.38f, 0.13f, shirt, shirt, l, lt);
-        n = Mesher.box(dyn, n, ox, oy, oz, yaw, -0.39f, 0.74f, -0.09f - leg, -0.25f, 1.38f, 0.09f - leg, shirt, shirt, l, lt);
-        n = Mesher.box(dyn, n, ox, oy, oz, yaw, 0.25f, 0.74f, -0.09f + leg, 0.39f, 1.38f, 0.09f + leg, shirt, shirt, l, lt);
-        n = Mesher.box(dyn, n, ox, oy, oz, yaw, -0.23f, 1.38f, -0.23f, 0.23f, 1.84f, 0.23f, skin, Tex.FACE, l, lt);
+        float arm = leg * 0.8f;
+        if (j == g.cur && g.swingT < 0.3f) arm = (float) Math.sin(g.swingT / 0.3f * Math.PI) * 0.25f;
+        n = Skins.mesh(dyn, n, ox, oy, oz, e.yaw, looks[j], j, leg, arm, lt);
         return n;
     }
 

@@ -16,7 +16,7 @@ public final class Ui {
             G_A = 20, G_B = 21, G_X = 22, G_Y = 23, G_L1 = 24, G_R1 = 25, G_L2 = 26, G_R2 = 27, G_START = 28, G_SELECT = 29;
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
-            INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11;
+            INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13;
 
     // codigos de tecla do Android para botoes de gamepad (KeyEvent.KEYCODE_*)
     public static final int AK_BACK = 4, AK_MENU = 82, AK_A = 96, AK_B = 97, AK_C = 98, AK_X = 99, AK_Y = 100, AK_Z = 101,
@@ -56,6 +56,11 @@ public final class Ui {
     private int helpReturn = MAIN;
     private int cursor;
     private int worldMode;
+    /** Personagens dos jogadores 1 e 2 (editados na abertura, salvos nos ajustes). */
+    public final Look[] looks = {Look.boy(), Look.girl()};
+    /** Jogador cujo personagem esta sendo editado; partida para dois; jogador 2 entra assim que o mundo carregar. */
+    private int charPlayer;
+    private boolean twoPlayers, pendingP2;
     private int helpPage;
 
     public boolean gamepadMode;
@@ -312,7 +317,7 @@ public final class Ui {
     public static final int T_DOWN = 0, T_MOVE = 1, T_UP = 2, T_CANCEL = 3;
     public static final int H_MENU = 1, H_QUICK = 2, H_TAB = 3, H_SLOT = 4, H_CRAFT = 5, H_PAL = 6, H_CTTOP = 7,
             H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13;
-    public static final int B_JUMP = 0, B_DOWN = 1, B_FLY = 2, B_INV = 3, B_PAUSE = 4, B_USE = 5, B_BREAK = 6;
+    public static final int B_JUMP = 0, B_DOWN = 1, B_FLY = 2, B_INV = 3, B_PAUSE = 4, B_USE = 5, B_BREAK = 6, B_CAM = 7;
     private static final float LOOK_PER_PX = 0.0048f;
     /** true depois do primeiro toque na tela; qualquer botao/analogico volta ao modo controle. */
     public boolean touchMode;
@@ -334,6 +339,7 @@ public final class Ui {
         defaultPad();
         loadSettings();
         renderer.radius = DIST[distIdx];
+        renderer.setLooks(looks[0], looks[1]);
         if (palette == null) {
             int n = 0;
             int[] tmp = new int[Items.LAST + 1];
@@ -365,10 +371,20 @@ public final class Ui {
         padMap.put(AK_START, G_START);
         padMap.put(AK_MENU, G_START);
         padMap.put(AK_SELECT, G_SELECT);
+        padMap.put(AK_THUMBR, G_SELECT);
         padMap.put(AK_BACK, G_B);
     }
 
     private File settingsFile() { return new File(plat.dataDir(), "config.txt"); }
+
+    /** Completos: sombra suave, nuvens, ondas e particulas. Leves: desliga tudo isso. */
+    private void setGraphics(boolean full) {
+        if (Renderer.fancy == full) return;
+        Renderer.fancy = full;
+        Mesher.smooth = full;
+        Game.particlesOn = full;
+        renderer.requestRemesh();
+    }
 
     private void loadSettings() {
         File f = settingsFile();
@@ -383,6 +399,9 @@ public final class Ui {
                 if (eq < 0) continue;
                 String k = line.substring(0, eq), v = line.substring(eq + 1);
                 if (k.equals("dist")) setDistance(Integer.parseInt(v));
+                else if (k.equals("graficos")) setGraphics(v.equals("1"));
+                else if (k.equals("personagem1")) looks[0] = Look.decode(v, looks[0]);
+                else if (k.equals("personagem2")) looks[1] = Look.decode(v, looks[1]);
                 else if (k.equals("musica")) musicOn = v.equals("1");
                 else if (k.equals("sons")) soundsOn = v.equals("1");
                 else if (k.startsWith("pad.")) pad.put(Integer.parseInt(k.substring(4)), Integer.parseInt(v));
@@ -404,6 +423,9 @@ public final class Ui {
             plat.dataDir().mkdirs();
             w = new FileWriter(settingsFile());
             w.write("dist=" + distIdx + "\n");
+            w.write("graficos=" + (Renderer.fancy ? 1 : 0) + "\n");
+            w.write("personagem1=" + looks[0].encode() + "\n");
+            w.write("personagem2=" + looks[1].encode() + "\n");
             w.write("musica=" + (musicOn ? 1 : 0) + "\n");
             w.write("sons=" + (soundsOn ? 1 : 0) + "\n");
             for (Map.Entry<Integer, Integer> e : padMap.entrySet()) w.write("pad." + e.getKey() + "=" + e.getValue() + "\n");
@@ -452,6 +474,8 @@ public final class Ui {
             return;
         }
         Integer g = padMap.get(androidKey);
+        // R3 troca a camera mesmo com um mapa de botoes antigo salvo
+        if (g == null && androidKey == AK_THUMBR) g = G_SELECT;
         if (g != null) key(g, down, true);
     }
 
@@ -580,7 +604,8 @@ public final class Ui {
                 case G_Y: if (down) ctl.toggleFly = true; break;
                 case K_LEFT: case G_L1: if (down) game.selectSlot(game.selected - 1); break;
                 case K_RIGHT: case G_R1: if (down) game.selectSlot(game.selected + 1); break;
-                case G_X: case G_SELECT: case K_MENU: if (down && !game.parkour) openInv(); break;
+                case G_X: case K_MENU: if (down && !game.parkour) openInv(); break;
+                case G_SELECT: if (down) toggleCamera(); break;
                 case G_START: case K_BACK: if (down) go(PAUSE); break;
                 case K_OK: if (down) ctl.secondaryPresses++; break;
             }
@@ -818,6 +843,7 @@ public final class Ui {
             case B_FLY: if (down) ctl.toggleFly = true; break;
             case B_INV: if (down && !game.parkour) { click(); openInv(); } break;
             case B_PAUSE: if (down) { click(); go(PAUSE); } break;
+            case B_CAM: if (down) { click(); toggleCamera(); } break;
         }
     }
 
@@ -924,9 +950,17 @@ public final class Ui {
             x -= 160 * s;
             rectButton(p, s, x, by, 150 * s, bh, g.flying ? "Parar voo" : "Voar", B_FLY);
         }
+        x -= 160 * s;
+        rectButton(p, s, x, by, 150 * s, bh, "Câmera", B_CAM);
     }
 
     // ================================================================ menus
+    private void toggleCamera() {
+        if (game == null) return;
+        game.thirdPerson = !game.thirdPerson;
+        showToast(game.thirdPerson ? "Câmera atrás do personagem" : "Câmera em primeira pessoa");
+    }
+
     private void openInv() {
         go(INV);
         invTab = 0;
@@ -937,7 +971,8 @@ public final class Ui {
 
     private String[] items() {
         switch (state) {
-            case MAIN: return new String[]{"Modo Criativo", "Modo Sobrevivência", "Modo Parkour", "Configurar controle", "Como jogar", "Sair"};
+            case MAIN: return new String[]{"1 Jogador", "2 Jogadores", "Configurar controle", "Como jogar", "Sair"};
+            case MODE: return new String[]{"Modo Criativo", "Modo Sobrevivência", "Modo Parkour", "Voltar"};
             case WORLD:
                 if (Game.exists(worldDir(worldMode)))
                     return new String[]{worldMode == Game.PARKOUR ? "Continuar percurso" : "Continuar mundo",
@@ -947,6 +982,7 @@ public final class Ui {
             case PAUSE: {
                 String[] base = {"Continuar", game != null && game.parkour ? "Recomeçar percurso" : "Mochila",
                         "Distância de visão: " + DIST_NAME[distIdx],
+                        "Gráficos: " + (Renderer.fancy ? "completos" : "leves"),
                         "Música: " + (musicOn ? "ligada" : "desligada"), "Sons: " + (soundsOn ? "ligados" : "desligados"),
                         "Configurar controle", "Como jogar", "Salvar e sair"};
                 if (!coop()) return base;
@@ -969,6 +1005,7 @@ public final class Ui {
 
     public void startGame(int mode, boolean fresh) {
         game = new Game(worldDir(mode), mode, fresh);
+        pendingP2 = twoPlayers;
         toastTime = 0;
         aim = false;
         releaseAll();
@@ -1008,6 +1045,10 @@ public final class Ui {
             return;
         }
         if (state == LOADING) return;
+        if (state == CHAR) {
+            charKey(nav);
+            return;
+        }
         String[] it = items();
         if (nav == K_UP) cursor = (cursor + it.length - 1) % it.length;
         else if (nav == K_DOWN) cursor = (cursor + 1) % it.length;
@@ -1019,9 +1060,37 @@ public final class Ui {
         }
     }
 
+    // ---------------------------------------------------------------- editor de personagem
+    private void charKey(int nav) {
+        int rows = Look.ROWS.length;
+        Look l = looks[charPlayer];
+        if (nav == K_UP) cursor = (cursor + rows) % (rows + 1);
+        else if (nav == K_DOWN) cursor = (cursor + 1) % (rows + 1);
+        else if ((nav == K_LEFT || nav == K_RIGHT || nav == K_OK) && cursor < rows) {
+            l.change(cursor, nav == K_LEFT ? -1 : 1);
+            renderer.setLooks(looks[0], looks[1]);
+        } else if (nav == K_OK) {
+            saveSettings();
+            if (twoPlayers && charPlayer == 0) {
+                charPlayer = 1;
+                cursor = 0;
+            } else {
+                go(MODE);
+                cursor = worldMode;
+            }
+        } else if (nav == K_BACK) {
+            saveSettings();
+            if (charPlayer == 1) {
+                charPlayer = 0;
+                cursor = rows;
+            } else go(MAIN);
+        }
+    }
+
     private void back() {
         switch (state) {
-            case WORLD: go(MAIN); cursor = worldMode; break;
+            case WORLD: go(MODE); cursor = worldMode; break;
+            case MODE: go(CHAR); charPlayer = twoPlayers ? 1 : 0; cursor = Look.ROWS.length; break;
             case CONFIRM: go(WORLD); break;
             case PAUSE: go(PLAY); break;
             default: break;
@@ -1029,7 +1098,11 @@ public final class Ui {
     }
 
     private void select(String s) {
-        if (s.equals("Modo Criativo") || s.equals("Modo Sobrevivência") || s.equals("Modo Parkour")) {
+        if (s.equals("1 Jogador") || s.equals("2 Jogadores")) {
+            twoPlayers = s.equals("2 Jogadores");
+            charPlayer = 0;
+            go(CHAR);
+        } else if (s.equals("Modo Criativo") || s.equals("Modo Sobrevivência") || s.equals("Modo Parkour")) {
             worldMode = s.equals("Modo Criativo") ? Game.CREATIVE : (s.equals("Modo Sobrevivência") ? Game.SURVIVAL : Game.PARKOUR);
             go(WORLD);
         } else if (s.equals("Como jogar")) {
@@ -1059,6 +1132,10 @@ public final class Ui {
         } else if (s.startsWith("Distância")) {
             setDistance((distIdx + 1) % DIST.length);
             saveSettings();
+        } else if (s.startsWith("Gráficos")) {
+            setGraphics(!Renderer.fancy);
+            saveSettings();
+            showToast(Renderer.fancy ? "Gráficos completos" : "Gráficos leves: mais rápido");
         } else if (s.startsWith("Música")) {
             musicOn = !musicOn;
             saveSettings();
@@ -1079,9 +1156,9 @@ public final class Ui {
     }
 
     private String[] quickOptions() {
-        if (game.parkour) return new String[]{"Pular", "Recomeçar", "Pausa"};
-        return game.creative ? new String[]{"Mochila", "Pular", game.flying ? "Parar de voar" : "Voar", "Pausa"}
-                : new String[]{"Mochila", "Pular", "Pausa"};
+        if (game.parkour) return new String[]{"Pular", "Câmera", "Recomeçar", "Pausa"};
+        return game.creative ? new String[]{"Mochila", "Pular", game.flying ? "Parar de voar" : "Voar", "Câmera", "Pausa"}
+                : new String[]{"Mochila", "Pular", "Câmera", "Pausa"};
     }
 
     private int quickCount() { return 9 + (game != null ? quickOptions().length : 3); }
@@ -1112,6 +1189,9 @@ public final class Ui {
             } else if (l.equals("Voar") || l.equals("Parar de voar")) {
                 go(PLAY);
                 ctl.toggleFly = true;
+            } else if (l.equals("Câmera")) {
+                go(PLAY);
+                toggleCamera();
             } else if (l.equals("Recomeçar")) {
                 game.restartParkour();
                 go(PLAY);
@@ -1338,6 +1418,15 @@ public final class Ui {
         if (state == LOADING && renderer.progress >= 1f) {
             state = PLAY;
             cursor = 0;
+            if (pendingP2) {
+                pendingP2 = false;
+                if (game.players < 2) {
+                    game.addPlayer();
+                    us[1] = new UState();
+                    showToast("Jogador 2: use o segundo controle");
+                }
+                return;
+            }
         }
         if (state == PLAY && game != null) {
             buildControls();
@@ -1424,6 +1513,12 @@ public final class Ui {
 
     /** Desenha o 3D: tela inteira, ou duas faixas (cima = jogador 1, baixo = jogador 2). */
     public void render(int w, int h) {
+        if (state == CHAR) {
+            renderer.frame(null, w, h, false);
+            int pw = (int) (w * 0.4f), ph = (int) (h * 0.82f);
+            renderer.preview(charPlayer, (int) (w * 0.57f), (h - ph) / 2, pw, ph, time);
+            return;
+        }
         if (coop() && state != LOADING) {
             int h2 = h / 2;
             // mesmo campo de visao horizontal da tela cheia, em faixas largas
@@ -1477,6 +1572,8 @@ public final class Ui {
         if (game != null && state != LOADING) drawHud(p, s);
         switch (state) {
             case MAIN: drawTitle(p, s); drawMenu(p, s, null, items(), p.height() * 0.52f); drawError(p, s); break;
+            case MODE: drawTitle(p, s); drawMenu(p, s, twoPlayers ? "2 jogadores: escolha o modo" : "Escolha o modo", items(), p.height() * 0.45f); break;
+            case CHAR: drawChar(p, s); break;
             case WORLD: drawTitle(p, s); drawMenu(p, s, worldMode == Game.CREATIVE ? "Modo Criativo"
                     : (worldMode == Game.SURVIVAL ? "Modo Sobrevivência" : "Modo Parkour"), items(), p.height() * 0.52f); break;
             case CONFIRM: drawTitle(p, s); drawMenu(p, s, "Apagar o mundo salvo?", items(), p.height() * 0.52f); break;
@@ -1493,6 +1590,31 @@ public final class Ui {
         if (state == HELP || state == REMAP) hit(0, 0, p.width(), p.height(), H_PANEL, 0);
         if (toastTime > 0 && toast.length() > 0 && (state == PLAY || state == INV || state == CONTAINER))
             banner(p, s, toast, state == PLAY ? p.height() * 0.22f : p.height() * 0.95f);
+    }
+
+    private void drawChar(Painter p, float s) {
+        float W = p.width(), H = p.height();
+        p.text((twoPlayers ? "Jogador " + (charPlayer + 1) + ": " : "") + "monte seu personagem", W * 0.3f, 62 * s, 36 * s,
+                charPlayer == 0 ? 0xFF7FD3FF : 0xFFFFB070, 1);
+        Look l = looks[charPlayer];
+        int rows = Look.ROWS.length;
+        float x = 40 * s, w = W * 0.52f, top = 92 * s, ih = (H - top - 120 * s) / (rows + 1), gap = 4 * s;
+        for (int i = 0; i <= rows; i++) {
+            float y = top + i * ih;
+            boolean f = i == cursor;
+            p.rect(x, y, w, ih - gap, f ? ACCENT : PANEL);
+            float fs = Math.min(24 * s, ih * 0.5f), ty = y + (ih - gap) * 0.5f + fs * 0.36f;
+            int col = f ? 0xFF1A1A1A : TEXT;
+            if (i < rows) {
+                p.text(Look.ROWS[i], x + 18 * s, ty, fs, f ? col : DIM, 0);
+                String v = l.value(i);
+                p.text(f ? "◀  " + v + "  ▶" : v, x + w - 18 * s, ty, fs, col, 2);
+            } else {
+                p.text(twoPlayers && charPlayer == 0 ? "Pronto: próximo jogador" : "Pronto", x + w / 2, ty, fs, col, 1);
+            }
+            hit(x, y, w, ih - gap, H_MENU, i);
+        }
+        p.text("▲▼ escolher   ◀▶ mudar   OK confirmar   Voltar sair", W * 0.3f, H - 40 * s, 20 * s, DIM, 1);
     }
 
     private void dim(Painter p) { p.rect(0, 0, p.width(), p.height(), 0x99000000); }
@@ -1884,6 +2006,7 @@ public final class Ui {
                     "  L1 / R1  trocar item",
                     "  Quadrado  mochila e criação",
                     "  Triângulo  voar (Criativo)",
+                    "  R3 ou Share  câmera atrás do personagem",
                     "  Options  pausa",
                     "  Botões trocados? Menu > Configurar controle",
                     "",

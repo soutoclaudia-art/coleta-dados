@@ -57,7 +57,14 @@ public final class Harness {
         }
         expect(itemErr == 0, "todos os itens validos tem nome e icone");
         shot("01_menu");
-        key(Ui.K_DOWN, false);
+        ui.point("1 Jogador");
+        key(Ui.K_OK, false);
+        expect(ui.state == Ui.CHAR, "1 jogador abre o editor de personagem");
+        shot("01b_personagem");
+        key(Ui.K_UP, false); // vai para "Pronto"
+        key(Ui.K_OK, false);
+        expect(ui.state == Ui.MODE, "pronto leva a escolha do modo");
+        toMode("Modo Sobrevivência");
         key(Ui.K_OK, false);
         shot("02_mundo");
         key(Ui.K_OK, false); // criar / continuar
@@ -250,7 +257,7 @@ public final class Harness {
         key(Ui.K_OK, false); // salvar e sair
         expect(ui.state == Ui.MAIN && ui.game == null, "voltou ao menu");
         frame();
-        key(Ui.K_DOWN, false);
+        toMode("Modo Sobrevivência");
         key(Ui.K_OK, false);
         key(Ui.K_OK, false); // continuar mundo
         while (ui.state == Ui.LOADING) frame();
@@ -265,6 +272,7 @@ public final class Harness {
         ui.onPause();
         ui.point("Salvar e sair");
         key(Ui.K_OK, false);
+        toMode("Modo Criativo");
         key(Ui.K_OK, false); // criativo
         key(Ui.K_OK, false);
         if (ui.state == Ui.CONFIRM) key(Ui.K_OK, false);
@@ -808,7 +816,7 @@ public final class Harness {
         ui.onPause();
         ui.point("Salvar e sair");
         key(Ui.K_OK, false);
-        ui.point("Modo Sobrevivência");
+        toMode("Modo Sobrevivência");
         key(Ui.K_OK, false);
         key(Ui.K_OK, false); // continuar
         while (ui.state == Ui.LOADING) frame();
@@ -881,7 +889,7 @@ public final class Harness {
         ui.point("Salvar e sair");
         pad(D1, Ui.AK_A);
         expect(ui.state == Ui.MAIN && !ui.coop(), "salvar e sair volta ao menu");
-        ui.point("Modo Sobrevivência");
+        toMode("Modo Sobrevivência");
         key(Ui.K_OK, false);
         key(Ui.K_OK, false);
         while (ui.state == Ui.LOADING) frame();
@@ -955,7 +963,7 @@ public final class Harness {
         ui.onPause();
         ui.point("Salvar e sair");
         key(Ui.K_OK, false);
-        ui.point("Modo Parkour");
+        toMode("Modo Parkour");
         key(Ui.K_OK, false);
         shot("30_parkour_menu");
         key(Ui.K_OK, false);
@@ -997,6 +1005,15 @@ public final class Harness {
         int bad = 0;
         System.out.printf("percurso: %d checkpoints, menor altura %d, chegada em (%d,%d,%d)%n", pk.checkpoints.size(), pk.minY, pk.goal[0], pk.goal[1], pk.goal[2]);
         expect(pk.checkpoints.size() == Parkour.JUMPS / Parkour.EVERY && bad == 0, "percurso completo");
+    }
+
+    /** Do menu principal ate a lista de modos (1 jogador, personagem padrao) e aponta o modo. */
+    static void toMode(String mode) {
+        ui.point("1 Jogador");
+        key(Ui.K_OK, false);
+        key(Ui.K_UP, false);
+        key(Ui.K_OK, false);
+        ui.point(mode);
     }
 
     static void expect(boolean ok, String what) {

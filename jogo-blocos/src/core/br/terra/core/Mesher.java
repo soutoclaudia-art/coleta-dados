@@ -421,6 +421,31 @@ public final class Mesher {
         return n;
     }
 
+    /** Caixa girada com um bloco do atlas por face (0 cima, 1 baixo, 2 +X, 3 -X, 4 +Z costas, 5 -Z frente). */
+    public static int box6(float[] a, int n, double ox, double oy, double oz, float yaw,
+                           float x0, float y0, float z0, float x1, float y1, float z1, int[] tiles, float bright, float light) {
+        float cy = (float) Math.cos(yaw), sy = (float) Math.sin(yaw);
+        for (int f = 0; f < 6; f++) {
+            int tl = tiles[f];
+            float u0 = (tl % Tex.PER_ROW) / 16f + EPS, v0 = (tl / Tex.PER_ROW) / 16f + EPS;
+            float u1 = u0 + 1 / 16f - 2 * EPS, v1 = v0 + 1 / 16f - 2 * EPS;
+            int[] cs = CORNERS[f];
+            for (int i = 0; i < 4; i++) {
+                float lx = cs[i * 3] == 1 ? x1 : x0;
+                float ly = cs[i * 3 + 1] == 1 ? y1 : y0;
+                float lz = cs[i * 3 + 2] == 1 ? z1 : z0;
+                float wx = lx * cy + lz * sy;
+                float wz = -lx * sy + lz * cy;
+                // na frente, u cresce da direita para a esquerda do personagem: espelha para o rosto ficar certo
+                float uu = UVU[i] == 0 ? u0 : u1;
+                if (f == 5 || f == 4) uu = UVU[i] == 0 ? u1 : u0;
+                n = vtx(a, n, (float) (ox + wx), (float) (oy + ly), (float) (oz + wz), uu, UVV[i] == 0 ? v0 : v1,
+                        SHADE[f] * bright, light);
+            }
+        }
+        return n;
+    }
+
     /** Quad livre: 4 pontos (x,y,z) em ordem, com a regiao (u0,v0)-(u1,v1) da textura. lt = ceu*16+bloco. */
     public static int quadPts(float[] a, int n, float[] p, float u0, float v0, float u1, float v1, float sh, float lt) {
         n = vtx(a, n, p[0], p[1], p[2], u0, v1, sh, lt);
