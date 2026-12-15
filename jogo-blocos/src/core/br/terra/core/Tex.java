@@ -605,21 +605,37 @@ public final class Tex {
         noise(PANTS, rgb(45, 55, 110), 0.1f);
 
         // 2.5: criaturas novas ------------------------------------------
-        noise(ARCHER_BODY, rgb(205, 200, 180), 0.08f);
-        for (int y = 2; y < 15; y += 3) for (int x = 3; x <= 12; x++) set(ARCHER_BODY, x, y, rgb(120, 115, 100));
-        noise(ARCHER_FACE, rgb(215, 210, 190), 0.06f);
-        for (int x = 3; x <= 5; x++) for (int y = 5; y <= 7; y++) set(ARCHER_FACE, x, y, rgb(30, 20, 40));
-        for (int x = 10; x <= 12; x++) for (int y = 5; y <= 7; y++) set(ARCHER_FACE, x, y, rgb(30, 20, 40));
-        set(ARCHER_FACE, 4, 6, rgb(255, 120, 40));
-        set(ARCHER_FACE, 11, 6, rgb(255, 120, 40));
-        for (int x = 4; x <= 11; x += 2) set(ARCHER_FACE, x, 11, rgb(60, 55, 50));
-        noise(BOOMER_BODY, rgb(70, 150, 60), 0.18f);
-        specks(BOOMER_BODY, rgb(40, 95, 35), 14, 2);
-        specks(BOOMER_BODY, rgb(230, 200, 60), 4, 1);
+        // Arqueiro Sombrio: capa com capuz cor de musgo escuro, rosto na sombra com olhos acesos
+        int cloak = rgb(52, 70, 58);
+        noise(ARCHER_BODY, cloak, 0.1f);
+        for (int y = 0; y < 16; y++) {
+            set(ARCHER_BODY, 7, y, shade(cloak, 0.7f));
+            if (y % 5 == 2) for (int x = 2; x <= 13; x++) set(ARCHER_BODY, x, y, shade(cloak, 0.82f));
+        }
+        for (int x = 0; x < 16; x++) set(ARCHER_BODY, x, 15, rgb(150, 120, 60));
+        noise(ARCHER_FACE, cloak, 0.08f);
+        for (int x = 3; x <= 12; x++) for (int y = 4; y <= 13; y++) set(ARCHER_FACE, x, y, rgb(14, 12, 18));
+        for (int x = 4; x <= 6; x++) set(ARCHER_FACE, x, 8, rgb(255, 150, 40));
+        for (int x = 9; x <= 11; x++) set(ARCHER_FACE, x, 8, rgb(255, 150, 40));
+        set(ARCHER_FACE, 5, 7, rgb(255, 210, 120));
+        set(ARCHER_FACE, 10, 7, rgb(255, 210, 120));
+        // Estourao: cabaca laranja com gomos e rosto entalhado
+        int gourd = rgb(226, 120, 36);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) {
+                float f = 0.92f + rnd.nextFloat() * 0.1f;
+                if (x % 5 == 0) f *= 0.72f;
+                set(BOOMER_BODY, x, y, shade(gourd, f));
+            }
         copy(BOOMER_BODY, BOOMER_FACE);
-        for (int x = 3; x <= 6; x++) for (int y = 4; y <= 7; y++) set(BOOMER_FACE, x, y, rgb(20, 25, 15));
-        for (int x = 9; x <= 12; x++) for (int y = 4; y <= 7; y++) set(BOOMER_FACE, x, y, rgb(20, 25, 15));
-        for (int x = 6; x <= 9; x++) for (int y = 8; y <= 13; y++) if (y >= 10 || (x >= 7 && x <= 8)) set(BOOMER_FACE, x, y, rgb(20, 25, 15));
+        int glow = rgb(255, 236, 90);
+        for (int k = 0; k < 3; k++) {
+            for (int x = 3 + k; x <= 5 - k + 2; x++) set(BOOMER_FACE, x, 5 + k, glow);
+            for (int x = 9 + k; x <= 11 - k + 2; x++) set(BOOMER_FACE, x, 5 + k, glow);
+        }
+        for (int x = 3; x <= 12; x++) set(BOOMER_FACE, x, 11, glow);
+        for (int x = 4; x <= 11; x += 2) set(BOOMER_FACE, x, 12, glow);
+        for (int x = 5; x <= 11; x += 2) set(BOOMER_FACE, x, 10, glow);
         noise(CHICKEN_BODY, rgb(245, 245, 240), 0.05f);
         copy(CHICKEN_BODY, CHICKEN_FACE);
         set(CHICKEN_FACE, 4, 5, rgb(15, 15, 15));

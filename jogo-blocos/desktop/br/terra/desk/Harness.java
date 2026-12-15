@@ -457,16 +457,19 @@ public final class Harness {
         g.mobs.add(c1);
         g.mobs.add(c2);
         give(g, 2, Items.WHEAT_ITEM, 4);
+        int wheat0 = g.inv.total(Items.WHEAT_ITEM);
         g.forceMobTarget(c1);
         g.useNow();
         g.forceMobTarget(c2);
         g.useNow();
+        System.out.printf("apos alimentar: amor %.1f / %.1f, trigo=%d, criaturas=%d%n", c1.loveTime, c2.loveTime, g.inv.total(Items.WHEAT_ITEM), g.mobs.size());
         int babies = 0;
         for (int i = 0; i < 240 && babies == 0; i++) {
             frame();
             for (int k = 0; k < g.mobs.size(); k++) if (g.mobs.get(k).baby) babies++;
         }
-        expect(babies == 1 && g.inv.total(Items.WHEAT_ITEM) == 2, "capivaras com trigo têm filhote");
+        System.out.printf("filhotes=%d, c1 na lista=%b c2=%b, amor %.1f/%.1f%n", babies, g.mobs.contains(c1), g.mobs.contains(c2), c1.loveTime, c2.loveTime);
+        expect(babies == 1 && g.inv.total(Items.WHEAT_ITEM) == wheat0 - 2, "capivaras com trigo têm filhote");
         // criaturas novas lado a lado (captura)
         g.mobs.add(new Mob(Mob.CHICKEN, px + 3.5, ty, pz + 1.5));
         Mob arch = new Mob(Mob.ARCHER, px + 4.2, ty, pz - 3.0), boom = new Mob(Mob.BOOMER, px + 4.2, ty, pz + 3.2);

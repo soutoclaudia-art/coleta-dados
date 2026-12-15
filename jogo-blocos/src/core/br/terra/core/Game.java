@@ -599,7 +599,10 @@ public final class Game {
         }
 
         // correr: L3 liga; para ao soltar o analogico para frente, agachar, nadar ou com fome baixa
-        if (c.sprintToggle) p.sprinting = !p.sprinting;
+        if (c.sprintToggle) {
+            c.sprintToggle = false;
+            p.sprinting = !p.sprinting;
+        }
         if (c.sprintHold) p.sprinting = true;
         boolean hungry = !creative && !parkour && food <= 6;
         if (c.moveF < 0.4f || p.inWater || hungry || flying) p.sprinting = false;
