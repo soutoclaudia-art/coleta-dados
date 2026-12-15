@@ -45,6 +45,17 @@ public final class Harness {
             public boolean deviceConnected(int id) { return true; }
         }, r);
 
+        // todos os ids de item: nome, icone e propriedades sem excecao
+        int itemErr = 0;
+        for (int id = -1; id <= 200; id++) {
+            try {
+                String nm = Items.name(id);
+                int ic = Items.icon(id);
+                Items.maxStack(id); Items.toolType(id); Items.toolTier(id); Items.maxDurability(id); Items.armorPoints(id);
+                if (Items.valid(id) && ("?".equals(nm) || ic < 0 || ic >= 256)) { itemErr++; System.out.println("    item invalido " + id + " " + nm + " " + ic); }
+            } catch (Throwable t) { itemErr++; System.out.println("    erro item " + id + ": " + t); }
+        }
+        expect(itemErr == 0, "todos os itens validos tem nome e icone");
         shot("01_menu");
         key(Ui.K_DOWN, false);
         key(Ui.K_OK, false);
@@ -270,6 +281,17 @@ public final class Harness {
         key(Ui.K_FF, false);
         key(Ui.K_DOWN, false);
         key(Ui.K_RIGHT, false);
+        // percorre a paleta inteira em zigue-zague, desenhando cada item selecionado
+        int paletteErr = 0;
+        for (int row = 0; row < 30; row++) {
+            int dir = row % 2 == 0 ? Ui.K_RIGHT : Ui.K_LEFT;
+            for (int k = 0; k < 8; k++) {
+                try { key(dir, false); drawUi(); } catch (Throwable t) { paletteErr++; System.out.println("    erro paleta: " + t); }
+            }
+            try { key(Ui.K_DOWN, false); drawUi(); } catch (Throwable t) { paletteErr++; System.out.println("    erro paleta: " + t); }
+        }
+        expect(paletteErr == 0 && ui.state == Ui.INV, "paleta inteira sem erro");
+        for (int row = 0; row < 30; row++) key(Ui.K_UP, false);
         key(Ui.K_OK, false);
         shot("19_paleta");
         key(Ui.K_BACK, false);

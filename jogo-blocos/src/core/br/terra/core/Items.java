@@ -11,12 +11,17 @@ public final class Items {
     public static final int ARMOR_BASE = 140;
     public static final int LAST = 151;
 
+    /** Ultima ferramenta valida: 4 tipos x 4 niveis. Os ids 136..139 nao existem. */
+    public static final int TOOL_LAST = TOOL_BASE + 15;
+
+    public static boolean isTool(int id) { return id >= TOOL_BASE && id <= TOOL_LAST; }
+
     public static int tool(int type, int tier) { return TOOL_BASE + type * 4 + (tier - 1); }
 
     public static int armor(int material, int piece) { return ARMOR_BASE + material * 4 + piece; }
 
     public static boolean valid(int id) {
-        return (id > 0 && id < Blocks.COUNT) || (id >= STICK && id <= HOE) || (id >= TOOL_BASE && id <= LAST);
+        return (id > 0 && id < Blocks.COUNT) || (id >= STICK && id <= HOE) || isTool(id) || isArmor(id);
     }
 
     public static boolean isBlock(int id) { return id > 0 && id < Blocks.COUNT; }
@@ -34,6 +39,7 @@ public final class Items {
         if (id <= 0) return "Mão vazia";
         if (isBlock(id)) return Blocks.NAME[id];
         if (id >= TOOL_BASE && id < ARMOR_BASE) {
+            if (!isTool(id)) return "?";
             int k = id - TOOL_BASE;
             return TOOL_TYPE[k / 4] + " " + TIER[k % 4];
         }
@@ -73,7 +79,7 @@ public final class Items {
             if (Blocks.FRONT[id] >= 0) return Blocks.FRONT[id];
             return Blocks.SIDE[id];
         }
-        if (id >= TOOL_BASE && id < ARMOR_BASE) return Tex.I_TOOLS + (id - TOOL_BASE);
+        if (id >= TOOL_BASE && id < ARMOR_BASE) return isTool(id) ? Tex.I_TOOLS + (id - TOOL_BASE) : Tex.I_STICK;
         if (id >= ARMOR_BASE && id <= LAST) return Tex.I_ARMOR + (id - ARMOR_BASE);
         switch (id) {
             case STICK: return Tex.I_STICK;
@@ -104,7 +110,7 @@ public final class Items {
     }
 
     public static int toolType(int id) {
-        if (id < TOOL_BASE || id >= ARMOR_BASE) return Blocks.TOOL_NONE;
+        if (!isTool(id)) return Blocks.TOOL_NONE;
         switch ((id - TOOL_BASE) / 4) {
             case 0: return Blocks.TOOL_PICK;
             case 1: return Blocks.TOOL_AXE;
