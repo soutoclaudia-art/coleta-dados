@@ -173,8 +173,11 @@ function limpaUrls() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
 
 async function atualizaBarra() {
   const on = navigator.onLine; $('#net').textContent = on ? 'Com sinal' : 'Sem sinal'; $('#net').className = 'pill ' + (on ? 'on' : 'off');
-  const its = await all('itens'); const ocs = await all('ocorrencias');
-  const n = its.filter(i => !i.enviado).length + ocs.filter(o => o.dadosSujos).length + JSON.parse(localStorage.getItem('lixoDrive') || '[]').length;
+  const ocs = await all('ocorrencias'), ids = new Set(ocs.map(o => o.id)); let its = await all('itens');
+  // item sem ocorrência (sobrou de ocorrência excluída): apaga, não conta como pendência
+  const orfaos = its.filter(i => !ids.has(i.ocId)); if (orfaos.length && !sincronizando) { for (const i of orfaos) await del('itens', i.id); its = its.filter(i => ids.has(i.ocId)); }
+  const nLixo = JSON.parse(localStorage.getItem('lixoDrive') || '[]').length;
+  const n = its.filter(i => !i.enviado).length + ocs.filter(o => o.dadosSujos).length + nLixo;
   // idade = desde que o item entrou no celular (salvoEm), NÃO a data da foto: foto da galeria ou importada pode ter data de dias atrás sem estar parada
   for (const i of its) if (!i.enviado && !i.salvoEm) { i.salvoEm = Date.now(); await put('itens', i); }
   const velho = its.filter(i => !i.enviado).reduce((m, i) => Math.min(m, i.salvoEm || Date.now()), Date.now());
@@ -185,6 +188,7 @@ async function atualizaBarra() {
   if (n && horas >= 6) { const por = {}; its.filter(i => !i.enviado).forEach(i => { por[i.ocId] = (por[i.ocId] || 0) + 1; });
     const onde = Object.entries(por).map(([id, k]) => { const o = ocs.find(x => x.id === id); return `${o ? nomePasta(o) : id}: ${k}`; }).join('; ');
     AV.textContent = `Atenção: ${its.filter(i => !i.enviado).length} foto(s)/áudio(s) no celular há ${horas} h sem ir para o Drive${onde ? ' (' + onde + ')' : ''}. Se o celular for limpo, eles se perdem. Toque em "Enviar ao Drive" quando tiver sinal.`; }
+  else if (n && n === nLixo && syncEstado === 'falhou') AV.textContent = `Só falta apagar ${nLixo} arquivo(s) no Drive (você excluiu "do Drive também"). Toque em "Entrar e enviar" quando tiver sinal.`;
   else if (n && syncEstado === 'falhou') AV.textContent = 'Tudo salvo no celular. Para mandar ao Drive, toque em "Entrar e enviar" quando tiver sinal.';
   AV.classList.toggle('hide', !AV.textContent);
   if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Enviar ao Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && (syncEstado === 'falhou' || horas >= 6)); }
@@ -683,6 +687,7 @@ function limpaCom(t) { const u = (t || '').toUpperCase().normalize('NFD').replac
   return u.replace(/[^A-Z0-9-]/g, ''); }
 async function novoItem(cat, blob, mime, ext, quando, bloco, extra) {
   const ocId = (extra && extra.ocId) || (ocAtual && ocAtual.id); if (!ocId) return;
+  if (!(await get('ocorrencias', ocId))) return; // ocorrência já excluída
   const d = quando || new Date(); const its = await itensDe(ocId); bloco = bloco || null;
   const seq = its.filter(i => i.cat === cat && blocoDe(i) === bloco).length + 1;
   let nome = `${bloco ? bloco + '_' : ''}${cat}_${pad(seq)}_${hhmmss(d)}.${ext}`;
@@ -820,7 +825,9 @@ async function apagaOc(id) {
   const its = await itensDe(id); const p = its.filter(i => !i.enviado).length;
   const nome = nomePasta(o);
   if (!await confirma(p ? `Excluir "${nome}" do celular?\n\nATENÇÃO: ${p} item(ns) ainda NÃO foram enviados ao Drive e serão perdidos.` : `Excluir "${nome}" do celular?\n\nO que já está no Drive continua lá.`)) return false;
-  for (const i of its) await del('itens', i.id); await del('ocorrencias', id); toast('Ocorrência excluída do celular'); return true;
+  for (const i of its) await del('itens', i.id); await del('ocorrencias', id);
+  try { const inf = await get('meta', 'ra:info'); if (inf && inf.ocId === id) await limpaRascunho(); } catch (e) {}
+  toast('Ocorrência excluída do celular'); atualizaBarra(); return true;
 }
 $('#bApagaOc').onclick = async () => { if (await apagaOc(ocAtual.id)) telaHome(); };
 // segurar e arrastar para a direita na lista = excluir (com confirmação)
@@ -912,7 +919,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v71', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v72', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
