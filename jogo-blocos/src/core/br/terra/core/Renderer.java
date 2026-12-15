@@ -420,6 +420,12 @@ public final class Renderer {
         skyR = lerp(0.02f, 0.45f, (day - 0.25f) / 0.75f);
         skyG = lerp(0.03f, 0.72f, (day - 0.25f) / 0.75f);
         skyB = lerp(0.09f, 1.00f, (day - 0.25f) / 0.75f);
+        if (g.rainLevel > 0) {
+            float k = g.rainLevel * 0.45f, gray = (skyR + skyG + skyB) / 3 * 0.85f;
+            skyR += (gray - skyR) * k;
+            skyG += (gray - skyG) * k;
+            skyB += (gray - skyB) * k;
+        }
         if (under) {
             skyR = 0.10f * day;
             skyG = 0.25f * day;
@@ -509,6 +515,7 @@ public final class Renderer {
             n = ensureDyn(n, per);
             n = dropMesh(g, g.drops.get(i), n, cx, cy, cz);
         }
+        n = bobberMesh(g, n, cx, cy, cz);
         for (int i = 0; i < g.arrows.size(); i++) {
             n = ensureDyn(n, per);
             Arrow a = g.arrows.get(i);
@@ -538,6 +545,7 @@ public final class Renderer {
             n = ensureDyn(n, 24 * 4 * Mesher.FLOATS);
             n = outline(g, n, cx, cy, cz);
         }
+        n = fishingLines(g, n, cx, cy, cz);
         if (n > 0) {
             gl.uniform3f(uOffset, 0, 0, 0);
             gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
@@ -573,6 +581,17 @@ public final class Renderer {
             drawQuads(c.wvbo, c.wquads);
         }
         gl.uniform1f(uWave, 0f);
+        if (g.rainLevel > 0.02f && !under) {
+            int rn = rainMesh(g, 0, cx, cy, cz);
+            if (rn > 0) {
+                gl.uniform1f(uAlpha, 0.55f);
+                gl.uniform3f(uOffset, 0, 0, 0);
+                gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
+                gl.bufferData(GL.ARRAY_BUFFER, floats(dyn, rn), rn * 4, GL.STREAM_DRAW);
+                bindVertexArrays(0);
+                gl.drawElements(GL.TRIANGLES, rn / (Mesher.FLOATS * 4) * 6, GL.UNSIGNED_SHORT, 0);
+            }
+        }
         gl.depthMask(true);
         gl.disable(GL.BLEND);
         if (!g.thirdPerson && !g.playerDead(g.cur)) drawHand(g, far);
@@ -809,28 +828,147 @@ public final class Renderer {
         return Mesher.sprite(dyn, n, ox, oy, oz, g.p.yaw, 0.38f, Items.icon(it), lt);
     }
 
+    private float ms = 1;
+
+    /** Caixa de criatura com a escala atual (filhotes menores). */
+    private int mbox(int n, double ox, double oy, double oz, float yaw, float x0, float y0, float z0,
+                     float x1, float y1, float z1, int tile, int front, float bright, float lt) {
+        return Mesher.box(dyn, n, ox, oy, oz, yaw, x0 * ms, y0 * ms, z0 * ms, x1 * ms, y1 * ms, z1 * ms, tile, front, bright, lt);
+    }
+
     private int mobMesh(Game g, Mob m, int n, double cx, double cy, double cz) {
         double ox = m.x - cx, oy = m.y - cy, oz = m.z - cz;
         float lt = lightAt(g, m.x, m.y + m.h * 0.6, m.z);
         float light = m.hurtTime > 0 ? 2f : 1f;
         float leg = (float) Math.sin(m.walkAnim) * 0.08f;
-        if (m.type == Mob.CAPY) {
-            int fur = Tex.CAPY_FUR;
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.32f, 0.22f, -0.42f, 0.32f, 0.72f, 0.42f, fur, fur, light, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.22f, 0.42f, -0.78f, 0.22f, 0.82f, -0.36f, fur, Tex.CAPY_FACE, light, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.28f, 0f, -0.34f + leg, -0.12f, 0.24f, -0.18f + leg, fur, fur, light, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.12f, 0f, -0.34f - leg, 0.28f, 0.24f, -0.18f - leg, fur, fur, light, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.28f, 0f, 0.18f - leg, -0.12f, 0.24f, 0.34f - leg, fur, fur, light, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.12f, 0f, 0.18f + leg, 0.28f, 0.24f, 0.34f + leg, fur, fur, light, lt);
-        } else {
-            int b = Tex.SHADOW_BODY;
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.28f, 0.75f, -0.17f, 0.28f, 1.45f, 0.17f, b, b, light, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.26f, 1.45f, -0.26f, 0.26f, 1.95f, 0.26f, b, Tex.SHADOW_FACE, 2f, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.25f, 0f, -0.1f + leg, -0.03f, 0.75f, 0.1f + leg, b, b, light, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.03f, 0f, -0.1f - leg, 0.25f, 0.75f, 0.1f - leg, b, b, light, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.42f, 0.8f, -0.1f, -0.28f, 1.4f, 0.1f, b, b, light, lt);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.28f, 0.8f, -0.1f, 0.42f, 1.4f, 0.1f, b, b, light, lt);
+        ms = m.baby ? 0.55f : 1f;
+        float y = m.yaw;
+        switch (m.type) {
+            case Mob.CAPY: {
+                int fur = Tex.CAPY_FUR;
+                n = mbox(n, ox, oy, oz, y, -0.32f, 0.22f, -0.42f, 0.32f, 0.72f, 0.42f, fur, fur, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.22f, 0.42f, -0.78f, 0.22f, 0.82f, -0.36f, fur, Tex.CAPY_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.28f, 0f, -0.34f + leg, -0.12f, 0.24f, -0.18f + leg, fur, fur, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.12f, 0f, -0.34f - leg, 0.28f, 0.24f, -0.18f - leg, fur, fur, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.28f, 0f, 0.18f - leg, -0.12f, 0.24f, 0.34f - leg, fur, fur, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.12f, 0f, 0.18f + leg, 0.28f, 0.24f, 0.34f + leg, fur, fur, light, lt);
+                break;
+            }
+            case Mob.CHICKEN: {
+                int b = Tex.CHICKEN_BODY, yl = Tex.C_YELLOW;
+                float flap = m.onGround ? 0 : (float) Math.abs(Math.sin(clock * 20)) * 0.12f;
+                n = mbox(n, ox, oy, oz, y, -0.2f, 0.25f, -0.25f, 0.2f, 0.6f, 0.25f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.13f, 0.5f, -0.42f, 0.13f, 0.82f, -0.2f, b, Tex.CHICKEN_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.06f, 0.6f, -0.52f, 0.06f, 0.68f, -0.42f, yl, yl, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f, 0.32f + flap, -0.18f, -0.2f, 0.55f + flap, 0.18f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.2f, 0.32f + flap, -0.18f, 0.25f, 0.55f + flap, 0.18f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.12f, 0f, -0.03f + leg, -0.06f, 0.25f, 0.03f + leg, yl, yl, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.06f, 0f, -0.03f - leg, 0.12f, 0.25f, 0.03f - leg, yl, yl, light, lt);
+                break;
+            }
+            case Mob.ARCHER: {
+                int b = Tex.ARCHER_BODY;
+                n = mbox(n, ox, oy, oz, y, -0.22f, 0.75f, -0.12f, 0.22f, 1.45f, 0.12f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.24f, 1.45f, -0.24f, 0.24f, 1.93f, 0.24f, b, Tex.ARCHER_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.18f, 0f, -0.06f + leg, -0.06f, 0.75f, 0.06f + leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.06f, 0f, -0.06f - leg, 0.18f, 0.75f, 0.06f - leg, b, b, light, lt);
+                // bracos esticados segurando o arco
+                n = mbox(n, ox, oy, oz, y, -0.34f, 1.25f, -0.6f, -0.22f, 1.37f, 0f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.22f, 1.25f, -0.6f, 0.34f, 1.37f, 0f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.3f, 1.0f, -0.66f, 0.3f, 1.62f, -0.6f, Tex.LOG_SIDE, Tex.LOG_SIDE, light, lt);
+                break;
+            }
+            case Mob.BOOMER: {
+                int b = Tex.BOOMER_BODY;
+                float sw = 1 + m.fuse * 0.12f;
+                if (m.fuse > 0 && ((int) (m.fuse * 8) & 1) == 0) light = 2f;
+                n = mbox(n, ox, oy, oz, y, -0.26f * sw, 0.45f, -0.18f * sw, 0.26f * sw, 1.15f * sw, 0.18f * sw, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f * sw, 1.1f * sw, -0.25f * sw, 0.25f * sw, 1.6f * sw, 0.25f * sw, b, Tex.BOOMER_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f, 0f, -0.34f + leg, -0.03f, 0.45f, -0.14f + leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.03f, 0f, -0.34f - leg, 0.25f, 0.45f, -0.14f - leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f, 0f, 0.14f - leg, -0.03f, 0.45f, 0.34f - leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.03f, 0f, 0.14f + leg, 0.25f, 0.45f, 0.34f + leg, b, b, light, lt);
+                break;
+            }
+            default: {
+                int b = Tex.SHADOW_BODY;
+                n = mbox(n, ox, oy, oz, y, -0.28f, 0.75f, -0.17f, 0.28f, 1.45f, 0.17f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.26f, 1.45f, -0.26f, 0.26f, 1.95f, 0.26f, b, Tex.SHADOW_FACE, 2f, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f, 0f, -0.1f + leg, -0.03f, 0.75f, 0.1f + leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.03f, 0f, -0.1f - leg, 0.25f, 0.75f, 0.1f - leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.42f, 0.8f, -0.1f, -0.28f, 1.4f, 0.1f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.28f, 0.8f, -0.1f, 0.42f, 1.4f, 0.1f, b, b, light, lt);
+            }
         }
+        ms = 1;
+        return n;
+    }
+
+    /** Boia e linha de pesca dos jogadores. */
+    private int bobberMesh(Game g, int n, double cx, double cy, double cz) {
+        for (int j = 0; j < g.players; j++) {
+            Entity e = g.playerEntity(j);
+            if (!e.fishing) continue;
+            n = ensureDyn(n, 6 * 4 * Mesher.FLOATS);
+            double by = e.bobY + (e.fishBite > 0 ? -0.18 : Math.sin(clock * 3) * 0.03);
+            float lt = lightAt(g, e.bobX, e.bobY + 0.5, e.bobZ);
+            n = Mesher.box(dyn, n, e.bobX - cx, by - cy, e.bobZ - cz, 0, -0.07f, 0f, -0.07f, 0.07f, 0.08f, 0.07f,
+                    Tex.C_WHITE, Tex.C_WHITE, 1f, lt);
+            n = Mesher.box(dyn, n, e.bobX - cx, by - cy, e.bobZ - cz, 0, -0.07f, 0.08f, -0.07f, 0.07f, 0.16f, 0.07f,
+                    Tex.C_RED, Tex.C_RED, 1f, lt);
+        }
+        return n;
+    }
+
+    /** Linhas das varas de pesca (desenhadas junto com o contorno). */
+    private int fishingLines(Game g, int n, double cx, double cy, double cz) {
+        float u = (Tex.C_WHITE % 16) / 16f + 0.03f, v = (Tex.C_WHITE / 16) / 16f + 0.03f;
+        for (int j = 0; j < g.players; j++) {
+            Entity e = g.playerEntity(j);
+            if (!e.fishing) continue;
+            n = ensureDyn(n, 2 * Mesher.FLOATS);
+            float yaw = e.yaw;
+            double hx = e.x - Math.sin(yaw) * 0.6 + Math.cos(yaw) * 0.35, hz = e.z - Math.cos(yaw) * 0.6 - Math.sin(yaw) * 0.35;
+            double hy = e.y + (j == g.cur && !g.thirdPerson ? 1.3 : 1.7);
+            double[] pts = {hx, hy, hz, e.bobX, e.bobY + 0.16, e.bobZ};
+            for (int k = 0; k < 2; k++) {
+                dyn[n++] = (float) (pts[k * 3] - cx);
+                dyn[n++] = (float) (pts[k * 3 + 1] - cy);
+                dyn[n++] = (float) (pts[k * 3 + 2] - cz);
+                dyn[n++] = u;
+                dyn[n++] = v;
+                dyn[n++] = 0.6f;
+                dyn[n++] = 0f;
+            }
+        }
+        return n;
+    }
+
+    /** Chuva (ou neve) em colunas em volta da camera, so onde o ceu esta aberto. */
+    private int rainMesh(Game g, int n, double cx, double cy, double cz) {
+        int bx = (int) Math.floor(cx), bz = (int) Math.floor(cz);
+        int R = 7;
+        for (int dz = -R; dz <= R; dz++)
+            for (int dx = -R; dx <= R; dx++) {
+                if (dx * dx + dz * dz > R * R) continue;
+                int x = bx + dx, z = bz + dz;
+                long hsh = (x * 73856093L) ^ (z * 19349663L);
+                float r = ((hsh >>> 8) & 1023) / 1023f;
+                if (r > g.rainLevel * 0.55f) continue;
+                int bio = g.world.gen.biome(x, z);
+                if (bio == WorldGen.DESERT) continue;
+                boolean snow = bio == WorldGen.SNOWY;
+                int top = g.world.top(x, z);
+                double y0 = Math.max(top + 1, cy - 4), y1 = cy + 6;
+                if (y0 >= y1) continue;
+                float speed = snow ? 1.5f : 9f;
+                double off = ((clock * speed + r * 10) % 1.5);
+                for (double yy = y1 - off; yy > y0; yy -= 1.5) {
+                    n = ensureDyn(n, 4 * Mesher.FLOATS);
+                    n = Mesher.particle(dyn, n, x + 0.5 - cx + (r - 0.5) * 0.6, yy - cy, z + 0.5 - cz + (r - 0.5) * 0.6,
+                            g.p.yaw, 1.2f, snow ? Tex.SNOWFLAKE : Tex.RAIN, 0, 0, true, 0.9f, 15 * 16);
+                }
+            }
         return n;
     }
 
@@ -838,7 +976,7 @@ public final class Renderer {
     private int playerMesh(Game g, int j, int n, double cx, double cy, double cz) {
         Entity e = g.playerEntity(j);
         if (g.playerDead(j)) return n;
-        double ox = e.x - cx, oy = e.y - cy, oz = e.z - cz;
+        double ox = e.x - cx, oy = e.y - cy - (e.sneaking ? 0.18 : 0), oz = e.z - cz;
         float lt = lightAt(g, e.x, e.y + 1.2, e.z);
         float speed = (float) Math.sqrt(e.vx * e.vx + e.vz * e.vz);
         walk[j] += speed * 0.05f;

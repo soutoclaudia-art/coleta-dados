@@ -52,6 +52,9 @@ public final class Game {
     public boolean thirdPerson;
     public int selected;
     public double time = 60; // comeca de manha
+    /** Clima: tempo ate a proxima troca, chovendo agora e intensidade visual (0..1). */
+    public float weatherTime = 700, rainLevel;
+    public boolean raining;
     public int food = 20;
     public boolean dead;
     public double spawnX, spawnY, spawnZ;
@@ -425,7 +428,7 @@ public final class Game {
     // ---------------------------------------------------------------- consultas
     public int selectedItem() { return inv.id[selected]; }
 
-    public double eyeY() { return p.y + EYE; }
+    public double eyeY() { return p.y + EYE - (p.sneaking ? 0.2 : 0); }
 
     public double lookX() { return -Math.sin(p.yaw) * Math.cos(pitch); }
 
@@ -478,6 +481,7 @@ public final class Game {
     public void update(float dt, Controls[] cs) {
         if (dt > 0.1f) dt = 0.1f;
         if (!parkour) time += dt;
+        weatherTick(dt);
         tickContainers(dt);
         int n = Math.min(players, cs.length);
         for (int i = 0; i < n; i++) {
@@ -521,6 +525,7 @@ public final class Game {
         p.yaw -= c.lookDX;
         pitch += c.lookDY;
         c.lookDX = c.lookDY = 0;
+        if (c.aimAssist && !parkour) aimAssist(dt, c);
         if (pitch > 1.55f) pitch = 1.55f;
         if (pitch < -1.55f) pitch = -1.55f;
         if (p.yaw > Math.PI * 2) p.yaw -= Math.PI * 2;
@@ -562,6 +567,12 @@ public final class Game {
         return false;
     }
 
+    /** Existe chao solido logo abaixo da caixa do jogador nessa posicao? */
+    private boolean supported(double x, double z) {
+        double hw = p.w / 2 - 0.05;
+        return p.collides(world, x - hw, p.y - 0.55, z - hw, x + hw, p.y + 0.01, z + hw);
+    }
+
     private void movePlayer(float dt, Controls c) {
         double sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
         double fx = -sy, fz = -cy;   // frente
@@ -587,7 +598,17 @@ public final class Game {
             return;
         }
 
-        double speed = p.inWater ? 2.2 : (parkour ? 4.8 : 4.4);
+        // correr: L3 liga; para ao soltar o analogico para frente, agachar, nadar ou com fome baixa
+        if (c.sprintToggle) p.sprinting = !p.sprinting;
+        if (c.sprintHold) p.sprinting = true;
+        boolean hungry = !creative && !parkour && food <= 6;
+        if (c.moveF < 0.4f || p.inWater || hungry || flying) p.sprinting = false;
+        // agachar: Bola no chao (fora de escada e agua)
+        p.sneaking = c.down && p.onGround && !p.onLadder && !p.inWater && !flying;
+        if (p.sneaking) p.sprinting = false;
+        double speed = p.inWater ? 2.2 : (parkour ? 4.8 : 4.3);
+        if (p.sprinting) speed *= 1.3;
+        if (p.sneaking) speed *= 0.3;
         p.vx = mx * speed + kx;
         p.vz = mz * speed + kz;
         kx *= Math.max(0, 1 - dt * 6);
@@ -613,7 +634,13 @@ public final class Game {
         }
         double oldX = p.x, oldZ = p.z;
         boolean wasGround = p.onGround;
-        p.move(world, p.vx * dt, p.vy * dt, p.vz * dt);
+        double dmx = p.vx * dt, dmz = p.vz * dt;
+        if (p.sneaking && p.vy <= 0) {
+            // agachado nao cai da beirada: corta o eixo que tiraria o chao de baixo dos pes
+            if (!supported(p.x + dmx, p.z)) dmx = 0;
+            if (!supported(p.x + dmx, p.z + dmz)) dmz = 0;
+        }
+        p.move(world, dmx, p.vy * dt, dmz);
 
         // pulo automatico para degraus de 1 bloco
         if (p.hitH && wasGround && len > 0.1 && !p.inWater && !p.onLadder) {
@@ -698,7 +725,7 @@ public final class Game {
         if (c.primary) {
             if (targetMob != null) {
                 if (attackCd <= 0) {
-                    attack(targetMob, Items.damage(held), 1);
+                    meleeHit(targetMob, held);
                     attackCd = 0.45f;
                     swingT = 0;
                     if (!creative && Items.maxDurability(held) > 0)
@@ -747,6 +774,7 @@ public final class Game {
             c.secondaryPresses--;
             useItem(selectedItem());
         }
+        fishTick(dt);
     }
 
     /** Intervalo minimo entre golpes segurando o botao (s). */
@@ -797,6 +825,10 @@ public final class Game {
     private int dropOf(int b, int meta) {
         switch (b) {
             case Blocks.GRASS: return Blocks.DIRT;
+            case Blocks.SNOW_GRASS: return Blocks.DIRT;
+            case Blocks.SWAMP_GRASS: return Blocks.DIRT;
+            case Blocks.ICE: return 0;
+            case Blocks.DEAD_BUSH: return rnd.nextFloat() < 0.5f ? Items.STICK : 0;
             case Blocks.FARMLAND: return Blocks.DIRT;
             case Blocks.STONE: return Blocks.COBBLE;
             case Blocks.COAL_ORE: return Items.COAL;
@@ -905,6 +937,12 @@ public final class Game {
         sfx(Audio.breakFor(b));
         burst(b, hit.x, hit.y, hit.z);
         removeBlock(hit.x, hit.y, hit.z, harvest);
+        if (harvest) {
+            if (b == Blocks.COAL_ORE) addXp(1);
+            else if (b == Blocks.IRON_ORE) addXp(2);
+            else if (b == Blocks.GOLD_ORE) addXp(3);
+            else if (b == Blocks.DIAMOND_ORE) addXp(7);
+        }
         if (survival && !creative && Items.maxDurability(held) > 0 && Items.toolType(held) != Blocks.TOOL_NONE
                 && Blocks.HARD[b] > 0) wearHeld(Items.toolType(held) == Blocks.TOOL_SWORD ? 2 : 1);
     }
@@ -913,7 +951,7 @@ public final class Game {
     private void burst(int b, int x, int y, int z) {
         if (!particlesOn || b <= 0 || b >= Blocks.COUNT) return;
         int tile = Blocks.SHAPE[b] == Blocks.S_CROSS || b == Blocks.TORCH ? Blocks.TOP[b] : Blocks.SIDE[b];
-        if (b == Blocks.GRASS) tile = Tex.DIRT;
+        if (Blocks.grassy(b)) tile = Tex.DIRT;
         for (int i = 0; i < 12 && particles.size() < 300; i++) {
             Particle q = new Particle();
             q.x = x + 0.2 + rnd.nextFloat() * 0.6;
@@ -969,6 +1007,11 @@ public final class Game {
     // ---------------------------------------------------------------- usar / colocar
     private void useItem(int held) {
         if (dead) return;
+        if (held == Items.FISHING_ROD) {
+            useRod();
+            return;
+        }
+        if (targetMob != null && feedAnimal(targetMob, held)) return;
         // interagir com o bloco mirado tem prioridade
         if (hasHit && Blocks.usable(hit.block) && interact()) return;
 
@@ -999,7 +1042,7 @@ public final class Game {
         }
         if (!hasHit) return;
         if (held == Items.HOE) {
-            if ((hit.block == Blocks.GRASS || hit.block == Blocks.DIRT) && Blocks.replaceable(world.get(hit.x, hit.y + 1, hit.z))
+            if ((Blocks.grassy(hit.block) || hit.block == Blocks.DIRT) && Blocks.replaceable(world.get(hit.x, hit.y + 1, hit.z))
                     && world.get(hit.x, hit.y + 1, hit.z) != Blocks.WATER) {
                 if (world.get(hit.x, hit.y + 1, hit.z) == Blocks.TALL_GRASS) world.set(hit.x, hit.y + 1, hit.z, Blocks.AIR);
                 world.set(hit.x, hit.y, hit.z, Blocks.FARMLAND);
@@ -1111,6 +1154,12 @@ public final class Game {
             case Blocks.CHEST:
             case Blocks.FURNACE: {
                 Container ct = containerAt(hit.x, hit.y, hit.z, b);
+                int cm = world.meta(hit.x, hit.y, hit.z);
+                if (b == Blocks.CHEST && (cm & WorldGen.LOOT_META) != 0) {
+                    world.setMeta(hit.x, hit.y, hit.z, cm & ~WorldGen.LOOT_META);
+                    fillLoot(ct);
+                    say("Tesouro da ruína!");
+                }
                 openContainer = ct;
                 openUi = b == Blocks.CHEST ? UI_CHEST : UI_FURNACE;
                 sfx(b == Blocks.CHEST ? Audio.CHEST : Audio.CLICK);
@@ -1121,6 +1170,21 @@ public final class Game {
                 return true;
         }
         return false;
+    }
+
+    /** Conteudo sorteado do bau de ruina. */
+    private void fillLoot(Container ct) {
+        int[][] table = {
+                {Items.IRON_BAR, 1, 4}, {Items.GOLD_BAR, 1, 3}, {Items.BREAD, 1, 3}, {Items.APPLE, 1, 3},
+                {Items.ARROW, 4, 12}, {Items.COAL, 2, 8}, {Items.SEEDS, 2, 6}, {Items.LEATHER, 1, 3},
+                {Items.FEATHER, 1, 4}, {Blocks.TORCH, 2, 8}, {Items.FISHING_ROD, 1, 1}, {Items.BOW, 1, 1},
+                {Items.tool(2, 3), 1, 1}, {Items.armor(1, 0), 1, 1}, {Items.DIAMOND, 1, 2}, {Items.GOLDEN_APPLE, 1, 1}};
+        int n = 3 + rnd.nextInt(4);
+        for (int i = 0; i < n; i++) {
+            int[] e = table[rnd.nextInt(rnd.nextFloat() < 0.8f ? 12 : table.length)];
+            ct.inv.add(e[0], e[1] + rnd.nextInt(e[2] - e[1] + 1));
+        }
+        addXp(10);
     }
 
     public Container containerAt(int x, int y, int z, int type) {
@@ -1143,6 +1207,7 @@ public final class Game {
     public void background(float dt) {
         if (dt > 0.1f) dt = 0.1f;
         if (!parkour) time += dt;
+        weatherTick(dt);
         tickContainers(dt);
         for (int i = 0; i < players; i++) {
             bind(i);
@@ -1230,7 +1295,25 @@ public final class Game {
                     done = true;
                     break;
                 }
-                for (int m = 0; m < mobs.size(); m++) {
+                if (a.hostile) {
+                    for (int j = 0; j < players && !done; j++) {
+                        Entity e = ps[j].e;
+                        if (playerDead(j)) continue;
+                        if (a.x > e.x - 0.4 && a.x < e.x + 0.4 && a.z > e.z - 0.4 && a.z < e.z + 0.4
+                                && a.y > e.y && a.y < e.y + 1.9) {
+                            int was = cur;
+                            bind(j);
+                            mobDamage(3);
+                            kx = a.vx / (sp + 1e-6) * 4;
+                            kz = a.vz / (sp + 1e-6) * 4;
+                            bind(was);
+                            sfx(Audio.ARROW_HIT);
+                            arrows.remove(i);
+                            done = true;
+                        }
+                    }
+                }
+                for (int m = 0; m < mobs.size() && !a.hostile; m++) {
                     Mob mob = mobs.get(m);
                     double hw = mob.w / 2 + 0.1;
                     if (a.x > mob.x - hw && a.x < mob.x + hw && a.z > mob.z - hw && a.z < mob.z + hw
@@ -1401,6 +1484,12 @@ public final class Game {
 
     public void useNow() { useItem(selectedItem()); }
 
+    /** Mira uma criatura (testes). */
+    public void forceMobTarget(Mob m) {
+        targetMob = m;
+        hasHit = false;
+    }
+
     public void breakNow() { breakBlock(true); }
 
     public int cropCount() { return crops.size(); }
@@ -1513,6 +1602,294 @@ public final class Game {
     }
 
     // ---------------------------------------------------------------- combate
+    /** Golpe do jogador: critico caindo, empurrao maior correndo. */
+    private void meleeHit(Mob m, int held) {
+        float dmg = Items.damage(held), knock = 1;
+        boolean crit = !p.onGround && p.vy < -1 && !p.inWater && !p.onLadder;
+        if (crit) {
+            dmg *= 1.5f;
+            sparks(m.x, m.y + m.h * 0.6, m.z, m.w, Tex.C_YELLOW);
+        }
+        if (p.sprinting) {
+            knock = 1.7f;
+            p.sprinting = false;
+        }
+        attack(m, dmg, knock);
+    }
+
+    private void sparks(double x, double y, double z, float spread, int tile) {
+        if (!particlesOn) return;
+        for (int i = 0; i < 10 && particles.size() < 300; i++) {
+            Particle q = new Particle();
+            q.x = x + (rnd.nextFloat() - 0.5f) * spread;
+            q.y = y + (rnd.nextFloat() - 0.5f) * 0.6f;
+            q.z = z + (rnd.nextFloat() - 0.5f) * spread;
+            q.vx = (rnd.nextFloat() - 0.5f) * 4;
+            q.vz = (rnd.nextFloat() - 0.5f) * 4;
+            q.vy = 1 + rnd.nextFloat() * 3;
+            q.life = 0.5f;
+            q.size = 0.09f;
+            q.tile = tile;
+            q.su = q.sv = 0.4f;
+            particles.add(q);
+        }
+    }
+
+    /** Puxa a mira devagar para a criatura hostil mais proxima do centro (so com controle). */
+    private void aimAssist(float dt, Controls c) {
+        if (Math.abs(c.lookX) > 0.6f || Math.abs(c.lookY) > 0.6f) return;
+        double ex = p.x, ey = eyeY(), ez = p.z;
+        double lx = lookX(), ly = lookY(), lz = lookZ();
+        Mob best = null;
+        double bestCos = Math.cos(Math.toRadians(9));
+        for (int i = 0; i < mobs.size(); i++) {
+            Mob m = mobs.get(i);
+            if (!m.hostile()) continue;
+            double dx = m.x - ex, dy = m.y + m.h * 0.6 - ey, dz = m.z - ez;
+            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > 6 || d < 0.5) continue;
+            double cs = (dx * lx + dy * ly + dz * lz) / d;
+            if (cs > bestCos) {
+                bestCos = cs;
+                best = m;
+            }
+        }
+        if (best == null) return;
+        double dx = best.x - ex, dz = best.z - ez, dy = best.y + best.h * 0.6 - ey;
+        float wantYaw = (float) Math.atan2(-dx, -dz);
+        if (wantYaw < 0) wantYaw += (float) (Math.PI * 2);
+        float dyaw = wantYaw - p.yaw;
+        while (dyaw > Math.PI) dyaw -= (float) (Math.PI * 2);
+        while (dyaw < -Math.PI) dyaw += (float) (Math.PI * 2);
+        float wantPitch = (float) Math.atan2(dy, Math.sqrt(dx * dx + dz * dz));
+        float k = Math.min(1, dt * 2.5f);
+        p.yaw += dyaw * k;
+        pitch += (wantPitch - pitch) * k;
+    }
+
+    // ---------------------------------------------------------------- experiencia
+    public static int xpForLevel(int lvl) { return 10 + lvl * 6; }
+
+    public int xpLevel() {
+        int lvl = 0, left = p.xp;
+        while (left >= xpForLevel(lvl)) {
+            left -= xpForLevel(lvl);
+            lvl++;
+        }
+        return lvl;
+    }
+
+    public float xpProgress() {
+        int lvl = 0, left = p.xp;
+        while (left >= xpForLevel(lvl)) {
+            left -= xpForLevel(lvl);
+            lvl++;
+        }
+        return left / (float) xpForLevel(lvl);
+    }
+
+    public void addXp(int n) {
+        if (creative || parkour || n <= 0) return;
+        int before = xpLevel();
+        p.xp += n;
+        if (xpLevel() > before) {
+            sfx(Audio.LEVEL_UP);
+            say("Nível " + xpLevel() + "!");
+        } else sfx(Audio.XP);
+    }
+
+    /** Gasta niveis de experiencia para consertar o item na mao. */
+    public static final int REPAIR_LEVELS = 3;
+
+    public boolean canRepairHeld() {
+        int held = selectedItem();
+        return !creative && Items.maxDurability(held) > 0 && inv.wearOf(selected) > 0 && xpLevel() >= REPAIR_LEVELS;
+    }
+
+    public boolean repairHeld() {
+        if (!canRepairHeld()) return false;
+        int target = xpLevel() - REPAIR_LEVELS, total = 0;
+        for (int l = 0; l < target; l++) total += xpForLevel(l);
+        p.xp = total;
+        inv.setWear(selected, 0);
+        sfx(Audio.CRAFT);
+        say(Items.name(selectedItem()) + " consertado");
+        return true;
+    }
+
+    // ---------------------------------------------------------------- pesca
+    private void useRod() {
+        if (p.fishing) {
+            p.fishing = false;
+            if (p.fishBite > 0) {
+                float r = rnd.nextFloat();
+                int item = r < 0.8f ? Items.FISH_RAW : r < 0.9f ? Items.LEATHER : r < 0.97f ? Items.FEATHER : Items.GOLD_BAR;
+                if (inv.add(item, 1) > 0) spawnDrop(item, 1, 0, p.x, p.y + 1, p.z);
+                say("Pegou: " + Items.name(item));
+                sfx(Audio.SPLASH);
+                addXp(3);
+            } else say("Recolheu a linha");
+            if (!creative) wearHeld(1);
+            return;
+        }
+        double ox = p.x, oy = eyeY(), oz = p.z, dx = lookX(), dy = lookY(), dz = lookZ();
+        for (double t = 1; t <= 12; t += 0.25) {
+            int bx = (int) Math.floor(ox + dx * t), by = (int) Math.floor(oy + dy * t), bz = (int) Math.floor(oz + dz * t);
+            int b = world.get(bx, by, bz);
+            if (b == Blocks.WATER) {
+                int sy = by;
+                while (world.get(bx, sy + 1, bz) == Blocks.WATER && sy < Chunk.H - 2) sy++;
+                p.fishing = true;
+                p.bobX = bx + 0.5;
+                p.bobY = sy + 0.85;
+                p.bobZ = bz + 0.5;
+                p.fishWait = 4 + rnd.nextFloat() * 10;
+                p.fishBite = 0;
+                sfx(Audio.SPLASH);
+                say("Espere o peixe morder...");
+                return;
+            }
+            if (Blocks.SOLID[b]) break;
+        }
+        say("Mire na água");
+    }
+
+    private void fishTick(float dt) {
+        if (!p.fishing) return;
+        double dx = p.bobX - p.x, dz = p.bobZ - p.z;
+        if (selectedItem() != Items.FISHING_ROD || dx * dx + dz * dz > 18 * 18) {
+            p.fishing = false;
+            return;
+        }
+        if (p.fishBite > 0) {
+            p.fishBite -= dt;
+            if (p.fishBite <= 0) {
+                say("O peixe escapou");
+                p.fishWait = 4 + rnd.nextFloat() * 10;
+            }
+            return;
+        }
+        p.fishWait -= dt * (raining ? 1.4f : 1f);
+        if (p.fishWait <= 0) {
+            p.fishBite = 1.3f;
+            sfx(Audio.SPLASH);
+            say("Fisgou! Aperte usar!");
+        }
+    }
+
+    // ---------------------------------------------------------------- animais
+    /** Trigo para capivaras, sementes para galinhas: ficam prontas para ter filhote. */
+    private boolean feedAnimal(Mob m, int held) {
+        if (!m.animal()) return false;
+        boolean food = (m.type == Mob.CAPY && held == Items.WHEAT_ITEM) || (m.type == Mob.CHICKEN && held == Items.SEEDS);
+        if (!food) return false;
+        if (m.baby) {
+            m.growTime -= 30;
+        } else {
+            if (m.breedCd > 0 || m.loveTime > 0) {
+                say("Ainda não");
+                return true;
+            }
+            m.loveTime = 25;
+        }
+        if (!creative) inv.takeOne(selected);
+        hearts(m);
+        sfx(m.type == Mob.CAPY ? Audio.CAPY : Audio.CHICKEN);
+        return true;
+    }
+
+    private void hearts(Mob m) {
+        if (!particlesOn) return;
+        for (int i = 0; i < 4 && particles.size() < 300; i++) {
+            Particle q = new Particle();
+            q.x = m.x + (rnd.nextFloat() - 0.5f) * 0.6f;
+            q.y = m.y + m.h + 0.2f;
+            q.z = m.z + (rnd.nextFloat() - 0.5f) * 0.6f;
+            q.vy = 0.8f;
+            q.life = 1.2f;
+            q.size = 0.16f;
+            q.tile = Tex.HEART_FULL;
+            q.smoke = true;
+            particles.add(q);
+        }
+    }
+
+    // ---------------------------------------------------------------- clima
+    private void weatherTick(float dt) {
+        if (parkour) {
+            raining = false;
+            rainLevel = 0;
+            return;
+        }
+        weatherTime -= dt;
+        if (weatherTime <= 0) {
+            raining = !raining;
+            weatherTime = raining ? 120 + rnd.nextFloat() * 180 : 500 + rnd.nextFloat() * 900;
+        }
+        float want = raining ? 1 : 0;
+        rainLevel += (want - rainLevel) * Math.min(1, dt * 0.25f);
+        if (Math.abs(rainLevel - want) < 0.002f) rainLevel = want;
+    }
+
+    /** Bioma onde o jogador ligado esta. */
+    public int biomeHere() { return world.gen.biome((int) Math.floor(p.x), (int) Math.floor(p.z)); }
+
+    // ---------------------------------------------------------------- explosao
+    private void explode(double x, double y, double z, float power) {
+        sfx(Audio.EXPLODE);
+        int r = (int) Math.ceil(power);
+        if (!creative) {
+            int cx = (int) Math.floor(x), cy = (int) Math.floor(y), cz = (int) Math.floor(z);
+            for (int dy = -r; dy <= r; dy++)
+                for (int dz = -r; dz <= r; dz++)
+                    for (int dx = -r; dx <= r; dx++) {
+                        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        if (d > power - rnd.nextFloat() * 0.6f) continue;
+                        int bx = cx + dx, by = cy + dy, bz = cz + dz;
+                        int b = world.get(bx, by, bz);
+                        if (b == Blocks.AIR || b == Blocks.WATER || b == Blocks.CHEST || b == Blocks.FURNACE
+                                || Blocks.HARD[b] < 0 || by <= 0) continue;
+                        int meta = world.meta(bx, by, bz);
+                        world.set(bx, by, bz, Blocks.AIR);
+                        burst(b, bx, by, bz);
+                        if (rnd.nextFloat() < 0.3f) blockDrops(b, meta, bx, by, bz);
+                    }
+        }
+        for (int i = 0; i < 24 && particlesOn && particles.size() < 300; i++) {
+            Particle q = new Particle();
+            q.x = x + (rnd.nextFloat() - 0.5f) * 2;
+            q.y = y + (rnd.nextFloat() - 0.5f) * 2;
+            q.z = z + (rnd.nextFloat() - 0.5f) * 2;
+            q.vx = (rnd.nextFloat() - 0.5f) * 3;
+            q.vy = rnd.nextFloat() * 2;
+            q.vz = (rnd.nextFloat() - 0.5f) * 3;
+            q.life = 1.4f + rnd.nextFloat();
+            q.size = 0.45f;
+            q.tile = Tex.SMOKE;
+            q.smoke = true;
+            particles.add(q);
+        }
+        int was = cur;
+        float reach = power * 2;
+        for (int i = 0; i < players; i++) {
+            bind(i);
+            double dx = p.x - x, dy = p.y + 0.9 - y, dz = p.z - z;
+            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d < reach && !dead) {
+                mobDamage((float) ((1 - d / reach) * 15));
+                kx = dx / (d + 0.1) * 9;
+                kz = dz / (d + 0.1) * 9;
+                p.vy = 6;
+            }
+        }
+        bind(was);
+        for (int i = 0; i < mobs.size(); i++) {
+            Mob m = mobs.get(i);
+            double dx = m.x - x, dz = m.z - z, d = Math.sqrt(dx * dx + dz * dz);
+            if (d < reach && d > 0.1) attack(m, (float) ((1 - d / reach) * 12), 1.5f);
+        }
+    }
+
     private void attack(Mob m, float dmg, float knock) {
         m.health -= dmg;
         m.hurtTime = 0.3f;
@@ -1547,8 +1924,20 @@ public final class Game {
     }
 
     private void survival(float dt) {
+        // cacto machuca ao encostar
+        double hw = p.w / 2 + 0.06;
+        int x0 = (int) Math.floor(p.x - hw), x1 = (int) Math.floor(p.x + hw);
+        int z0 = (int) Math.floor(p.z - hw), z1 = (int) Math.floor(p.z + hw);
+        int y0 = (int) Math.floor(p.y - 0.05), y1 = (int) Math.floor(p.y + 1.7);
+        for (int y = y0; y <= y1; y++)
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    if (world.get(x, y, z) == Blocks.CACTUS && invuln <= 0) {
+                        damage(1);
+                        say("Ai! Cacto");
+                    }
         boolean moving = Math.abs(p.vx) + Math.abs(p.vz) > 0.5;
-        foodTimer += dt * (moving ? 1.6f : 1f);
+        foodTimer += dt * (moving ? (p.sprinting ? 2.6f : 1.6f) : 1f);
         if (foodTimer >= 40) {
             foodTimer = 0;
             if (food > 0) food--;
@@ -1574,7 +1963,19 @@ public final class Game {
         dead = false;
         p.health = 20;
         food = 20;
+        p.xp /= 2;
+        p.fishing = false;
         teleportSpawn();
+        // em dupla, renasce ao lado do parceiro se ele estiver vivo
+        if (players > 1) {
+            PState o = ps[1 - cur];
+            if (!o.dead && p.boxFree(world, o.e.x + 0.6, o.e.y, o.e.z)) {
+                p.x = o.e.x + 0.6;
+                p.y = o.e.y;
+                p.z = o.e.z;
+                fallStartY = p.y;
+            }
+        }
     }
 
     private void teleportSpawn() {
@@ -1605,21 +2006,35 @@ public final class Game {
             double dx = p.x - m.x, dz = p.z - m.z, dy = p.y - m.y;
             double dist = Math.sqrt(dx * dx + dz * dz);
             if (!world.loaded((int) Math.floor(m.x), (int) Math.floor(m.z)) || dist > 80
-                    || (m.type == Mob.SHADOW && creative)) {
+                    || (m.hostile() && creative)) {
                 mobs.remove(i);
                 continue;
             }
             if (m.hurtTime > 0) m.hurtTime -= dt;
             if (m.attackCd > 0) m.attackCd -= dt;
+            if (m.breedCd > 0) m.breedCd -= dt;
+            if (m.loveTime > 0) m.loveTime -= dt;
+            if (m.baby) {
+                m.growTime -= dt;
+                if (m.growTime <= 0) m.growUp();
+            }
             m.soundTimer -= dt;
             if (m.soundTimer <= 0) {
-                m.soundTimer = m.type == Mob.CAPY ? 8 + rnd.nextFloat() * 10 : 4 + rnd.nextFloat() * 4;
-                if (dist < 16) sfx(m.type == Mob.CAPY ? Audio.CAPY : Audio.SHADOW);
+                m.soundTimer = m.animal() ? 8 + rnd.nextFloat() * 10 : 4 + rnd.nextFloat() * 4;
+                if (dist < 16) {
+                    switch (m.type) {
+                        case Mob.CAPY: sfx(Audio.CAPY); break;
+                        case Mob.CHICKEN: sfx(Audio.CHICKEN); break;
+                        case Mob.ARCHER: sfx(Audio.ARCHER); break;
+                        default: sfx(Audio.SHADOW);
+                    }
+                }
             }
-            float speed;
+            float speed, moveSign = 1;
             m.aiTimer -= dt;
             boolean chasing = false;
-            if (m.type == Mob.SHADOW && !creative && !dead && dist < 22 && Math.abs(dy) < 12) {
+            boolean canChase = m.hostile() && !creative && !dead && dist < 22 && Math.abs(dy) < 12;
+            if (canChase && m.type == Mob.SHADOW) {
                 chasing = true;
                 m.yaw = (float) Math.atan2(dx, dz) + (float) Math.PI;
                 m.walking = dist > 0.9;
@@ -1631,31 +2046,95 @@ public final class Game {
                     kz = dz / (dist + 1e-6) * 6;
                     if (p.onGround) p.vy = 5;
                 }
+            } else if (canChase && m.type == Mob.ARCHER) {
+                // mantem distancia e atira
+                chasing = true;
+                m.yaw = (float) Math.atan2(dx, dz) + (float) Math.PI;
+                if (dist < 6) {
+                    m.walking = true;
+                    moveSign = -1; // anda de costas, encarando o alvo
+                    speed = 2.4f;
+                } else if (dist > 11) {
+                    m.walking = true;
+                    speed = 2.6f;
+                } else {
+                    m.walking = false;
+                    speed = 0;
+                }
+                if (dist < 16 && m.attackCd <= 0 && canSee(m)) {
+                    m.attackCd = 2.2f;
+                    archerShot(m);
+                }
+            } else if (canChase && m.type == Mob.BOOMER) {
+                chasing = true;
+                m.yaw = (float) Math.atan2(dx, dz) + (float) Math.PI;
+                double d3 = Math.sqrt(dist * dist + dy * dy);
+                if (d3 < 2.4) {
+                    if (m.fuse == 0) sfx(Audio.FUSE);
+                    m.fuse += dt;
+                    m.walking = false;
+                    speed = 0;
+                } else {
+                    m.fuse = Math.max(0, m.fuse - dt * 0.6f);
+                    m.walking = true;
+                    speed = 2.5f;
+                }
+                if (m.fuse >= Mob.FUSE) {
+                    explode(m.x, m.y + 0.8, m.z, 2.6f);
+                    mobs.remove(i);
+                    continue;
+                }
             } else if (m.fleeTime > 0) {
                 m.fleeTime -= dt;
                 m.yaw = (float) Math.atan2(-dx, -dz) + (float) Math.PI;
                 m.walking = true;
-                speed = 4.2f;
+                speed = m.type == Mob.CHICKEN ? 3.4f : 4.2f;
+            } else if (m.loveTime > 0 && !m.baby) {
+                speed = 1.6f;
+                Mob mate = findMate(m);
+                if (mate != null) {
+                    double mx = mate.x - m.x, mz = mate.z - m.z, md = Math.sqrt(mx * mx + mz * mz);
+                    m.yaw = (float) Math.atan2(-mx, -mz);
+                    m.walking = md > 0.9;
+                    if (md < 1.3) breed(m, mate);
+                } else if (m.aiTimer <= 0) {
+                    m.aiTimer = 2;
+                    m.walking = rnd.nextBoolean();
+                    m.yaw = rnd.nextFloat() * (float) Math.PI * 2;
+                }
             } else {
+                if (m.fuse > 0) m.fuse = Math.max(0, m.fuse - dt);
                 if (m.aiTimer <= 0) {
                     m.aiTimer = 2 + rnd.nextFloat() * 4;
                     m.walking = rnd.nextFloat() < 0.55f;
                     m.yaw = rnd.nextFloat() * (float) Math.PI * 2;
                 }
-                speed = m.type == Mob.CAPY ? 1.3f : 1.6f;
+                speed = m.type == Mob.CAPY ? 1.3f : m.type == Mob.CHICKEN ? 1.1f : 1.6f;
             }
-            if (m.type == Mob.SHADOW && day > 0.7f && skyExposed(m)) {
-                m.health -= dt * 3; // a luz do dia desfaz as sombras
+            // sombras e arqueiros se desfazem na luz do dia; o estourao nao
+            if ((m.type == Mob.SHADOW || m.type == Mob.ARCHER) && day > 0.7f && skyExposed(m)) {
+                m.health -= dt * 3;
                 m.hurtTime = 0.1f;
             }
-            double wx = m.walking ? -Math.sin(m.yaw) * speed : 0, wz = m.walking ? -Math.cos(m.yaw) * speed : 0;
+            // galinha bota penas de vez em quando
+            if (m.type == Mob.CHICKEN && !m.baby) {
+                m.eggTimer -= dt;
+                if (m.eggTimer <= 0) {
+                    m.eggTimer = 120 + rnd.nextFloat() * 120;
+                    spawnDrop(Items.FEATHER, 1, 0, m.x, m.y + 0.3, m.z);
+                }
+            }
+            double wx = m.walking ? -Math.sin(m.yaw) * speed * moveSign : 0, wz = m.walking ? -Math.cos(m.yaw) * speed * moveSign : 0;
             // knockback decai para a caminhada
             m.vx += (wx - m.vx) * Math.min(1, dt * 8);
             m.vz += (wz - m.vz) * Math.min(1, dt * 8);
             if (m.inWater) {
                 m.vy += 12 * dt;
                 if (m.vy > 2.5) m.vy = 2.5;
-            } else m.vy -= 26 * dt;
+            } else {
+                m.vy -= 26 * dt;
+                if (m.type == Mob.CHICKEN && m.vy < -2.5) m.vy = -2.5; // galinha plana
+            }
             boolean wasGround = m.onGround;
             m.move(world, m.vx * dt, m.vy * dt, m.vz * dt);
             if (m.hitH && (wasGround || m.inWater)) m.vy = 8;
@@ -1664,10 +2143,34 @@ public final class Game {
 
             if (m.health <= 0) {
                 if (!creative) {
-                    if (m.type == Mob.CAPY) {
-                        spawnDrop(Items.MEAT_RAW, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.4, m.z);
-                        if (rnd.nextFloat() < 0.6f) spawnDrop(Items.LEATHER, 1, 0, m.x, m.y + 0.4, m.z);
-                    } else if (rnd.nextFloat() < 0.5f) spawnDrop(Items.COAL, 1, 0, m.x, m.y + 0.8, m.z);
+                    switch (m.type) {
+                        case Mob.CAPY:
+                            if (!m.baby) {
+                                spawnDrop(Items.MEAT_RAW, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.4, m.z);
+                                if (rnd.nextFloat() < 0.6f) spawnDrop(Items.LEATHER, 1, 0, m.x, m.y + 0.4, m.z);
+                            }
+                            addXp(2);
+                            break;
+                        case Mob.CHICKEN:
+                            if (!m.baby) {
+                                spawnDrop(Items.MEAT_RAW, 1, 0, m.x, m.y + 0.3, m.z);
+                                spawnDrop(Items.FEATHER, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.3, m.z);
+                            }
+                            addXp(1);
+                            break;
+                        case Mob.ARCHER:
+                            spawnDrop(Items.ARROW, 1 + rnd.nextInt(3), 0, m.x, m.y + 0.8, m.z);
+                            if (rnd.nextFloat() < 0.1f) spawnDrop(Items.BOW, 1, 0, m.x, m.y + 0.8, m.z);
+                            addXp(6);
+                            break;
+                        case Mob.BOOMER:
+                            spawnDrop(Items.COAL, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.8, m.z);
+                            addXp(6);
+                            break;
+                        default:
+                            if (rnd.nextFloat() < 0.5f) spawnDrop(Items.COAL, 1, 0, m.x, m.y + 0.8, m.z);
+                            addXp(5);
+                    }
                 }
                 mobs.remove(i);
             }
@@ -1678,37 +2181,91 @@ public final class Game {
         if (spawnTimer < 2.5f) return;
         spawnTimer = 0;
         if (players > 1) bind(rnd.nextInt(players));
-        int capy = 0, shadow = 0;
+        int animals = 0, hostiles = 0;
         for (int i = 0; i < mobs.size(); i++) {
-            if (mobs.get(i).type == Mob.CAPY) capy++;
-            else shadow++;
+            if (mobs.get(i).animal()) animals++;
+            else hostiles++;
         }
-        if (capy < 5 && day > 0.6f) trySpawn(Mob.CAPY);
-        if (!creative && shadow < 6) {
-            if (day < 0.4f) trySpawn(Mob.SHADOW);
-            else trySpawnCave();
+        if (animals < 7 && day > 0.6f) trySpawn(rnd.nextFloat() < 0.6f ? Mob.CAPY : Mob.CHICKEN);
+        if (!creative && hostiles < 6) {
+            float r = rnd.nextFloat();
+            int type = r < 0.55f ? Mob.SHADOW : r < 0.8f ? Mob.ARCHER : Mob.BOOMER;
+            if (day < 0.4f) trySpawn(type);
+            else trySpawnCave(type);
         }
         bind(0);
     }
 
+    /** Linha de visao livre entre a criatura e o jogador ligado. */
+    private boolean canSee(Mob m) {
+        double ox = m.x, oy = m.y + m.h * 0.85, oz = m.z;
+        double tx = p.x - ox, ty = eyeY() - oy, tz = p.z - oz;
+        double d = Math.sqrt(tx * tx + ty * ty + tz * tz);
+        for (double t = 0.5; t < d; t += 0.5) {
+            int b = world.get((int) Math.floor(ox + tx * t / d), (int) Math.floor(oy + ty * t / d), (int) Math.floor(oz + tz * t / d));
+            if (Blocks.OPAQUE[b]) return false;
+        }
+        return true;
+    }
+
+    private void archerShot(Mob m) {
+        double ox = m.x, oy = m.y + m.h * 0.85, oz = m.z;
+        double tx = p.x - ox, ty = p.y + 1.2 - oy, tz = p.z - oz;
+        double hd = Math.sqrt(tx * tx + tz * tz);
+        double sp = 20;
+        double t = hd / sp;
+        ty += 10 * t * t; // compensa a queda da flecha
+        double d = Math.sqrt(tx * tx + ty * ty + tz * tz) + 1e-6;
+        double sx = (rnd.nextFloat() - 0.5f) * 0.08, sz = (rnd.nextFloat() - 0.5f) * 0.08;
+        Arrow a = new Arrow(ox, oy, oz, (tx / d + sx) * sp, ty / d * sp, (tz / d + sz) * sp);
+        a.hostile = true;
+        arrows.add(a);
+        if (arrows.size() > 64) arrows.remove(0);
+        sfx(Audio.BOW);
+    }
+
+    private Mob findMate(Mob m) {
+        for (int i = 0; i < mobs.size(); i++) {
+            Mob o = mobs.get(i);
+            if (o == m || o.type != m.type || o.baby || o.loveTime <= 0) continue;
+            double dx = o.x - m.x, dz = o.z - m.z;
+            if (dx * dx + dz * dz < 64) return o;
+        }
+        return null;
+    }
+
+    private void breed(Mob a, Mob b) {
+        a.loveTime = b.loveTime = 0;
+        a.breedCd = b.breedCd = 300;
+        Mob baby = new Mob(a.type, (a.x + b.x) / 2, Math.max(a.y, b.y), (a.z + b.z) / 2);
+        baby.makeBaby();
+        baby.yaw = rnd.nextFloat() * 6.28f;
+        mobs.add(baby);
+        hearts(baby);
+        addXp(3);
+    }
+
     private void trySpawn(int type) {
         double a = rnd.nextDouble() * Math.PI * 2;
-        double d = type == Mob.CAPY ? 12 + rnd.nextDouble() * 16 : 14 + rnd.nextDouble() * 12;
+        boolean animal = type == Mob.CAPY || type == Mob.CHICKEN;
+        double d = animal ? 12 + rnd.nextDouble() * 16 : 14 + rnd.nextDouble() * 12;
         int x = (int) Math.floor(p.x + Math.cos(a) * d), z = (int) Math.floor(p.z + Math.sin(a) * d);
         int top = world.top(x, z);
         if (top < 0) return;
         int b = world.get(x, top, z);
-        if (type == Mob.CAPY && b != Blocks.GRASS) return;
-        if (!Blocks.SOLID[b] || b == Blocks.LEAVES) return;
-        if (type == Mob.SHADOW && (world.light(x, top + 1, z) & 15) >= 8) return; // tochas protegem
+        if (animal && !Blocks.grassy(b)) return;
+        if (type == Mob.CAPY && b == Blocks.SNOW_GRASS) return;
+        if (!Blocks.SOLID[b] || b == Blocks.LEAVES || b == Blocks.CACTUS) return;
+        if (!animal && (world.light(x, top + 1, z) & 15) >= 8) return; // tochas protegem
         Mob m = new Mob(type, x + 0.5, top + 1, z + 0.5);
         if (!m.boxFree(world, m.x, m.y, m.z)) return;
         m.yaw = rnd.nextFloat() * 6.28f;
+        if (animal && rnd.nextFloat() < 0.15f) m.makeBaby();
         mobs.add(m);
     }
 
-    /** Sombras tambem surgem no escuro das cavernas, de dia. */
-    private void trySpawnCave() {
+    /** Monstros tambem surgem no escuro das cavernas, de dia. */
+    private void trySpawnCave(int type) {
         double a = rnd.nextDouble() * Math.PI * 2;
         double d = 10 + rnd.nextDouble() * 14;
         int x = (int) Math.floor(p.x + Math.cos(a) * d), z = (int) Math.floor(p.z + Math.sin(a) * d);
@@ -1719,7 +2276,7 @@ public final class Game {
         if (!Blocks.SOLID[below] || below == Blocks.LEAVES) return;
         int l = world.light(x, y, z);
         if ((l >> 4) > 3 || (l & 15) >= 6) return;
-        Mob m = new Mob(Mob.SHADOW, x + 0.5, y, z + 0.5);
+        Mob m = new Mob(type, x + 0.5, y, z + 0.5);
         if (!m.boxFree(world, m.x, m.y, m.z)) return;
         mobs.add(m);
     }
@@ -1742,10 +2299,12 @@ public final class Game {
         try {
             DataOutputStream out = new DataOutputStream(new FileOutputStream(tmp));
             try {
-                out.writeInt(4);
+                out.writeInt(5);
                 out.writeLong(seed);
                 out.writeInt(mode);
                 out.writeDouble(time);
+                out.writeFloat(weatherTime);
+                out.writeBoolean(raining);
                 int was = cur;
                 bind(0);
                 writePlayer(out);
@@ -1783,9 +2342,10 @@ public final class Game {
         out.writeFloat(runTime);
         out.writeBoolean(running);
         out.writeBoolean(finished);
+        out.writeInt(p.xp);
     }
 
-    private void readPlayer(DataInputStream in) throws IOException {
+    private void readPlayer(DataInputStream in, int ver) throws IOException {
         p.x = in.readDouble();
         p.y = in.readDouble();
         p.z = in.readDouble();
@@ -1803,6 +2363,7 @@ public final class Game {
         runTime = in.readFloat();
         running = in.readBoolean();
         finished = in.readBoolean();
+        if (ver >= 5) p.xp = Math.max(0, in.readInt());
         if (selected < 0 || selected > 8) selected = 0;
         if (p.health <= 0) {
             p.health = 20;
@@ -1827,12 +2388,16 @@ public final class Game {
             if (ver >= 3) in.readInt();
             else in.readBoolean();
             time = in.readDouble();
+            if (ver >= 5) {
+                weatherTime = in.readFloat();
+                raining = in.readBoolean();
+            }
             if (ver >= 4) {
-                readPlayer(in);
+                readPlayer(in, ver);
                 p2Known = in.readBoolean();
                 if (p2Known) {
                     bind(1);
-                    readPlayer(in);
+                    readPlayer(in, ver);
                     bind(0);
                 }
                 return;

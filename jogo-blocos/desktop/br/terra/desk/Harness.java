@@ -266,6 +266,7 @@ public final class Harness {
         expect(g2.world.get(sx, sy, sz) == Blocks.RED, "bloco persistiu");
         expect(g2.inv.total(Blocks.PLANKS) == 4, "mochila persistiu");
         survivalTests(g2);
+        tests25(g2);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -353,6 +354,232 @@ public final class Harness {
         g.inv.count[s] = n;
         g.inv.dmg[s] = 0;
         g.selectSlot(s);
+    }
+
+    static void tests25(Game g) throws Exception {
+        System.out.println("--- novidades 2.5 ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        g.raining = false;
+        g.rainLevel = 0;
+        g.weatherTime = 9999;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y);
+        // plataforma alta com beirada no +X
+        int ty = gy + 12;
+        for (int x = px - 2; x <= px + 8; x++)
+            for (int z = pz - 4; z <= pz + 4; z++) {
+                w.set(x, ty - 1, z, x <= px + 4 ? Blocks.STONE_BRICK : Blocks.AIR);
+                for (int y = ty; y <= ty + 4; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 2.5; g.p.y = ty; g.p.z = pz + 0.5; g.p.vx = g.p.vz = g.p.vy = 0;
+        g.p.yaw = (float) (Math.PI * 1.5);
+        g.pitch = 0;
+        g.p.health = 20;
+        run(20);
+        // agachado (Bola) andando para a beirada: nao cai
+        ui.onKey(Ui.G_B, true, true);
+        ui.onAxes(0, -1, 0, 0, 0, 0);
+        run(120);
+        System.out.printf("agachado na beirada: x=%.2f (beirada %d) y=%.2f chao=%d%n", g.p.x, px + 5, g.p.y, ty);
+        expect(g.p.sneaking && Math.abs(g.p.y - ty) < 0.01 && g.p.x < px + 5.35, "agachado não cai da beirada");
+        ui.onKey(Ui.G_B, false, true);
+        ui.onAxes(0, 0, 0, 0, 0, 0);
+        run(5);
+        // correr (L3) e mais rapido que andar
+        g.p.x = px - 1.5; g.p.z = pz + 0.5; g.p.y = ty;
+        g.p.vx = g.p.vz = 0;
+        run(10);
+        ui.onAxes(0, -1, 0, 0, 0, 0);
+        double x0 = g.p.x;
+        run(30);
+        double walk = g.p.x - x0;
+        g.p.x = px - 1.5;
+        run(2);
+        ui.onKey(Ui.G_L3, true, true);
+        ui.onKey(Ui.G_L3, false, true);
+        x0 = g.p.x;
+        run(30);
+        double sprint = g.p.x - x0;
+        boolean sprinting = g.p.sprinting;
+        ui.onAxes(0, 0, 0, 0, 0, 0);
+        run(5);
+        System.out.printf("andando %.2f, correndo %.2f blocos em 0,5 s%n", walk, sprint);
+        expect(sprinting && sprint > walk * 1.2, "correr (L3) é mais rápido");
+        expect(!g.p.sprinting, "parar de andar para a corrida");
+
+        // biomas
+        boolean[] found = new boolean[4];
+        int[][] where = new int[4][];
+        for (int r = 0; r < 4000 && !(found[0] && found[1] && found[2] && found[3]); r += 64)
+            for (int a = 0; a < 16; a++) {
+                int x = (int) (Math.cos(a * Math.PI / 8) * r), z = (int) (Math.sin(a * Math.PI / 8) * r);
+                int b = w.gen.biome(x, z);
+                if (!found[b] && w.gen.height(x, z) > WorldGen.SEA + 2) {
+                    found[b] = true;
+                    where[b] = new int[]{x, z};
+                }
+            }
+        System.out.printf("biomas: campos=%b deserto=%b neve=%b pantano=%b%n", found[0], found[1], found[2], found[3]);
+        expect(found[0] && found[1] && found[2] && found[3], "os 4 biomas existem");
+        expect(w.gen.biome((int) Math.floor(g.p.x), (int) Math.floor(g.p.z)) >= 0, "bioma no jogador");
+        // ruina gerada com bau de tesouro
+        int rcx = 0, rcz = 0;
+        boolean ruin = false;
+        for (int cx = -40; cx <= 40 && !ruin; cx++)
+            for (int cz = -40; cz <= 40 && !ruin; cz++)
+                if (w.gen.hasRuin(cx, cz)) { ruin = true; rcx = cx; rcz = cz; }
+        boolean chestOk = false;
+        if (ruin) {
+            Chunk c = new Chunk(rcx, rcz);
+            w.gen.generate(c);
+            for (int y = 1; y < Chunk.H - 1; y++)
+                if (c.get(8, y, 10) == Blocks.CHEST && (c.meta(8, y, 10) & WorldGen.LOOT_META) != 0) chestOk = true;
+        }
+        expect(ruin && chestOk, "ruína com baú de tesouro");
+        // abrir bau de tesouro
+        w.set(px + 3, ty, pz + 2, Blocks.CHEST, WorldGen.LOOT_META);
+        g.forceTarget(px + 3, ty, pz + 2, 0, 1, 0);
+        int xpBefore = g.p.xp;
+        g.useNow();
+        Container ct = g.openContainer;
+        int items = 0;
+        if (ct != null) for (int i = 0; i < ct.inv.size(); i++) items += ct.inv.count[i];
+        System.out.printf("tesouro: %d itens, xp %d -> %d%n", items, xpBefore, g.p.xp);
+        expect(ct != null && items > 0 && (w.meta(px + 3, ty, pz + 2) & WorldGen.LOOT_META) == 0 && g.p.xp > xpBefore,
+                "baú de ruína tem tesouro e dá experiência");
+        g.closeUi();
+        w.set(px + 3, ty, pz + 2, Blocks.AIR);
+
+        // reproducao: duas capivaras com trigo geram um filhote
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+        Mob c1 = new Mob(Mob.CAPY, px + 2.5, ty, pz - 1.5), c2 = new Mob(Mob.CAPY, px + 3.2, ty, pz - 1.5);
+        g.mobs.add(c1);
+        g.mobs.add(c2);
+        give(g, 2, Items.WHEAT_ITEM, 4);
+        g.forceMobTarget(c1);
+        g.useNow();
+        g.forceMobTarget(c2);
+        g.useNow();
+        int babies = 0;
+        for (int i = 0; i < 240 && babies == 0; i++) {
+            frame();
+            for (int k = 0; k < g.mobs.size(); k++) if (g.mobs.get(k).baby) babies++;
+        }
+        expect(babies == 1 && g.inv.total(Items.WHEAT_ITEM) == 2, "capivaras com trigo têm filhote");
+        // criaturas novas lado a lado (captura)
+        g.mobs.add(new Mob(Mob.CHICKEN, px + 3.5, ty, pz + 1.5));
+        Mob arch = new Mob(Mob.ARCHER, px + 4.2, ty, pz - 3.0), boom = new Mob(Mob.BOOMER, px + 4.2, ty, pz + 3.2);
+        arch.yaw = boom.yaw = (float) (Math.PI * 0.5);
+        g.mobs.add(arch);
+        g.mobs.add(boom);
+        g.p.yaw = (float) (Math.PI * 1.5);
+        g.pitch = -0.15f;
+        g.p.x = px - 1.5;
+        drawUi();
+        shot("60_criaturas_novas");
+        g.mobs.clear();
+
+        // estourao: explode perto, machuca e abre cratera
+        g.p.x = px + 1.5; g.p.z = pz + 0.5; g.p.y = ty; g.p.health = 20;
+        Mob b = new Mob(Mob.BOOMER, px + 3.5, ty, pz + 0.5);
+        g.mobs.add(b);
+        int guard = 0;
+        while (g.mobs.contains(b) && guard++ < 400) frame();
+        int holes = 0;
+        for (int x = px; x <= px + 6; x++) for (int z = pz - 3; z <= pz + 3; z++) if (w.get(x, ty - 1, z) == Blocks.AIR) holes++;
+        System.out.printf("estourao: explodiu=%b vida=%.1f buracos=%d%n", !g.mobs.contains(b), g.p.health, holes);
+        expect(!g.mobs.contains(b) && g.p.health < 20 && holes > 0, "estourão explode, fere e abre cratera");
+        // conserta a plataforma
+        for (int x = px - 2; x <= px + 4; x++) for (int z = pz - 4; z <= pz + 4; z++) w.set(x, ty - 1, z, Blocks.STONE_BRICK);
+        g.mobs.clear();
+        g.drops.clear();
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty + 0.5; g.p.vy = 0;
+        g.p.health = 20;
+        run(30);
+
+        // arqueiro: atira de longe (de noite, para nao se desfazer)
+        g.time = Game.DAY_LENGTH * 0.8;
+        Mob ar = new Mob(Mob.ARCHER, px + 0.5, ty, pz + 4.0);
+        for (int x = px - 2; x <= px + 4; x++) w.set(x, ty - 1, pz + 4, Blocks.STONE_BRICK);
+        g.mobs.add(ar);
+        int arrowsSeen = 0;
+        guard = 0;
+        while (g.p.health >= 20 && guard++ < 600) {
+            frame();
+            for (int i = 0; i < g.arrows.size(); i++) if (g.arrows.get(i).hostile) arrowsSeen++;
+            g.mobs.get(0).x = px + 0.5; // fica parado na beirada
+        }
+        System.out.printf("arqueiro: flechas=%d vida=%.1f%n", arrowsSeen > 0 ? 1 : 0, g.p.health);
+        expect(arrowsSeen > 0 && g.p.health < 20, "arqueiro acerta o jogador com flechas");
+        g.mobs.clear();
+        g.arrows.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        g.p.health = 20;
+
+        // pesca
+        for (int x = px + 2; x <= px + 4; x++)
+            for (int z = pz - 1; z <= pz + 1; z++) {
+                w.set(x, ty - 1, z, Blocks.WATER);
+                w.set(x, ty - 2, z, Blocks.STONE_BRICK);
+            }
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+        g.p.yaw = (float) (Math.PI * 1.5);
+        g.pitch = -0.55f;
+        run(10);
+        give(g, 3, Items.FISHING_ROD, 1);
+        g.useNow();
+        boolean cast = g.p.fishing;
+        drawUi();
+        shot("61_pescando");
+        g.p.fishWait = 0.01f;
+        guard = 0;
+        while (g.p.fishBite <= 0 && guard++ < 60) frame();
+        int xp0 = g.p.xp;
+        g.useNow();
+        System.out.printf("pesca: lancou=%b fisgou=%b xp %d -> %d%n", cast, guard < 60, xp0, g.p.xp);
+        expect(cast && !g.p.fishing && g.p.xp == xp0 + 3, "pescar: lança, fisga e pega");
+
+        // experiencia: consertar ferramenta
+        give(g, 4, Items.tool(0, 3), 1);
+        g.inv.dmg[4] = 120;
+        g.p.xp = 200;
+        int lv = g.xpLevel();
+        boolean rep = g.repairHeld();
+        expect(rep && g.inv.dmg[4] == 0 && g.xpLevel() == lv - Game.REPAIR_LEVELS, "consertar com 3 níveis de experiência");
+
+        // chuva
+        g.weatherTime = 0.001f;
+        run(2);
+        expect(g.raining, "começa a chover");
+        g.rainLevel = 1;
+        g.pitch = 0.1f;
+        drawUi();
+        shot("62_chuva");
+        g.weatherTime = 0.001f;
+        run(2);
+        expect(!g.raining, "a chuva para");
+        g.rainLevel = 0;
+        g.weatherTime = 9999;
+
+        // biomas: capturas do deserto e da neve
+        int[] bi = {WorldGen.DESERT, WorldGen.SNOWY, WorldGen.SWAMP};
+        String[] bn = {"63_deserto", "64_neve", "65_pantano"};
+        double hx = g.p.x, hy = g.p.y, hz = g.p.z;
+        for (int k = 0; k < 3; k++) {
+            if (where[bi[k]] == null) continue;
+            int x = where[bi[k]][0], z = where[bi[k]][1];
+            g.p.x = x + 0.5; g.p.z = z + 0.5; g.p.y = w.gen.height(x, z) + 6; g.p.vy = 0;
+            g.pitch = -0.25f;
+            for (int i = 0; i < 400 && !w.loaded(x, z); i++) frame();
+            run(60);
+            g.p.y = Math.max(g.p.y, w.top(x, z) + 1);
+            drawUi();
+            shot(bn[k]);
+        }
+        g.p.x = hx; g.p.y = hy; g.p.z = hz;
+        run(120);
+        g.mobs.clear();
     }
 
     static void survivalTests(Game g) throws Exception {

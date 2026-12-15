@@ -12,7 +12,10 @@ public final class Audio {
             STEP_SOFT = 9, STEP_HARD = 10, STEP_CRUNCH = 11, STEP_WOOD = 12,
             BREAK_HARD = 13, BREAK_WOOD = 14, BREAK_GLASS = 15, SPLASH = 16, LAND = 17, JUMP = 18,
             CAPY = 19, SHADOW = 20, SWIM = 21, DOOR = 22, CHEST = 23, BOW = 24, ARROW_HIT = 25,
-            CHECKPOINT = 26, FINISH = 27, TOOL_BREAK = 28, DIG = 29, PLACE_HARD = 30, PLACE_WOOD = 31;
+            CHECKPOINT = 26, FINISH = 27, TOOL_BREAK = 28, DIG = 29, PLACE_HARD = 30, PLACE_WOOD = 31,
+            XP = 32, LEVEL_UP = 33, EXPLODE = 34, CHICKEN = 35, FUSE = 36, ARCHER = 37;
+    /** Chuva no local do jogador (ambiente). */
+    public volatile boolean raining;
 
     /** Material sonoro de um bloco: 0 macio, 1 duro, 2 crocante, 3 madeira, 4 vidro. */
     public static int material(int b) {
@@ -232,6 +235,28 @@ public final class Audio {
             case DIG:
                 voice(NOISE, 0, 0.14f, 45, 0, 0.06f, 0.001f, 0, false);
                 break;
+            case XP:
+                voice(SINE, 1400 + rnd.nextInt(500), 0.1f, 18, 0, 0.12f, 0.002f, 0, false);
+                break;
+            case LEVEL_UP: {
+                float[] n = {659, 784, 988, 1318};
+                for (int k = 0; k < n.length; k++) voice(TRI, n[k], 0.16f, 5, 0, 0.3f, 0.003f, k * 0.09f, false);
+                break;
+            }
+            case EXPLODE:
+                voice(NOISE, 0, 0.7f, 2.2f, 0, 1.4f, 0.002f, 0, false);
+                voice(SINE, 55, 0.6f, 3, -0.8f, 1.0f, 0.002f, 0, false);
+                break;
+            case CHICKEN:
+                voice(SQUARE, 900 + rnd.nextInt(200), 0.05f, 16, 1.5f, 0.09f, 0.005f, 0, false);
+                voice(SQUARE, 1000 + rnd.nextInt(200), 0.05f, 16, -1.5f, 0.12f, 0.005f, 0.12f, false);
+                break;
+            case FUSE:
+                voice(NOISE, 0, 0.22f, 0.8f, 0, 1.4f, 0.05f, 0, false);
+                break;
+            case ARCHER:
+                for (int k = 0; k < 4; k++) voice(SQUARE, 380 + rnd.nextInt(80), 0.05f, 40, 0, 0.04f, 0.001f, k * 0.06f, false);
+                break;
         }
     }
 
@@ -240,6 +265,12 @@ public final class Audio {
 
     private void ambient() {
         if (!soundsOn || !inGame || clock < nextAmbient) return;
+        if (raining) {
+            nextAmbient = clock + 0.25;
+            voice(NOISE, 0, 0.05f, 1.5f, 0, 0.5f, 0.2f, 0, false);
+            if (rnd.nextFloat() < 0.4f) voice(NOISE, 0, 0.04f, 60, 0, 0.03f, 0.001f, rnd.nextFloat() * 0.2f, false);
+            return;
+        }
         if (night) {
             nextAmbient = clock + 0.6 + rnd.nextFloat() * 1.8;
             float f = 4200 + rnd.nextInt(700);

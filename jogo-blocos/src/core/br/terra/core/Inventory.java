@@ -103,6 +103,10 @@ public final class Inventory {
         swap(from, to);
     }
 
+    public int wearOf(int slot) { return dmg[slot]; }
+
+    public void setWear(int slot, int w) { dmg[slot] = w; }
+
     /** Gasta durabilidade; devolve true se o item quebrou. */
     public boolean wear(int slot, int amount) {
         int max = Items.maxDurability(id[slot]);

@@ -8,8 +8,9 @@ public final class Blocks {
             WHITE = 21, BLACK = 22, GREEN = 23, LAMP = 24, GOLD_ORE = 25, DIAMOND_ORE = 26, GOLD_BLOCK = 27,
             DIAMOND_BLOCK = 28, TORCH = 29, TABLE = 30, FURNACE = 31, CHEST = 32, BED = 33, DOOR = 34,
             LADDER = 35, STAIRS_WOOD = 36, STAIRS_STONE = 37, SLAB_WOOD = 38, SLAB_STONE = 39, FARMLAND = 40,
-            WHEAT = 41, TALL_GRASS = 42, FLOWER_RED = 43, FLOWER_YELLOW = 44, CHECKPOINT = 45, GOAL = 46;
-    public static final int COUNT = 47;
+            WHEAT = 41, TALL_GRASS = 42, FLOWER_RED = 43, FLOWER_YELLOW = 44, CHECKPOINT = 45, GOAL = 46,
+            CACTUS = 47, ICE = 48, SNOW_GRASS = 49, SWAMP_GRASS = 50, DEAD_BUSH = 51, MOSSY_COBBLE = 52;
+    public static final int COUNT = 53;
 
     public static final int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_AXE = 2, TOOL_SWORD = 3, TOOL_SHOVEL = 4;
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
@@ -130,7 +131,17 @@ public final class Blocks {
         EMIT[CHECKPOINT] = 10;
         def(GOAL, "Chegada", Tex.GOAL, -1f, TOOL_NONE, -1);
         EMIT[GOAL] = 13;
+        def(CACTUS, "Cacto", Tex.CACTUS_TOP, Tex.CACTUS_SIDE, Tex.CACTUS_TOP, 0.4f, TOOL_NONE, 0);
+        def(ICE, "Gelo", Tex.ICE, 0.5f, TOOL_PICK, 0);
+        def(SNOW_GRASS, "Grama nevada", Tex.SNOW, Tex.SNOW_SIDE, Tex.DIRT, 0.6f, TOOL_SHOVEL, 0);
+        def(SWAMP_GRASS, "Grama do pântano", Tex.SWAMP_TOP, Tex.SWAMP_SIDE, Tex.DIRT, 0.6f, TOOL_SHOVEL, 0);
+        def(DEAD_BUSH, "Arbusto seco", Tex.DEAD_BUSH, 0f, TOOL_NONE, 0);
+        shape(DEAD_BUSH, S_CROSS, false);
+        def(MOSSY_COBBLE, "Pedregulho com musgo", Tex.MOSSY, 2f, TOOL_PICK, 1);
     }
+
+    /** Grama de qualquer bioma (vira terra ao arar, capivaras e galinhas andam nela). */
+    public static boolean grassy(int b) { return b == GRASS || b == SNOW_GRASS || b == SWAMP_GRASS; }
 
     public static int emit(int b, int meta) {
         if (b == FURNACE && (meta & 4) != 0) return 12;

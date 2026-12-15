@@ -6,6 +6,8 @@ public final class Arrow {
     public boolean stuck;
     public float age;
     public float yaw, pitch;
+    /** Flecha de criatura: acerta jogadores, nao criaturas. */
+    public boolean hostile;
 
     public Arrow(double x, double y, double z, double vx, double vy, double vz) {
         this.x = x;

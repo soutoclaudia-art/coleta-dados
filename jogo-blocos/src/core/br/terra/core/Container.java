@@ -25,6 +25,8 @@ public final class Container {
             case Blocks.GOLD_ORE: return Items.GOLD_BAR;
             case Blocks.SAND: return Blocks.GLASS;
             case Items.MEAT_RAW: return Items.MEAT_COOKED;
+            case Items.FISH_RAW: return Items.FISH_COOKED;
+            case Blocks.CACTUS: return Blocks.GREEN;
             case Blocks.COBBLE: return Blocks.STONE;
             case Blocks.LOG: return Items.COAL;
             case Blocks.DIAMOND_ORE: return Items.DIAMOND;

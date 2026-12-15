@@ -1,7 +1,7 @@
 # Terra de Blocos
 
 Jogo de blocos em 3D (construir, minerar, sobreviver) para Fire TV Stick 4K e Mi TV Stick 4K.
-Versão 2.4. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Três modos, cada um com seu mundo salvo:
+Versão 2.5. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Três modos, cada um com seu mundo salvo:
 
 - **Criativo:** blocos infinitos, voo, sem dano, paleta com todos os blocos e itens.
 - **Sobrevivência:** vida, fome, armadura, Capivaras de dia e Sombras à noite e em cavernas escuras.
@@ -23,6 +23,16 @@ menos. Gráficos com texturas 32px, iluminação suave nos cantos, céu com sol,
 e nuvens, água ondulando e partículas; a opção "Gráficos: leves" na pausa desliga os efeitos
 mais pesados. Música calma de piano, com peças diferentes de dia e de noite e pausas entre elas.
 
+Novidades da 2.5: correr (L3) e agachar (Bola; agachado não cai da beirada); golpe crítico
+caindo e empurrão maior correndo; ajuda leve de mira no controle; monstros novos (Arqueiro
+Sombrio, que atira flechas, e Estourão, que explode e abre crateras) surgindo só no escuro;
+galinhas; filhotes (trigo nas capivaras, sementes nas galinhas); vara de pescar e peixe;
+experiência (minérios, criaturas, pesca, tesouros) para consertar ferramentas na tela de criação;
+biomas (campos, deserto com cactos, neve com lagos congelados, pântano); chuva e neve; ruínas
+de pedra com baú de tesouro; em dupla, bússola apontando para o parceiro e renascer ao lado
+dele; na mochila, receitas disponíveis primeiro, Triângulo cria várias vezes e move itens entre
+a barra e a mochila. Entre jogadores não há dano.
+
 Saves da versão 1.0 são convertidos automaticamente.
 
 ## Instalar na TV (sideload)
@@ -42,8 +52,8 @@ o que apaga os mundos salvos.
 
 ## Controles
 
-**Controle estilo PlayStation:** analógico esquerdo anda, direito olha; X pula; Bola desce
-(no voo e na escada); R2 quebra/ataca (segure); L2 usa: coloca bloco, come, abre bancada,
+**Controle estilo PlayStation:** analógico esquerdo anda (L3 corre), direito olha; X pula; Bola
+agacha no chão e desce no voo e na escada; R2 quebra/ataca (segure); L2 usa: coloca bloco, come, abre bancada,
 fornalha e baú, abre porta, deita na cama, atira com o arco; L1/R1 trocam o item; Quadrado abre a mochila;
 Triângulo liga o voo (Criativo); R3 ou Share alterna a câmera (primeira pessoa / atrás do personagem); Options pausa. Se os botões vierem trocados, use
 **Configurar controle** no menu.

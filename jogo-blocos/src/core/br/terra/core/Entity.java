@@ -7,6 +7,14 @@ public class Entity {
     public float stepHeight = 0.6f;
     public float yaw;
     public boolean onGround, inWater, hitH, onLadder;
+    /** Jogador correndo / agachado (tambem usados no desenho do boneco). */
+    public boolean sprinting, sneaking;
+    /** Pontos de experiencia (so jogadores). */
+    public int xp;
+    /** Pescaria (so jogadores): boia na agua, espera e fisgada. */
+    public boolean fishing;
+    public float fishWait, fishBite;
+    public double bobX, bobY, bobZ;
     public float health = 20, maxHealth = 20, hurtTime;
 
     private static final double E = 1e-7;

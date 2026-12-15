@@ -7,6 +7,10 @@ public final class Controls {
     public boolean jump, down, primary;
     public int secondaryPresses; // cliques de "usar/colocar" pendentes
     public boolean toggleFly;
+    /** Pedido de correr (L3 ou analogico de toque no limite). */
+    public boolean sprintToggle, sprintHold;
+    /** Ajuda de mira (controle de videogame). */
+    public boolean aimAssist;
     public float jumpPulse;      // pulo disparado por menu (segundos restantes)
     /** true = andar na direcao da camera inclusive para cima/baixo quando voando (controle remoto). */
     public boolean flyAlongLook;
@@ -18,6 +22,7 @@ public final class Controls {
         jump = down = primary = false;
         secondaryPresses = 0;
         toggleFly = false;
+        sprintToggle = sprintHold = false;
         jumpPulse = 0;
     }
 }

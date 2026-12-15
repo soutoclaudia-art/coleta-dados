@@ -4,12 +4,14 @@ package br.terra.core;
 public final class Items {
     public static final int STICK = 100, COAL = 101, IRON_BAR = 102, GOLD_BAR = 103, DIAMOND = 104, FLINT = 105,
             LEATHER = 106, SEEDS = 107, WHEAT_ITEM = 108, BREAD = 109, MEAT_RAW = 110, MEAT_COOKED = 111,
-            APPLE = 112, GOLDEN_APPLE = 113, BOW = 114, ARROW = 115, HOE = 116;
+            APPLE = 112, GOLDEN_APPLE = 113, BOW = 114, ARROW = 115, HOE = 116,
+            FEATHER = 117, FISHING_ROD = 118, FISH_RAW = 119, FISH_COOKED = 152;
     /** Ferramentas: TOOL_BASE + tipo*4 + (nivel-1). Tipos: 0 picareta, 1 machado, 2 espada, 3 pa. */
     public static final int TOOL_BASE = 120;
     /** Armaduras: ARMOR_BASE + material*4 + peca. Material: 0 couro, 1 ferro, 2 diamante. Peca: 0 capacete .. 3 botas. */
     public static final int ARMOR_BASE = 140;
-    public static final int LAST = 151;
+    public static final int ARMOR_LAST = 151;
+    public static final int LAST = 152;
 
     /** Ultima ferramenta valida: 4 tipos x 4 niveis. Os ids 136..139 nao existem. */
     public static final int TOOL_LAST = TOOL_BASE + 15;
@@ -21,7 +23,7 @@ public final class Items {
     public static int armor(int material, int piece) { return ARMOR_BASE + material * 4 + piece; }
 
     public static boolean valid(int id) {
-        return (id > 0 && id < Blocks.COUNT) || (id >= STICK && id <= HOE) || isTool(id) || isArmor(id);
+        return (id > 0 && id < Blocks.COUNT) || (id >= STICK && id <= FISH_RAW) || id == FISH_COOKED || isTool(id) || isArmor(id);
     }
 
     public static boolean isBlock(int id) { return id > 0 && id < Blocks.COUNT; }
@@ -43,7 +45,7 @@ public final class Items {
             int k = id - TOOL_BASE;
             return TOOL_TYPE[k / 4] + " " + TIER[k % 4];
         }
-        if (id >= ARMOR_BASE && id <= LAST) {
+        if (id >= ARMOR_BASE && id <= ARMOR_LAST) {
             int k = id - ARMOR_BASE;
             return PIECE[k % 4] + " " + MAT[k / 4];
         }
@@ -65,6 +67,10 @@ public final class Items {
             case BOW: return "Arco";
             case ARROW: return "Flecha";
             case HOE: return "Enxada";
+            case FEATHER: return "Pena";
+            case FISHING_ROD: return "Vara de pescar";
+            case FISH_RAW: return "Peixe cru";
+            case FISH_COOKED: return "Peixe assado";
         }
         return "?";
     }
@@ -80,7 +86,7 @@ public final class Items {
             return Blocks.SIDE[id];
         }
         if (id >= TOOL_BASE && id < ARMOR_BASE) return isTool(id) ? Tex.I_TOOLS + (id - TOOL_BASE) : Tex.I_STICK;
-        if (id >= ARMOR_BASE && id <= LAST) return Tex.I_ARMOR + (id - ARMOR_BASE);
+        if (id >= ARMOR_BASE && id <= ARMOR_LAST) return Tex.I_ARMOR + (id - ARMOR_BASE);
         switch (id) {
             case STICK: return Tex.I_STICK;
             case COAL: return Tex.I_COAL;
@@ -99,12 +105,16 @@ public final class Items {
             case BOW: return Tex.I_BOW;
             case ARROW: return Tex.I_ARROW;
             case HOE: return Tex.I_HOE;
+            case FEATHER: return Tex.I_FEATHER;
+            case FISHING_ROD: return Tex.I_ROD;
+            case FISH_RAW: return Tex.I_FISH_RAW;
+            case FISH_COOKED: return Tex.I_FISH_COOKED;
         }
         return Tex.WHITE;
     }
 
     public static int maxStack(int id) {
-        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || id == BOW || id == HOE) return 1;
+        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || id == BOW || id == HOE || id == FISHING_ROD) return 1;
         if (id == Blocks.DOOR || id == Blocks.BED) return 16;
         return 64;
     }
@@ -128,6 +138,7 @@ public final class Items {
     public static int maxDurability(int id) {
         if (id == BOW) return 200;
         if (id == HOE) return 100;
+        if (id == FISHING_ROD) return 64;
         switch (toolTier(id)) {
             case 1: return 60;
             case 2: return 132;
@@ -137,7 +148,7 @@ public final class Items {
         return 0;
     }
 
-    public static boolean isArmor(int id) { return id >= ARMOR_BASE && id <= LAST; }
+    public static boolean isArmor(int id) { return id >= ARMOR_BASE && id <= ARMOR_LAST; }
 
     public static int armorPiece(int id) { return (id - ARMOR_BASE) % 4; }
 
@@ -155,6 +166,8 @@ public final class Items {
             case MEAT_COOKED: return 8;
             case BREAD: return 5;
             case GOLDEN_APPLE: return 6;
+            case FISH_RAW: return 2;
+            case FISH_COOKED: return 6;
         }
         return 0;
     }
@@ -170,7 +183,7 @@ public final class Items {
 
     /** Itens que o botao "usar" aciona (alem de colocar blocos). */
     public static boolean usable(int id) {
-        return food(id) > 0 || id == BOW || id == HOE || id == SEEDS || isArmor(id);
+        return food(id) > 0 || id == BOW || id == HOE || id == SEEDS || id == FISHING_ROD || isArmor(id);
     }
 
     private Items() {}

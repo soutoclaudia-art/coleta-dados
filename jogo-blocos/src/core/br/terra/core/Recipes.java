@@ -62,6 +62,8 @@ public final class Recipes {
         l.add(new Recipe(true, Items.HOE, 1, Blocks.PLANKS, 2, Items.STICK, 2));
         l.add(new Recipe(true, Items.BOW, 1, Items.STICK, 3, Items.LEATHER, 2));
         l.add(new Recipe(true, Items.ARROW, 4, Items.STICK, 1, Items.FLINT, 1));
+        l.add(new Recipe(true, Items.ARROW, 6, Items.STICK, 1, Items.FLINT, 1, Items.FEATHER, 1));
+        l.add(new Recipe(true, Items.FISHING_ROD, 1, Items.STICK, 3, Items.SEEDS, 2));
         // armaduras
         int[] amats = {Items.LEATHER, Items.IRON_BAR, Items.DIAMOND};
         int[] acost = {5, 8, 7, 4};

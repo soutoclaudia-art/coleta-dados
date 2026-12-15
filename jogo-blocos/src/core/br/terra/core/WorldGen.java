@@ -4,7 +4,11 @@ package br.terra.core;
 public final class WorldGen {
     public static final int SEA = 24;
     public final long seed;
-    private final Noise n1, n2, n3, c1, c2, c3;
+    private final Noise n1, n2, n3, c1, c2, c3, bt, bw;
+    public static final int PLAINS = 0, DESERT = 1, SNOWY = 2, SWAMP = 3;
+    public static final String[] BIOME_NAME = {"Campos", "Deserto", "Neve", "Pântano"};
+    /** Meta do bau de ruina: o conteudo e sorteado na primeira vez que for aberto. */
+    public static final int LOOT_META = 8;
 
     /** Mundo do modo Parkour: vazio, so o percurso. */
     public final Parkour parkour;
@@ -20,7 +24,25 @@ public final class WorldGen {
         c1 = new Noise(seed * 13 + 101);
         c2 = new Noise(seed * 29 + 202);
         c3 = new Noise(seed * 41 + 303);
+        bt = new Noise(seed * 53 + 404);
+        bw = new Noise(seed * 59 + 505);
     }
+
+    /** Temperatura e umidade suaves (faixa aproximada -1..1). */
+    public double temp(int x, int z) { return bt.fbm(x * 0.0022 + 300, z * 0.0022 - 300, 2) * 1.6; }
+
+    public double wet(int x, int z) { return bw.fbm(x * 0.0026 - 900, z * 0.0026 + 900, 2) * 1.6; }
+
+    public int biome(int x, int z) {
+        if (parkour != null) return PLAINS;
+        double t = temp(x, z), w = wet(x, z);
+        if (t > 0.3 && w < 0.1) return DESERT;
+        if (t < -0.3) return SNOWY;
+        if (w > 0.35) return SWAMP;
+        return PLAINS;
+    }
+
+    private static double clamp01(double v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 
     /** Valor de caverna nos pontos da grade grossa (a cada 4 blocos). */
     private double caveRaw(int x, int y, int z) {
@@ -60,6 +82,10 @@ public final class WorldGen {
         double m = n3.fbm(x * 0.004, z * 0.004, 3);
         double h = 26 + a * 14 + b * 3;
         if (m > 0.08) h += (m - 0.08) * (m - 0.08) * 110;
+        // pantano: achata o terreno perto do nivel do mar (transicao suave pela umidade)
+        double t = temp(x, z), w = wet(x, z);
+        double sw = clamp01((w - 0.25) / 0.2) * clamp01((t + 0.3) / 0.15);
+        if (sw > 0) h = h + (SEA + 0.6 + b * 1.5 - h) * sw;
         int hi = (int) Math.floor(h);
         if (hi < 3) hi = 3;
         if (hi > 58) hi = 58;
@@ -70,7 +96,9 @@ public final class WorldGen {
     public int treeAt(int x, int z, int h) {
         if (h <= SEA + 1 || h >= 44) return 0;
         double r = Noise.hash2(seed ^ 0x5EEDL, x, z);
-        if (r >= 0.014) return 0;
+        int bi = biome(x, z);
+        double chance = bi == DESERT ? 0 : bi == SWAMP ? 0.022 : bi == SNOWY ? 0.008 : 0.014;
+        if (r >= chance) return 0;
         // evita arvores coladas: so a de menor hash na vizinhanca 3x3
         for (int dz = -2; dz <= 2; dz++)
             for (int dx = -2; dx <= 2; dx++) {
@@ -96,7 +124,11 @@ public final class WorldGen {
                 int wx = x0 + lx, wz = z0 + lz;
                 int h = hm[(lz + 2) * 20 + lx + 2];
                 int top, fill;
-                if (h < SEA) {
+                int bi = biome(wx, wz);
+                if (h < SEA && bi == SWAMP) {
+                    top = Blocks.DIRT;
+                    fill = Blocks.DIRT;
+                } else if (h < SEA) {
                     top = Noise.hash2(seed ^ 0x6A7EL, wx >> 2, wz >> 2) < 0.3 ? Blocks.GRAVEL : Blocks.SAND;
                     fill = Blocks.DIRT;
                 } else if (h <= SEA + 1) {
@@ -105,6 +137,15 @@ public final class WorldGen {
                 } else if (h >= 46) {
                     top = Blocks.SNOW;
                     fill = Blocks.STONE;
+                } else if (bi == DESERT) {
+                    top = Blocks.SAND;
+                    fill = Blocks.SAND;
+                } else if (bi == SNOWY) {
+                    top = Blocks.SNOW_GRASS;
+                    fill = Blocks.DIRT;
+                } else if (bi == SWAMP) {
+                    top = Blocks.SWAMP_GRASS;
+                    fill = Blocks.DIRT;
                 } else {
                     top = Blocks.GRASS;
                     fill = Blocks.DIRT;
@@ -121,6 +162,7 @@ public final class WorldGen {
                     c.set(lx, y, lz, id);
                 }
                 for (int y = h + 1; y <= SEA; y++) c.set(lx, y, lz, Blocks.WATER);
+                if (h < SEA && bi == SNOWY) c.set(lx, SEA, lz, Blocks.ICE);
             }
 
         // arvores (inclui as das colunas vizinhas cujas folhas entram neste chunk)
@@ -154,13 +196,61 @@ public final class WorldGen {
             for (int lx = 0; lx < 16; lx++) {
                 int wx = x0 + lx, wz = z0 + lz;
                 int h = hm[(lz + 2) * 20 + lx + 2];
-                if (h + 1 >= Chunk.H || c.get(lx, h, lz) != Blocks.GRASS || c.get(lx, h + 1, lz) != Blocks.AIR) continue;
+                if (h + 1 >= Chunk.H || c.get(lx, h + 1, lz) != Blocks.AIR) continue;
+                int g = c.get(lx, h, lz);
                 double r = Noise.hash2(seed ^ 0xF10EL, wx, wz);
+                if (g == Blocks.SAND && h > SEA + 1 && biome(wx, wz) == DESERT) {
+                    if (r < 0.006) {
+                        int ch = 1 + (int) (Noise.hash2(seed ^ 0xCAC7L, wx, wz) * 3);
+                        for (int k = 1; k <= ch && h + k < Chunk.H; k++) c.set(lx, h + k, lz, Blocks.CACTUS);
+                    } else if (r < 0.016) c.set(lx, h + 1, lz, Blocks.DEAD_BUSH);
+                    continue;
+                }
+                if (g == Blocks.SWAMP_GRASS) {
+                    if (r < 0.12) c.set(lx, h + 1, lz, Blocks.TALL_GRASS);
+                    continue;
+                }
+                if (g == Blocks.SNOW_GRASS) {
+                    if (r < 0.02) c.set(lx, h + 1, lz, Blocks.TALL_GRASS);
+                    continue;
+                }
+                if (g != Blocks.GRASS) continue;
                 if (r < 0.006) c.set(lx, h + 1, lz, Blocks.FLOWER_RED);
                 else if (r < 0.012) c.set(lx, h + 1, lz, Blocks.FLOWER_YELLOW);
                 else if (r < 0.09) c.set(lx, h + 1, lz, Blocks.TALL_GRASS);
             }
+        ruin(c, hm);
         c.recomputeMaxY();
+    }
+
+    /** Ha uma ruina com bau neste chunk? (centro do chunk, terreno firme). */
+    public boolean hasRuin(int cx, int cz) {
+        if (parkour != null) return false;
+        if (Noise.hash2(seed ^ 0x2B1AL, cx, cz) >= 0.045) return false;
+        int h = height(cx * 16 + 8, cz * 16 + 8);
+        return h > SEA + 1 && h < 44;
+    }
+
+    /** Ruina de pedra 7x7 meio desabada, com um bau de tesouro dentro. */
+    private void ruin(Chunk c, int[] hm) {
+        if (!hasRuin(c.cx, c.cz)) return;
+        int base = hm[(8 + 2) * 20 + 8 + 2];
+        long hs = seed ^ (c.cx * 341873128712L + c.cz * 132897987541L);
+        for (int lz = 5; lz <= 11; lz++)
+            for (int lx = 5; lx <= 11; lx++) {
+                boolean wall = lx == 5 || lx == 11 || lz == 5 || lz == 11;
+                // piso
+                c.set(lx, base, lz, Noise.hash3(hs, lx, 0, lz) < 0.3 ? Blocks.MOSSY_COBBLE : Blocks.STONE_BRICK);
+                for (int y = base + 1; y <= base + 4 && y < Chunk.H; y++) c.set(lx, y, lz, Blocks.AIR);
+                if (!wall) continue;
+                boolean door = lz == 5 && lx == 8;
+                int hgt = 1 + (int) (Noise.hash3(hs, lx, 1, lz) * 3.2);
+                for (int k = 1; k <= hgt && !door; k++)
+                    c.set(lx, base + k, lz, Noise.hash3(hs, lx, k, lz) < 0.35 ? Blocks.MOSSY_COBBLE : Blocks.STONE_BRICK);
+            }
+        c.set(8, base + 1, 10, Blocks.CHEST, LOOT_META);
+        c.set(6, base + 1, 6, Blocks.TORCH);
+        c.set(10, base + 1, 6, Blocks.TORCH);
     }
 
     private int ore(int x, int y, int z, int h) {
@@ -184,7 +274,7 @@ public final class WorldGen {
                 double a = i * Math.PI / 8;
                 int x = (int) Math.round(Math.cos(a) * r), z = (int) Math.round(Math.sin(a) * r);
                 int h = height(x, z);
-                if (h <= SEA + 1 || h >= 44) continue;
+                if (h <= SEA + 1 || h >= 44 || biome(x, z) != PLAINS) continue;
                 boolean ok = true;
                 for (int dz = -3; dz <= 3 && ok; dz++)
                     for (int dx = -3; dx <= 3 && ok; dx++)

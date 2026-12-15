@@ -13,7 +13,9 @@ public final class Ui {
     // codigos de tecla independentes de plataforma
     public static final int K_UP = 1, K_DOWN = 2, K_LEFT = 3, K_RIGHT = 4, K_OK = 5, K_BACK = 6, K_MENU = 7,
             K_PLAY = 8, K_REW = 9, K_FF = 10,
-            G_A = 20, G_B = 21, G_X = 22, G_Y = 23, G_L1 = 24, G_R1 = 25, G_L2 = 26, G_R2 = 27, G_START = 28, G_SELECT = 29;
+            G_A = 20, G_B = 21, G_X = 22, G_Y = 23, G_L1 = 24, G_R1 = 25, G_L2 = 26, G_R2 = 27, G_START = 28, G_SELECT = 29, G_L3 = 30;
+    /** Navegacao: acao alternativa (Triangulo) nos menus. */
+    public static final int K_ALT = 31;
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
             INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13;
@@ -76,6 +78,7 @@ public final class Ui {
     private boolean invOnTabs;
     private int invCursor, heldSlot = -1, craftCursor, paletteCursor, quickCursor;
     private int ctSection, ctCursor;
+    private Recipes.Recipe[] craftCache;
     private float time;
     private String toast = "";
     private float toastTime;
@@ -126,6 +129,7 @@ public final class Ui {
         int quickCursor;
         int ctSection;
         int ctCursor;
+        Recipes.Recipe[] craftCache;
         String toast;
         float toastTime;
         int remapStep;
@@ -189,6 +193,7 @@ public final class Ui {
         u.quickCursor = quickCursor;
         u.ctSection = ctSection;
         u.ctCursor = ctCursor;
+        u.craftCache = craftCache;
         u.toast = toast;
         u.toastTime = toastTime;
         u.remapStep = remapStep;
@@ -234,6 +239,7 @@ public final class Ui {
         quickCursor = u.quickCursor;
         ctSection = u.ctSection;
         ctCursor = u.ctCursor;
+        craftCache = u.craftCache;
         toast = u.toast;
         toastTime = u.toastTime;
         remapStep = u.remapStep;
@@ -372,6 +378,7 @@ public final class Ui {
         padMap.put(AK_MENU, G_START);
         padMap.put(AK_SELECT, G_SELECT);
         padMap.put(AK_THUMBR, G_SELECT);
+        padMap.put(AK_THUMBL, G_L3);
         padMap.put(AK_BACK, G_B);
     }
 
@@ -476,6 +483,7 @@ public final class Ui {
         Integer g = padMap.get(androidKey);
         // R3 troca a camera mesmo com um mapa de botoes antigo salvo
         if (g == null && androidKey == AK_THUMBR) g = G_SELECT;
+        if (g == null && androidKey == AK_THUMBL) g = G_L3;
         if (g != null) key(g, down, true);
     }
 
@@ -536,6 +544,7 @@ public final class Ui {
             case K_MENU: case G_X: case G_SELECT: nav = K_MENU; break;
             case G_L1: case K_REW: nav = K_REW; break;
             case G_R1: case K_FF: nav = K_FF; break;
+            case G_Y: nav = K_ALT; break;
             default: return;
         }
         menuKey(nav);
@@ -606,6 +615,7 @@ public final class Ui {
                 case K_RIGHT: case G_R1: if (down) game.selectSlot(game.selected + 1); break;
                 case G_X: case K_MENU: if (down && !game.parkour) openInv(); break;
                 case G_SELECT: if (down) toggleCamera(); break;
+                case G_L3: if (down) ctl.sprintToggle = true; break;
                 case G_START: case K_BACK: if (down) go(PAUSE); break;
                 case K_OK: if (down) ctl.secondaryPresses++; break;
             }
@@ -677,6 +687,7 @@ public final class Ui {
             }
             ctl.moveS = mx;
             ctl.moveF = -my;
+            ctl.sprintHold = joyId >= 0 && joyDY < -R * 1.15f;
             ctl.lookX = ctl.lookY = 0;
             boolean hold = false;
             for (int i = 0; i < MAXP; i++)
@@ -696,6 +707,7 @@ public final class Ui {
             ctl.jump = gA || dUp;
             ctl.down = gB || dDown;
             ctl.primary = gR2 || rt > 0.5f;
+            ctl.aimAssist = true;
             boolean l = lt > 0.5f;
             if (l && !ltWas) ctl.secondaryPresses++;
             ltWas = l;
@@ -963,6 +975,7 @@ public final class Ui {
 
     private void openInv() {
         go(INV);
+        craftCache = null;
         invTab = 0;
         invOnTabs = false;
         invCursor = game.selected;
@@ -1199,12 +1212,73 @@ public final class Ui {
         }
     }
 
-    /** Receitas visiveis: sem bancada so as basicas. */
+    /** Linha especial da lista de criacao: consertar o item da mao com experiencia. */
+    private static final Recipes.Recipe REPAIR = new Recipes.Recipe(false, -1, 0);
+
+    /**
+     * Receitas visiveis (sem bancada so as basicas). A ordem e montada ao abrir a mochila:
+     * primeiro o que da para criar agora, depois o resto; continua igual enquanto ela estiver aberta.
+     */
     private Recipes.Recipe[] recipes() {
-        java.util.ArrayList<Recipes.Recipe> l = new java.util.ArrayList<Recipes.Recipe>();
-        for (int i = 0; i < Recipes.ALL.length; i++)
-            if (!Recipes.ALL[i].needsTable || game.nearTable) l.add(Recipes.ALL[i]);
-        return l.toArray(new Recipes.Recipe[0]);
+        if (craftCache != null && craftNear == game.nearTable) return craftCache;
+        craftNear = game.nearTable;
+        java.util.ArrayList<Recipes.Recipe> ok = new java.util.ArrayList<Recipes.Recipe>();
+        java.util.ArrayList<Recipes.Recipe> no = new java.util.ArrayList<Recipes.Recipe>();
+        int held = game.selectedItem();
+        if (Items.maxDurability(held) > 0 && game.inv.wearOf(game.selected) > 0) ok.add(REPAIR);
+        for (int i = 0; i < Recipes.ALL.length; i++) {
+            Recipes.Recipe r = Recipes.ALL[i];
+            if (r.needsTable && !game.nearTable) continue;
+            (r.can(game.inv) ? ok : no).add(r);
+        }
+        ok.addAll(no);
+        craftCache = ok.toArray(new Recipes.Recipe[0]);
+        return craftCache;
+    }
+
+    private boolean craftNear;
+
+    /** Cria a receita; devolve false se nao deu. */
+    private boolean craftOne(Recipes.Recipe r, boolean quiet) {
+        Inventory inv = game.inv;
+        if (r == REPAIR) {
+            if (!game.repairHeld()) {
+                showToast("Precisa de " + Game.REPAIR_LEVELS + " níveis de experiência");
+                return false;
+            }
+            showToast("Item consertado!");
+            craftCache = null;
+            return true;
+        }
+        if (!r.can(inv)) {
+            if (!quiet) showToast("Faltam materiais");
+            return false;
+        }
+        if (!Recipes.craft(r, inv)) {
+            showToast("Mochila cheia!");
+            return false;
+        }
+        return true;
+    }
+
+    private void quickMove(Inventory inv, int from) {
+        int id = inv.id[from];
+        if (id == 0) return;
+        if (Items.isArmor(id)) {
+            int slot = Inventory.ARMOR0 + Items.armorPiece(id);
+            if (inv.id[slot] == 0) {
+                inv.swap(from, slot);
+                return;
+            }
+        }
+        int a = from < 9 ? 9 : 0, b = from < 9 ? Inventory.MAIN : 9;
+        // primeiro junta com pilhas iguais, depois procura espaco vazio
+        for (int pass = 0; pass < 2 && inv.id[from] != 0; pass++)
+            for (int i = a; i < b && inv.id[from] != 0; i++) {
+                if (pass == 0 ? inv.id[i] != id : inv.id[i] != 0) continue;
+                inv.moveOrSwap(from, i);
+            }
+        if (inv.id[from] != 0) showToast(from < 9 ? "Mochila cheia" : "Barra rápida cheia");
     }
 
     private boolean armorFits(int item, int slot) {
@@ -1231,10 +1305,14 @@ public final class Ui {
         if (nav == K_REW || nav == K_FF) {
             invTab = 1 - invTab;
             invOnTabs = true;
+            craftCache = null;
             return;
         }
         if (invOnTabs) {
-            if (nav == K_LEFT || nav == K_RIGHT || nav == K_OK) invTab = 1 - invTab;
+            if (nav == K_LEFT || nav == K_RIGHT || nav == K_OK) {
+                invTab = 1 - invTab;
+                craftCache = null;
+            }
             else if (nav == K_DOWN) invOnTabs = false;
             return;
         }
@@ -1257,6 +1335,9 @@ public final class Ui {
                     return;
                 }
                 row--;
+            } else if (nav == K_ALT && heldSlot < 0 && invCursor < Inventory.ARMOR0) {
+                // Triangulo: manda o item direto entre a barra rapida e a mochila
+                quickMove(inv, invCursor);
             } else if (nav == K_OK) {
                 if (heldSlot < 0) {
                     if (inv.id[invCursor] != 0) heldSlot = invCursor;
@@ -1280,14 +1361,15 @@ public final class Ui {
             } else if (nav == K_DOWN) craftCursor = Math.min(n - 1, craftCursor + 1);
             else if (nav == K_LEFT) craftCursor = Math.max(0, craftCursor - 6);
             else if (nav == K_RIGHT) craftCursor = Math.min(n - 1, craftCursor + 6);
-            else if (nav == K_OK) {
+            else if (nav == K_OK || nav == K_ALT) {
+                // Triangulo cria varias vezes seguidas (ate 8)
                 Recipes.Recipe r = rs[craftCursor];
-                if (!r.can(inv)) showToast("Faltam materiais");
-                else if (Recipes.craft(r, inv)) {
-                    showToast("Criado: " + r.outCount + " " + Items.name(r.out));
+                int times = 0, max = nav == K_ALT && r != REPAIR ? 8 : 1;
+                while (times < max && craftOne(r, times > 0)) times++;
+                if (times > 0 && r != REPAIR) {
+                    showToast("Criado: " + (r.outCount * times) + " " + Items.name(r.out));
                     if (audio != null) audio.play(Audio.CRAFT);
                 }
-                else showToast("Mochila cheia!");
             }
         } else {
             int cols = 8, n = palette.length;
@@ -1506,6 +1588,7 @@ public final class Ui {
             audio.soundsOn = soundsOn;
             audio.inGame = true;
             audio.night = game.isNight();
+            audio.raining = game.rainLevel > 0.5f && game.biomeHere() != WorldGen.DESERT;
             for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
         }
         if (game != null) game.sfxN = 0;
@@ -1740,6 +1823,13 @@ public final class Ui {
 
         float iy = hy - 30 * s;
         if (g.mode == Game.SURVIVAL) {
+            // experiencia: barra verde fina e nivel
+            float xb = hy - 9 * s;
+            p.rect(hx, xb, tw, 6 * s, 0xAA000000);
+            p.rect(hx, xb, tw * g.xpProgress(), 6 * s, 0xFF8CE03C);
+            int lvl = g.xpLevel();
+            if (lvl > 0) p.text(String.valueOf(lvl), W / 2f, xb - 3 * s, 20 * s, 0xFFB4FF64, 1);
+            iy -= 10 * s;
             float is = 22 * s;
             for (int i = 0; i < 10; i++) {
                 float hp = g.p.health - i * 2;
@@ -1762,7 +1852,10 @@ public final class Ui {
         String who = coop() ? "Jogador " + (ucur + 1) + "  •  " : "";
         String info = who + (g.parkour ? "Parkour  •  Checkpoint " + g.cpIndex + "/" + (g.cpTotal - 1)
                 : (g.creative ? "Criativo" : "Sobrevivência") + "  •  " + (g.isNight() ? "Noite" : "Dia")
-                + (g.flying ? "  •  Voando" : ""));
+                + (g.flying ? "  •  Voando" : "")
+                + "  •  " + WorldGen.BIOME_NAME[g.biomeHere()]
+                + (g.rainLevel > 0.5f ? (g.biomeHere() == WorldGen.SNOWY ? "  •  Nevando" : g.biomeHere() == WorldGen.DESERT ? "" : "  •  Chuva") : "")
+                + (g.p.sprinting ? "  •  Correndo" : g.p.sneaking ? "  •  Agachado" : ""));
         p.rect(30 * s, 24 * s, p.textWidth(info, 20 * s) + 24 * s, 34 * s,
                 coop() ? (ucur == 0 ? 0xCC1E7FA0 : 0xCCC06A14) : 0x88000000);
         p.text(info, 42 * s, 48 * s, 20 * s, TEXT, 0);
@@ -1774,6 +1867,7 @@ public final class Ui {
             p.text(t, W / 2f, 62 * s, 40 * s, g.finished ? 0xFFFFF080 : TEXT, 1);
             if (g.bestTime > 0) p.text("Recorde " + Game.formatTime(g.bestTime), W / 2f, 100 * s, 20 * s, ACCENT, 1);
         }
+        if (coop() && !g.parkour) partnerPointer(p, s, g);
         if (g.sleepFade > 0) p.rect(0, 0, W, H, ((int) (Math.min(1, g.sleepFade) * 235) << 24) | 0x000008);
         if (state == PLAY && !gamepadMode && !touchMode) {
             String hint = g.parkour ? "▲▼ andar   ◀▶ virar   OK: pular   Voltar: menu"
@@ -1785,6 +1879,25 @@ public final class Ui {
         }
 
         if (g.messageTime > 0 && g.message.length() > 0 && state == PLAY) banner(p, s, g.message, H * 0.32f);
+    }
+
+    /** Bussola que aponta para o outro jogador, com a distancia. */
+    private void partnerPointer(Painter p, float s, Game g) {
+        Entity me = g.p, o = g.ps[1 - ucur].e;
+        double dx = o.x - me.x, dz = o.z - me.z, d = Math.sqrt(dx * dx + dz * dz);
+        float r = 26 * s, cx = p.width() - 70 * s, cy = 100 * s;
+        p.circle(cx, cy, r + 4 * s, 0, 0x88000000);
+        p.circle(cx, cy, r, 2 * s, ucur == 0 ? 0xFFF0A040 : 0xFF40B0E0);
+        if (d > 1.5) {
+            // angulo relativo a frente do jogador (frente = para cima na bussola)
+            double fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
+            double rx = Math.cos(me.yaw), rz = -Math.sin(me.yaw);
+            double a = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
+            float px = cx + (float) Math.sin(a) * r * 0.7f, py = cy - (float) Math.cos(a) * r * 0.7f;
+            p.circle(px, py, 6 * s, 0, ucur == 0 ? 0xFFF0A040 : 0xFF40B0E0);
+        } else p.circle(cx, cy, 6 * s, 0, ucur == 0 ? 0xFFF0A040 : 0xFF40B0E0);
+        String t = "J" + (2 - ucur) + "  " + (int) Math.round(d) + " m";
+        p.text(t, cx, cy + r + 24 * s, 18 * s, TEXT, 1);
     }
 
     private void drawQuick(Painter p, float s) {
@@ -1861,7 +1974,7 @@ public final class Ui {
             if (max > 0) nm += "  (" + (max - inv.dmg[invCursor]) + "/" + max + ")";
             p.text(nm, W / 2f, py + ph - 46 * s, 24 * s, TEXT, 1);
             p.text(touchMode ? (heldSlot >= 0 ? "Toque onde colocar o item" : "Toque num item e depois onde colocar   Armaduras vão na linha de baixo")
-                            : heldSlot >= 0 ? "Escolha onde colocar e aperte OK" : "OK: mover item   Armaduras vão na linha de baixo (ou use L2 com ela na mão)",
+                            : heldSlot >= 0 ? "Escolha onde colocar e aperte OK" : "OK: mover item   △: mandar para a mochila/barra   Armaduras na linha de baixo",
                     W / 2f, py + ph - 16 * s, 18 * s, DIM, 1);
         } else if (!game.creative) {
             Recipes.Recipe[] rs = recipes();
@@ -1876,15 +1989,23 @@ public final class Ui {
                 float y = top + k * (rh + 6 * s);
                 p.rect(px + 20 * s, y, pw - 40 * s, rh, f ? 0xFF3A4A66 : 0x55000000);
                 if (f) p.rectStroke(px + 20 * s, y, pw - 40 * s, rh, 3 * s, ACCENT);
-                p.tile(Items.icon(r.out), px + 32 * s, y + 6 * s, 44 * s);
-                p.text(r.outCount + " " + Items.name(r.out), px + 92 * s, y + 24 * s, 22 * s, ok ? TEXT : DIM, 0);
-                p.text(r.ingredients(), px + 92 * s, y + 47 * s, 17 * s, ok ? 0xFF8CE08C : 0xFFE08C8C, 0);
+                if (r == REPAIR) {
+                    ok = game.canRepairHeld();
+                    p.tile(Tex.XP_ORB, px + 32 * s, y + 6 * s, 44 * s);
+                    p.text("Consertar " + Items.name(game.selectedItem()), px + 92 * s, y + 24 * s, 22 * s, ok ? TEXT : DIM, 0);
+                    p.text(Game.REPAIR_LEVELS + " níveis de experiência (você tem " + game.xpLevel() + ")", px + 92 * s,
+                            y + 47 * s, 17 * s, ok ? 0xFF8CE08C : 0xFFE08C8C, 0);
+                } else {
+                    p.tile(Items.icon(r.out), px + 32 * s, y + 6 * s, 44 * s);
+                    p.text(r.outCount + " " + Items.name(r.out), px + 92 * s, y + 24 * s, 22 * s, ok ? TEXT : DIM, 0);
+                    p.text(r.ingredients(), px + 92 * s, y + 47 * s, 17 * s, ok ? 0xFF8CE08C : 0xFFE08C8C, 0);
+                }
                 hit(px + 20 * s, y, pw - 40 * s - (touchMode ? 90 * s : 0), rh, H_CRAFT, i);
             }
             if (touchMode) scrollButtons(p, s, px + pw - 100 * s, top, top + vis * (rh + 6 * s) - 6 * s);
             p.text((craftCursor + 1) + " / " + n, px + pw - 30 * s, py + ph - 46 * s, 18 * s, DIM, 2);
             p.text(game.nearTable ? (touchMode ? "Toque para criar   Arraste para rolar   Verde = você tem os materiais"
-                            : "OK: criar   ◀▶: pular página   Verde = você tem os materiais")
+                            : "OK: criar   △: criar vários   ◀▶: pular página   Verde = você tem os materiais")
                             : "Perto de uma bancada aparecem muito mais receitas", W / 2f, py + ph - 16 * s, 18 * s,
                     game.nearTable ? DIM : ACCENT, 1);
         } else {
@@ -1996,15 +2117,15 @@ public final class Ui {
             };
             right = new String[]{
                     "CONTROLE ESTILO PLAYSTATION",
-                    "  Analógico esquerdo  andar",
+                    "  Analógico esquerdo  andar  (L3: correr)",
                     "  Analógico direito  olhar",
                     "  X  pular  (voando: subir)",
-                    "  Bola  voando: descer / descer escada",
-                    "  R2  quebrar / atacar (segure)",
-                    "  L2  usar: colocar, comer, abrir baú,",
-                    "      porta, cama, atirar com o arco",
+                    "  Bola  agachar (não cai da beirada) / descer",
+                    "  R2  quebrar / atacar (cada aperto = golpe)",
+                    "  L2  usar: colocar, comer, abrir baú, porta,",
+                    "      cama, arco, vara de pescar",
                     "  L1 / R1  trocar item",
-                    "  Quadrado  mochila e criação",
+                    "  Quadrado  mochila (△ cria vários)",
                     "  Triângulo  voar (Criativo)",
                     "  R3 ou Share  câmera atrás do personagem",
                     "  Options  pausa",
@@ -2012,7 +2133,7 @@ public final class Ui {
                     "",
                     "2 JOGADORES",
                     "  Com o jogo aberto, aperte X no 2º controle.",
-                    "  A tela divide: jogador 1 em cima, 2 embaixo.",
+                    "  A bússola no canto aponta para o parceiro.",
             };
         } else {
             left = new String[]{
@@ -2038,10 +2159,13 @@ public final class Ui {
                     "MAIS COISAS",
                     "  Enxada em terra/grama faz terra arada.",
                     "  Sementes (do capim) viram trigo; 3 trigos = pão.",
-                    "  Capivaras dão carne e couro.",
-                    "  Cascalho às vezes dá pederneira (flechas).",
-                    "  Areia e cascalho caem se ficarem sem apoio.",
-                    "  Itens quebrados caem no chão: chegue perto.",
+                    "  Capivaras: carne e couro. Galinhas: penas.",
+                    "  Trigo (capivara) ou sementes (galinha): filhotes.",
+                    "  Vara de pescar: L2 na água, L2 ao fisgar.",
+                    "  Experiência: conserte ferramentas na criação.",
+                    "  Ruínas de pedra escondem baús com tesouro.",
+                    "  Estourão (verde) explode: fique longe!",
+                    "  Arqueiro atira de longe: proteja-se atrás de blocos.",
                     "",
                     "PARKOUR",
                     "  Pule de bloco em bloco até a chegada.",

@@ -31,6 +31,12 @@ public final class Tex {
     public static final int SKIN = 124, FACE = 125, SHIRT1 = 126, SHIRT2 = 127;
     /** Ceu e efeitos (desenhados em 32px no TexHi). */
     public static final int SUN = 128, MOON = 129, SMOKE = 130;
+    /** Conteudo da 2.5 (o atlas 132..163 e dos personagens). */
+    public static final int I_FEATHER = 164, I_ROD = 165, I_FISH_RAW = 166, I_FISH_COOKED = 167,
+            ARCHER_BODY = 168, ARCHER_FACE = 169, BOOMER_BODY = 170, BOOMER_FACE = 171,
+            CHICKEN_BODY = 172, CHICKEN_FACE = 173, CACTUS_SIDE = 174, CACTUS_TOP = 175, ICE = 176,
+            SWAMP_TOP = 177, SWAMP_SIDE = 178, DEAD_BUSH = 179, SNOW_SIDE = 180, RAIN = 181, SNOWFLAKE = 182,
+            MOSSY = 183, XP_ORB = 184;
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
     public static final int I_TOOLS = 96;
     /** Armaduras: I_ARMOR + material*4 + peca. */
@@ -597,6 +603,104 @@ public final class Tex {
         noise(SHIRT1, rgb(40, 160, 200), 0.08f);
         noise(SHIRT2, rgb(240, 138, 36), 0.08f);
         noise(PANTS, rgb(45, 55, 110), 0.1f);
+
+        // 2.5: criaturas novas ------------------------------------------
+        noise(ARCHER_BODY, rgb(205, 200, 180), 0.08f);
+        for (int y = 2; y < 15; y += 3) for (int x = 3; x <= 12; x++) set(ARCHER_BODY, x, y, rgb(120, 115, 100));
+        noise(ARCHER_FACE, rgb(215, 210, 190), 0.06f);
+        for (int x = 3; x <= 5; x++) for (int y = 5; y <= 7; y++) set(ARCHER_FACE, x, y, rgb(30, 20, 40));
+        for (int x = 10; x <= 12; x++) for (int y = 5; y <= 7; y++) set(ARCHER_FACE, x, y, rgb(30, 20, 40));
+        set(ARCHER_FACE, 4, 6, rgb(255, 120, 40));
+        set(ARCHER_FACE, 11, 6, rgb(255, 120, 40));
+        for (int x = 4; x <= 11; x += 2) set(ARCHER_FACE, x, 11, rgb(60, 55, 50));
+        noise(BOOMER_BODY, rgb(70, 150, 60), 0.18f);
+        specks(BOOMER_BODY, rgb(40, 95, 35), 14, 2);
+        specks(BOOMER_BODY, rgb(230, 200, 60), 4, 1);
+        copy(BOOMER_BODY, BOOMER_FACE);
+        for (int x = 3; x <= 6; x++) for (int y = 4; y <= 7; y++) set(BOOMER_FACE, x, y, rgb(20, 25, 15));
+        for (int x = 9; x <= 12; x++) for (int y = 4; y <= 7; y++) set(BOOMER_FACE, x, y, rgb(20, 25, 15));
+        for (int x = 6; x <= 9; x++) for (int y = 8; y <= 13; y++) if (y >= 10 || (x >= 7 && x <= 8)) set(BOOMER_FACE, x, y, rgb(20, 25, 15));
+        noise(CHICKEN_BODY, rgb(245, 245, 240), 0.05f);
+        copy(CHICKEN_BODY, CHICKEN_FACE);
+        set(CHICKEN_FACE, 4, 5, rgb(15, 15, 15));
+        set(CHICKEN_FACE, 11, 5, rgb(15, 15, 15));
+        for (int x = 6; x <= 9; x++) for (int y = 7; y <= 9; y++) set(CHICKEN_FACE, x, y, rgb(240, 170, 40));
+        for (int x = 7; x <= 8; x++) for (int y = 10; y <= 12; y++) set(CHICKEN_FACE, x, y, rgb(210, 40, 40));
+
+        // 2.5: biomas ------------------------------------------------------
+        noise(CACTUS_SIDE, rgb(70, 140, 55), 0.08f);
+        for (int y = 0; y < 16; y++) {
+            set(CACTUS_SIDE, 0, y, rgb(45, 100, 35));
+            set(CACTUS_SIDE, 15, y, rgb(45, 100, 35));
+            if (y % 4 == 1) { set(CACTUS_SIDE, 4, y, rgb(230, 230, 190)); set(CACTUS_SIDE, 11, y + 2 > 15 ? y : y + 2, rgb(230, 230, 190)); }
+            set(CACTUS_SIDE, 7, y, rgb(60, 125, 48));
+        }
+        noise(CACTUS_TOP, rgb(80, 155, 62), 0.08f);
+        disc(CACTUS_TOP, 7.5f, 7.5f, 2.5f, 2.5f, rgb(110, 185, 80), 0.05f);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+            set(ICE, x, y, shade(rgb(150, 195, 240), 0.93f + rnd.nextFloat() * 0.1f));
+        line(ICE, 2, 12, 8, 6, 0.4f, rgb(210, 235, 255));
+        line(ICE, 9, 14, 14, 9, 0.4f, rgb(210, 235, 255));
+        noise(SWAMP_TOP, rgb(80, 110, 50), 0.14f);
+        copy(DIRT, SWAMP_SIDE);
+        for (int x = 0; x < 16; x++) {
+            int d = 3 + (x * 7) % 3;
+            for (int y = 0; y < d; y++) set(SWAMP_SIDE, x, y, shade(rgb(80, 110, 50), 0.9f + rnd.nextFloat() * 0.15f));
+        }
+        clear(DEAD_BUSH);
+        int bush = rgb(140, 100, 55);
+        line(DEAD_BUSH, 8, 15, 8, 8, 0.5f, bush);
+        line(DEAD_BUSH, 8, 10, 4, 5, 0.4f, bush);
+        line(DEAD_BUSH, 8, 9, 12, 4, 0.4f, bush);
+        line(DEAD_BUSH, 6, 8, 3, 9, 0.3f, bush);
+        line(DEAD_BUSH, 10, 7, 13, 8, 0.3f, bush);
+        copy(DIRT, SNOW_SIDE);
+        for (int x = 0; x < 16; x++) {
+            int d = 3 + (x * 5) % 3;
+            for (int y = 0; y < d; y++) set(SNOW_SIDE, x, y, shade(rgb(240, 245, 250), 0.95f + rnd.nextFloat() * 0.05f));
+        }
+        clear(RAIN);
+        for (int i = 0; i < 6; i++) {
+            int x = 1 + i * 3 % 15, y = (i * 7) % 10;
+            line(RAIN, x, y, x, y + 5, 0.3f, 0xB0B4C8FF);
+        }
+        clear(SNOWFLAKE);
+        for (int i = 0; i < 7; i++) {
+            int x = (i * 5 + 2) % 15, y = (i * 9 + 1) % 15;
+            set(SNOWFLAKE, x, y, 0xF0FFFFFF);
+            set(SNOWFLAKE, x + 1, y, 0xC0FFFFFF);
+        }
+        copy(COBBLE, MOSSY);
+        specks(MOSSY, rgb(70, 120, 50), 18, 2);
+        clear(XP_ORB);
+        disc(XP_ORB, 7.5f, 7.5f, 5f, 5f, rgb(170, 240, 60), 0.1f);
+        disc(XP_ORB, 6.5f, 6.5f, 2f, 2f, rgb(240, 255, 170), 0.05f);
+        outline(XP_ORB, rgb(60, 110, 20));
+
+        // 2.5: itens ---------------------------------------------------------
+        clear(I_FEATHER);
+        line(I_FEATHER, 4, 13, 12, 3, 0.4f, rgb(200, 200, 190));
+        for (int i = 0; i < 7; i++) {
+            float t = 4 + i * 1.1f;
+            line(I_FEATHER, t + 1, 13 - i * 1.4f - 1, t + 3.5f, 13 - i * 1.4f - 3, 0.5f, rgb(250, 250, 245));
+            line(I_FEATHER, t - 1, 13 - i * 1.4f - 2, t + 0.5f, 13 - i * 1.4f - 4.5f, 0.5f, rgb(235, 235, 230));
+        }
+        outline(I_FEATHER, rgb(90, 90, 85));
+        clear(I_ROD);
+        line(I_ROD, 3, 14, 13, 2, 0.6f, rgb(120, 80, 40));
+        line(I_ROD, 13, 2, 13, 11, 0.25f, rgb(220, 220, 220));
+        set(I_ROD, 13, 12, rgb(200, 40, 40));
+        outline(I_ROD, rgb(40, 30, 20));
+        int[] fish = {rgb(120, 150, 175), rgb(200, 140, 80)};
+        int[] fishT = {I_FISH_RAW, I_FISH_COOKED};
+        for (int k = 0; k < 2; k++) {
+            int t = fishT[k];
+            clear(t);
+            disc(t, 7, 8, 5f, 3f, fish[k], 0.08f);
+            for (int y = 5; y <= 11; y++) for (int x = 12; x <= 14; x++) if (Math.abs(y - 8) <= x - 11) set(t, x, y, shade(fish[k], 0.85f));
+            set(t, 4, 7, rgb(20, 20, 20));
+            outline(t, shade(fish[k], 0.4f));
+        }
 
         // interface ------------------------------------------------------
         heart(HEART_FULL, rgb(235, 40, 50), 16);
