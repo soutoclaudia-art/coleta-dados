@@ -935,7 +935,7 @@ public final class Harness {
         expect(g.winner == 1 && g.message.contains("Jogador 2 venceu"), "corrida: J2 vence e J1 é avisado");
         shot("54_corrida_fim");
         pad(D2, Ui.AK_START);
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 8; i++) {
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }

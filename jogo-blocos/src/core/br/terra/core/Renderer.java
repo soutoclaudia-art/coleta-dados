@@ -733,7 +733,7 @@ public final class Renderer {
 
     /** Nuvem na celula (i,j)? Ruido suave em grupos de 4 celulas, para formar nuvens grandes. */
     private static boolean cloudAt(int i, int j) {
-        int gi = Math.floorDiv(i, 4), gj = Math.floorDiv(j, 4);
+        int gi = (i >> 2), gj = (j >> 2);
         float fx = (i - gi * 4) / 4f, fz = (j - gj * 4) / 4f;
         float a = cloudHash(gi, gj), b = cloudHash(gi + 1, gj), c = cloudHash(gi, gj + 1), d = cloudHash(gi + 1, gj + 1);
         float v = (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
