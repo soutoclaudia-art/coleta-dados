@@ -8,6 +8,8 @@ public final class Arrow {
     public float yaw, pitch;
     /** Flecha de criatura: acerta jogadores, nao criaturas. */
     public boolean hostile;
+    /** Dano extra (arco encantado). */
+    public float bonus;
 
     public Arrow(double x, double y, double z, double vx, double vy, double vz) {
         this.x = x;

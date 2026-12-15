@@ -6,6 +6,8 @@ public final class Controls {
     public float lookX, lookY;   // -1..1 (velocidade de giro)
     public boolean jump, down, primary;
     public int secondaryPresses; // cliques de "usar/colocar" pendentes
+    /** Botao de usar segurado (escudo). */
+    public boolean useHold;
     public boolean toggleFly;
     /** Pedido de correr (L3 ou analogico de toque no limite). */
     public boolean sprintToggle, sprintHold;
@@ -19,7 +21,7 @@ public final class Controls {
 
     public void reset() {
         moveF = moveS = lookX = lookY = lookDX = lookDY = 0;
-        jump = down = primary = false;
+        jump = down = primary = useHold = false;
         secondaryPresses = 0;
         toggleFly = false;
         sprintToggle = sprintHold = false;

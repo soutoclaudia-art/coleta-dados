@@ -890,6 +890,75 @@ public final class Renderer {
                 n = mbox(n, ox, oy, oz, y, 0.03f, 0f, 0.14f + leg, 0.25f, 0.45f, 0.34f + leg, b, b, light, lt);
                 break;
             }
+            case Mob.DOG: {
+                int f = Tex.DOG_FUR;
+                float sit = m.sitting ? 0.18f : 0;
+                float wag = (float) Math.sin(clock * (m.tamed ? 14 : 5)) * 0.12f;
+                n = mbox(n, ox, oy, oz, y, -0.2f, 0.3f - sit, -0.38f, 0.2f, 0.62f - sit * 0.3f, 0.38f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.18f, 0.48f, -0.72f, 0.18f, 0.84f, -0.38f, f, Tex.DOG_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.08f, 0.5f, -0.86f, 0.08f, 0.64f, -0.72f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.17f, 0.84f, -0.56f, -0.07f, 0.96f, -0.46f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.07f, 0.84f, -0.56f, 0.17f, 0.96f, -0.46f, f, f, light, lt);
+                if (m.tamed) n = mbox(n, ox, oy, oz, y, -0.19f, 0.46f, -0.42f, 0.19f, 0.54f, -0.36f, Tex.C_RED, Tex.C_RED, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.05f + wag, 0.5f - sit, 0.36f, 0.05f + wag, 0.6f - sit, 0.66f, f, f, light, lt);
+                if (!m.sitting) {
+                    n = mbox(n, ox, oy, oz, y, -0.18f, 0f, -0.32f + leg, -0.08f, 0.32f, -0.22f + leg, f, f, light, lt);
+                    n = mbox(n, ox, oy, oz, y, 0.08f, 0f, -0.32f - leg, 0.18f, 0.32f, -0.22f - leg, f, f, light, lt);
+                }
+                n = mbox(n, ox, oy, oz, y, -0.18f, 0f, 0.22f - leg, -0.08f, 0.32f, 0.32f - leg, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.08f, 0f, 0.22f + leg, 0.18f, 0.32f, 0.32f + leg, f, f, light, lt);
+                break;
+            }
+            case Mob.SHEEP: {
+                int wool = m.sheared ? Tex.SHEEP_SKIN : Tex.WOOL0 + Math.max(0, Math.min(7, m.color));
+                float pad = m.sheared ? 0 : 0.06f;
+                n = mbox(n, ox, oy, oz, y, -0.3f - pad, 0.45f - pad, -0.45f - pad, 0.3f + pad, 0.95f + pad, 0.45f + pad, wool, wool, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.18f, 0.7f, -0.8f, 0.18f, 1.08f, -0.44f, Tex.SHEEP_SKIN, Tex.SHEEP_FACE, light, lt);
+                int lg = Tex.SHEEP_SKIN;
+                n = mbox(n, ox, oy, oz, y, -0.24f, 0f, -0.36f + leg, -0.1f, 0.45f, -0.22f + leg, lg, lg, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.1f, 0f, -0.36f - leg, 0.24f, 0.45f, -0.22f - leg, lg, lg, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.24f, 0f, 0.22f - leg, -0.1f, 0.45f, 0.36f - leg, lg, lg, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.1f, 0f, 0.22f + leg, 0.24f, 0.45f, 0.36f + leg, lg, lg, light, lt);
+                break;
+            }
+            case Mob.VILLAGER: {
+                int b = Tex.VILLAGER_BODY;
+                int robe = m.job == 0 ? Tex.C_GREEN : m.job == 1 ? Tex.C_BLACK : Tex.C_BLUE;
+                n = mbox(n, ox, oy, oz, y, -0.26f, 0.6f, -0.16f, 0.26f, 1.45f, 0.16f, robe, robe, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f, 1.45f, -0.25f, 0.25f, 1.98f, 0.25f, Tex.VILLAGER_FACE, Tex.VILLAGER_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.05f, 1.55f, -0.34f, 0.05f, 1.75f, -0.25f, Tex.VILLAGER_FACE, Tex.VILLAGER_FACE, light, lt);
+                // bracos cruzados
+                n = mbox(n, ox, oy, oz, y, -0.3f, 1.0f, -0.3f, 0.3f, 1.2f, -0.12f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.18f, 0f, -0.08f + leg, -0.04f, 0.6f, 0.08f + leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.04f, 0f, -0.08f - leg, 0.18f, 0.6f, 0.08f - leg, b, b, light, lt);
+                break;
+            }
+            case Mob.BOAT: {
+                int w = Tex.PLANKS;
+                n = mbox(n, ox, oy, oz, y, -0.55f, 0f, -0.75f, 0.55f, 0.12f, 0.75f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.62f, 0.05f, -0.8f, -0.5f, 0.45f, 0.8f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.5f, 0.05f, -0.8f, 0.62f, 0.45f, 0.8f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.5f, 0.05f, -0.86f, 0.5f, 0.45f, -0.74f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.5f, 0.05f, 0.74f, 0.5f, 0.45f, 0.86f, w, w, light, lt);
+                break;
+            }
+            case Mob.BOSS: {
+                ms = 1.85f;
+                int b = Tex.BOSS_BODY, gb = Tex.GOLD_BLOCK;
+                float arm = (float) Math.sin(clock * 3) * 0.1f + (m.attackCd > 0.9f ? -0.3f : 0);
+                n = mbox(n, ox, oy, oz, y, -0.34f, 0.75f, -0.2f, 0.34f, 1.5f, 0.2f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.3f, 1.5f, -0.3f, 0.3f, 2.05f, 0.3f, b, Tex.BOSS_FACE, 2f, lt);
+                // coroa
+                n = mbox(n, ox, oy, oz, y, -0.3f, 2.05f, -0.3f, 0.3f, 2.14f, 0.3f, gb, gb, 1.6f, lt);
+                n = mbox(n, ox, oy, oz, y, -0.3f, 2.14f, -0.3f, -0.2f, 2.3f, -0.2f, gb, gb, 1.6f, lt);
+                n = mbox(n, ox, oy, oz, y, 0.2f, 2.14f, -0.3f, 0.3f, 2.3f, -0.2f, gb, gb, 1.6f, lt);
+                n = mbox(n, ox, oy, oz, y, -0.05f, 2.14f, -0.3f, 0.05f, 2.34f, -0.2f, gb, gb, 1.6f, lt);
+                n = mbox(n, ox, oy, oz, y, -0.3f, 0f, -0.12f + leg, -0.05f, 0.75f, 0.12f + leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.05f, 0f, -0.12f - leg, 0.3f, 0.75f, 0.12f - leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.52f, 0.7f, -0.14f + arm, -0.34f, 1.45f, 0.14f + arm, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.34f, 0.7f, -0.14f + arm, 0.52f, 1.45f, 0.14f + arm, b, b, light, lt);
+                break;
+            }
             default: {
                 int b = Tex.SHADOW_BODY;
                 n = mbox(n, ox, oy, oz, y, -0.28f, 0.75f, -0.17f, 0.28f, 1.45f, 0.17f, b, b, light, lt);

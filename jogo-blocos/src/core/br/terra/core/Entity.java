@@ -6,7 +6,7 @@ public class Entity {
     public float w = 0.6f, h = 1.8f;
     public float stepHeight = 0.6f;
     public float yaw;
-    public boolean onGround, inWater, hitH, onLadder;
+    public boolean onGround, inWater, hitH, onLadder, inLava;
     /** Jogador correndo / agachado (tambem usados no desenho do boneco). */
     public boolean sprinting, sneaking;
     /** Pontos de experiencia (so jogadores). */
@@ -147,7 +147,10 @@ public class Entity {
             if (hit) hitH = true;
         }
         int bxx = (int) Math.floor(x), bz = (int) Math.floor(z);
-        inWater = wd.get(bxx, (int) Math.floor(y + 0.3), bz) == Blocks.WATER;
+        int lb = wd.get(bxx, (int) Math.floor(y + 0.3), bz);
+        inLava = lb == Blocks.LAVA;
+        // na lava o corpo se move como na agua (devagar, "nadando")
+        inWater = lb == Blocks.WATER || inLava;
         onLadder = wd.get(bxx, (int) Math.floor(y + 0.1), bz) == Blocks.LADDER
                 || wd.get(bxx, (int) Math.floor(y + 1.0), bz) == Blocks.LADDER;
     }

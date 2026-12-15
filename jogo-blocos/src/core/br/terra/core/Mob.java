@@ -2,7 +2,8 @@ package br.terra.core;
 
 /** Criatura do mundo. */
 public final class Mob extends Entity {
-    public static final int CAPY = 0, SHADOW = 1, ARCHER = 2, BOOMER = 3, CHICKEN = 4;
+    public static final int CAPY = 0, SHADOW = 1, ARCHER = 2, BOOMER = 3, CHICKEN = 4,
+            DOG = 5, SHEEP = 6, VILLAGER = 7, BOAT = 8, BOSS = 9;
     public final int type;
     public float aiTimer, fleeTime, attackCd, soundTimer = 3;
     public boolean walking;
@@ -15,6 +16,21 @@ public final class Mob extends Entity {
     public static final float FUSE = 1.5f;
     /** Galinha: tempo ate botar o proximo ovo. */
     public float eggTimer = 120;
+    /** Cachorro: domado, dono (jogador 0/1), sentado. */
+    public boolean tamed, sitting;
+    public int owner = -1;
+    /** Ovelha: cor da la (0..7), tosada e tempo ate a la crescer. */
+    public int color;
+    public boolean sheared;
+    public float regrow;
+    /** Morador: profissao (0 fazendeiro, 1 ferreiro, 2 explorador). */
+    public int job;
+    /** Barco: jogador sentado (-1 = vazio). */
+    public int rider = -1;
+    /** Chefe: tempos dos ataques especiais. */
+    public float slamCd = 5, summonCd = 8;
+    /** Alvo do cachorro. */
+    public Mob target;
 
     public Mob(int type, double x, double y, double z) {
         this.type = type;
@@ -31,14 +47,33 @@ public final class Mob extends Entity {
             case BOOMER:
                 w = 0.6f; h = 1.6f; health = maxHealth = 14;
                 break;
+            case DOG:
+                w = 0.6f; h = 0.85f; health = maxHealth = 20;
+                break;
+            case SHEEP:
+                w = 0.8f; h = 1.2f; health = maxHealth = 8;
+                break;
+            case VILLAGER:
+                w = 0.6f; h = 1.9f; health = maxHealth = 20;
+                break;
+            case BOAT:
+                w = 1.3f; h = 0.6f; health = maxHealth = 6;
+                break;
+            case BOSS:
+                w = 1.3f; h = 3.6f; health = maxHealth = 160;
+                break;
             default:
                 w = 0.6f; h = 1.9f; health = maxHealth = type == ARCHER ? 14 : 16;
         }
     }
 
-    public boolean hostile() { return type == SHADOW || type == ARCHER || type == BOOMER; }
+    public boolean hostile() { return type == SHADOW || type == ARCHER || type == BOOMER || type == BOSS; }
 
-    public boolean animal() { return type == CAPY || type == CHICKEN; }
+    /** Animais de criacao (contam no limite e se reproduzem com trigo). */
+    public boolean animal() { return type == CAPY || type == CHICKEN || type == SHEEP; }
+
+    /** Nao some quando o jogador se afasta (barco, cachorro domado, morador). */
+    public boolean persistent() { return type == BOAT || (type == DOG && tamed) || type == VILLAGER; }
 
     public void makeBaby() {
         baby = true;

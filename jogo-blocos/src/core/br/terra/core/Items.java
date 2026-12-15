@@ -5,13 +5,15 @@ public final class Items {
     public static final int STICK = 100, COAL = 101, IRON_BAR = 102, GOLD_BAR = 103, DIAMOND = 104, FLINT = 105,
             LEATHER = 106, SEEDS = 107, WHEAT_ITEM = 108, BREAD = 109, MEAT_RAW = 110, MEAT_COOKED = 111,
             APPLE = 112, GOLDEN_APPLE = 113, BOW = 114, ARROW = 115, HOE = 116,
-            FEATHER = 117, FISHING_ROD = 118, FISH_RAW = 119, FISH_COOKED = 152;
+            FEATHER = 117, FISHING_ROD = 118, FISH_RAW = 119, FISH_COOKED = 152,
+            BUCKET = 153, BUCKET_WATER = 154, BUCKET_LAVA = 155, SHIELD = 156, SHEARS = 157, BOAT = 158,
+            EMERALD = 159, COMPASS = 160, MAP = 161, BONE = 162, TOTEM = 163;
     /** Ferramentas: TOOL_BASE + tipo*4 + (nivel-1). Tipos: 0 picareta, 1 machado, 2 espada, 3 pa. */
     public static final int TOOL_BASE = 120;
     /** Armaduras: ARMOR_BASE + material*4 + peca. Material: 0 couro, 1 ferro, 2 diamante. Peca: 0 capacete .. 3 botas. */
     public static final int ARMOR_BASE = 140;
     public static final int ARMOR_LAST = 151;
-    public static final int LAST = 152;
+    public static final int LAST = 163;
 
     /** Ultima ferramenta valida: 4 tipos x 4 niveis. Os ids 136..139 nao existem. */
     public static final int TOOL_LAST = TOOL_BASE + 15;
@@ -23,13 +25,15 @@ public final class Items {
     public static int armor(int material, int piece) { return ARMOR_BASE + material * 4 + piece; }
 
     public static boolean valid(int id) {
-        return (id > 0 && id < Blocks.COUNT) || (id >= STICK && id <= FISH_RAW) || id == FISH_COOKED || isTool(id) || isArmor(id);
+        return (id > 0 && id < Blocks.COUNT) || (id >= STICK && id <= FISH_RAW) || (id >= FISH_COOKED && id <= LAST)
+                || isTool(id) || isArmor(id);
     }
 
     public static boolean isBlock(int id) { return id > 0 && id < Blocks.COUNT; }
 
     public static boolean placeable(int id) {
-        return isBlock(id) && id != Blocks.WATER && id != Blocks.WHEAT && id != Blocks.FARMLAND;
+        return isBlock(id) && id != Blocks.WATER && id != Blocks.LAVA && id != Blocks.WHEAT && id != Blocks.FARMLAND
+                && id != Blocks.SPAWNER;
     }
 
     private static final String[] TOOL_TYPE = {"Picareta", "Machado", "Espada", "Pá"};
@@ -71,6 +75,17 @@ public final class Items {
             case FISHING_ROD: return "Vara de pescar";
             case FISH_RAW: return "Peixe cru";
             case FISH_COOKED: return "Peixe assado";
+            case BUCKET: return "Balde";
+            case BUCKET_WATER: return "Balde de água";
+            case BUCKET_LAVA: return "Balde de lava";
+            case SHIELD: return "Escudo";
+            case SHEARS: return "Tesoura";
+            case BOAT: return "Barco";
+            case EMERALD: return "Esmeralda";
+            case COMPASS: return "Bússola";
+            case MAP: return "Mapa";
+            case BONE: return "Osso";
+            case TOTEM: return "Totem do Guardião";
         }
         return "?";
     }
@@ -81,6 +96,8 @@ public final class Items {
             if (id == Blocks.BED) return Tex.I_BED;
             if (id == Blocks.TORCH) return Tex.TORCH;
             if (id == Blocks.LADDER) return Tex.LADDER;
+            if (id == Blocks.SIGN) return Tex.I_SIGN;
+            if (id == Blocks.ENCHANT_TABLE) return Tex.ENCH_SIDE;
             if (Blocks.SHAPE[id] == Blocks.S_CROSS) return Blocks.TOP[id];
             if (Blocks.FRONT[id] >= 0) return Blocks.FRONT[id];
             return Blocks.SIDE[id];
@@ -109,12 +126,26 @@ public final class Items {
             case FISHING_ROD: return Tex.I_ROD;
             case FISH_RAW: return Tex.I_FISH_RAW;
             case FISH_COOKED: return Tex.I_FISH_COOKED;
+            case BUCKET: return Tex.I_BUCKET;
+            case BUCKET_WATER: return Tex.I_BUCKET_WATER;
+            case BUCKET_LAVA: return Tex.I_BUCKET_LAVA;
+            case SHIELD: return Tex.I_SHIELD;
+            case SHEARS: return Tex.I_SHEARS;
+            case BOAT: return Tex.I_BOAT;
+            case EMERALD: return Tex.I_EMERALD;
+            case COMPASS: return Tex.I_COMPASS;
+            case MAP: return Tex.I_MAP;
+            case BONE: return Tex.I_BONE;
+            case TOTEM: return Tex.I_TOTEM;
         }
         return Tex.WHITE;
     }
 
     public static int maxStack(int id) {
-        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || id == BOW || id == HOE || id == FISHING_ROD) return 1;
+        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || id == BOW || id == HOE || id == FISHING_ROD
+                || id == SHIELD || id == SHEARS || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT
+                || id == COMPASS || id == MAP || id == TOTEM) return 1;
+        if (id == BUCKET || id == Blocks.SIGN) return 16;
         if (id == Blocks.DOOR || id == Blocks.BED) return 16;
         return 64;
     }
@@ -139,6 +170,8 @@ public final class Items {
         if (id == BOW) return 200;
         if (id == HOE) return 100;
         if (id == FISHING_ROD) return 64;
+        if (id == SHIELD) return 336;
+        if (id == SHEARS) return 238;
         switch (toolTier(id)) {
             case 1: return 60;
             case 2: return 132;
@@ -183,7 +216,25 @@ public final class Items {
 
     /** Itens que o botao "usar" aciona (alem de colocar blocos). */
     public static boolean usable(int id) {
-        return food(id) > 0 || id == BOW || id == HOE || id == SEEDS || id == FISHING_ROD || isArmor(id);
+        return food(id) > 0 || id == BOW || id == HOE || id == SEEDS || id == FISHING_ROD || isArmor(id)
+                || id == BUCKET || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT || id == BONE || id == TOTEM
+                || id == SHEARS;
+    }
+
+    /** Pode receber encantamento (nivel 1..3). */
+    public static boolean enchantable(int id) {
+        return isTool(id) || isArmor(id) || id == BOW || id == SHIELD || id == FISHING_ROD;
+    }
+
+    /** O que o encantamento faz, para mostrar na mesa. */
+    public static String enchantEffect(int id) {
+        int t = toolType(id);
+        if (t == Blocks.TOOL_SWORD) return "mais dano";
+        if (t == Blocks.TOOL_AXE) return "corta mais rápido e mais dano";
+        if (t != Blocks.TOOL_NONE) return "quebra mais rápido";
+        if (isArmor(id)) return "mais proteção";
+        if (id == BOW) return "flechas mais fortes";
+        return "dura mais";
     }
 
     private Items() {}

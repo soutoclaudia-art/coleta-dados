@@ -158,7 +158,8 @@ public final class WorldGen {
                     else if (y >= h - 3) id = fill;
                     else id = ore(wx, y, wz, h);
                     // cavernas: nao abrem embaixo d'agua nem perto da praia
-                    if (y >= 3 && id != Blocks.BEDROCK && (h > SEA + 2 ? true : y < h - 6) && isCave(lx, y, lz)) id = Blocks.AIR;
+                    if (y >= 3 && id != Blocks.BEDROCK && (h > SEA + 2 ? true : y < h - 6) && isCave(lx, y, lz))
+                        id = y <= LAVA_LEVEL ? Blocks.LAVA : Blocks.AIR; // lagos de lava no fundo das cavernas
                     c.set(lx, y, lz, id);
                 }
                 for (int y = h + 1; y <= SEA; y++) c.set(lx, y, lz, Blocks.WATER);
@@ -217,10 +218,115 @@ public final class WorldGen {
                 if (g != Blocks.GRASS) continue;
                 if (r < 0.006) c.set(lx, h + 1, lz, Blocks.FLOWER_RED);
                 else if (r < 0.012) c.set(lx, h + 1, lz, Blocks.FLOWER_YELLOW);
+                else if (r < 0.016) c.set(lx, h + 1, lz, Blocks.FLOWER_BLUE);
                 else if (r < 0.09) c.set(lx, h + 1, lz, Blocks.TALL_GRASS);
             }
         ruin(c, hm);
+        house(c, hm);
+        dungeon(c);
         c.recomputeMaxY();
+    }
+
+    /** Altura maxima da lava nas cavernas. */
+    public static final int LAVA_LEVEL = 7;
+
+    // ---------------------------------------------------------------- vilas
+    /** A regiao de 4x4 chunks tem uma vila? */
+    public boolean isVillage(int vx, int vz) {
+        if (parkour != null) return false;
+        if (Noise.hash2(seed ^ 0x51A6EL, vx, vz) >= 0.22) return false;
+        int x = vx * 64 + 32, z = vz * 64 + 32;
+        return biome(x, z) == PLAINS && height(x, z) > SEA + 1 && height(x, z) < 42;
+    }
+
+    /** Ha uma casa da vila neste chunk? */
+    public boolean hasHouse(int cx, int cz) {
+        if (parkour != null) return false;
+        if (!isVillage(cx >> 2, cz >> 2)) return false;
+        if (Noise.hash2(seed ^ 0x40B5EL, cx, cz) >= 0.6 || hasRuin(cx, cz)) return false;
+        int h = height(cx * 16 + 7, cz * 16 + 7);
+        if (h <= SEA + 1 || h >= 44) return false;
+        // terreno razoavelmente plano
+        int a = height(cx * 16 + 4, cz * 16 + 4), b = height(cx * 16 + 10, cz * 16 + 10);
+        int d = height(cx * 16 + 4, cz * 16 + 10), e = height(cx * 16 + 10, cz * 16 + 4);
+        int mx = Math.max(Math.max(a, b), Math.max(d, e)), mn = Math.min(Math.min(a, b), Math.min(d, e));
+        return mx - mn <= 3;
+    }
+
+    /** Altura do piso da casa. */
+    public int houseBase(int cx, int cz) { return height(cx * 16 + 7, cz * 16 + 7); }
+
+    /** Casa de madeira 7x7 com porta, janelas, cama, bancada e as vezes um bau. */
+    private void house(Chunk c, int[] hm) {
+        if (!hasHouse(c.cx, c.cz)) return;
+        int base = houseBase(c.cx, c.cz);
+        long hs = seed ^ (c.cx * 73856093L + c.cz * 19349663L);
+        int x0 = 4, x1 = 10, z0 = 5, z1 = 11, top = base + 4;
+        for (int lz = z0 - 1; lz <= z1 + 1; lz++)
+            for (int lx = x0 - 1; lx <= x1 + 1; lx++) {
+                int gh = hm[(lz + 2) * 20 + lx + 2];
+                boolean in = lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1;
+                // fundacao e limpeza
+                for (int y = Math.min(gh, base) + 1; y < base; y++) c.set(lx, y, lz, in ? Blocks.COBBLE : Blocks.DIRT);
+                if (!in) {
+                    // caminho de terra na frente e grama em volta
+                    c.set(lx, base, lz, lz == z0 - 1 && lx == 7 ? Blocks.GRAVEL : Blocks.GRASS);
+                    for (int y = base + 1; y <= top + 2 && y < Chunk.H; y++) c.set(lx, y, lz, Blocks.AIR);
+                    continue;
+                }
+                c.set(lx, base, lz, Blocks.PLANKS);
+                boolean wall = lx == x0 || lx == x1 || lz == z0 || lz == z1;
+                boolean corner = (lx == x0 || lx == x1) && (lz == z0 || lz == z1);
+                for (int y = base + 1; y <= top + 2 && y < Chunk.H; y++) {
+                    int id = Blocks.AIR;
+                    if (y < top && wall) {
+                        id = corner ? Blocks.LOG : Blocks.PLANKS;
+                        boolean window = y == base + 2 && !corner && ((lz == (z0 + z1) / 2 && (lx == x0 || lx == x1)) || (lx == 9 && lz == z1));
+                        if (window) id = Blocks.GLASS;
+                    } else if (y == top) id = Blocks.COBBLE;
+                    else if (y == top + 1 && lx > x0 && lx < x1 && lz > z0 && lz < z1) id = Blocks.SLAB_WOOD;
+                    c.set(lx, y, lz, id);
+                }
+            }
+        // porta na frente (z0), virada para fora
+        c.set(7, base + 1, z0, Blocks.DOOR, 0);
+        c.set(7, base + 2, z0, Blocks.DOOR, 8);
+        c.set(6, base + 3, z0 + 1, Blocks.TORCH);
+        c.set(8, base + 1, z1 - 1, Blocks.BED);
+        c.set(5, base + 1, z1 - 1, Blocks.TABLE);
+        if (Noise.hash2(hs, 3, 7) < 0.5) c.set(9, base + 1, z0 + 1, Blocks.CHEST, LOOT_META);
+        else c.set(9, base + 1, z0 + 1, Blocks.FURNACE, 0);
+        c.set(x0 + 1, base + 1, z0 + 1, Blocks.TORCH);
+    }
+
+    // ---------------------------------------------------------------- masmorras
+    /** Posicao do gerador da masmorra deste chunk (ou null). */
+    public int[] dungeonSpawner(int cx, int cz) {
+        if (parkour != null) return null;
+        if (Noise.hash2(seed ^ 0xD0D6EL, cx, cz) >= 0.035 || hasRuin(cx, cz) || hasHouse(cx, cz)) return null;
+        int surface = height(cx * 16 + 8, cz * 16 + 8);
+        int y = 10 + (int) (Noise.hash2(seed ^ 0xD0D7EL, cx, cz) * 14);
+        if (y > surface - 9) y = surface - 9;
+        if (y < LAVA_LEVEL + 2) return null;
+        return new int[]{cx * 16 + 8, y + 1, cz * 16 + 8};
+    }
+
+    /** Sala subterranea de pedregulho com musgo, gerador de monstros e baus de tesouro. */
+    private void dungeon(Chunk c) {
+        int[] s = dungeonSpawner(c.cx, c.cz);
+        if (s == null) return;
+        int floor = s[1] - 1;
+        long hs = seed ^ (c.cx * 83492791L + c.cz * 2971215073L);
+        for (int y = floor; y <= floor + 5; y++)
+            for (int lz = 4; lz <= 12; lz++)
+                for (int lx = 4; lx <= 12; lx++) {
+                    boolean shell = y == floor || y == floor + 5 || lx == 4 || lx == 12 || lz == 4 || lz == 12;
+                    if (shell) c.set(lx, y, lz, Noise.hash3(hs, lx, y, lz) < 0.45 ? Blocks.MOSSY_COBBLE : Blocks.COBBLE);
+                    else c.set(lx, y, lz, Blocks.AIR);
+                }
+        c.set(8, floor + 1, 8, Blocks.SPAWNER);
+        c.set(5, floor + 1, 8, Blocks.CHEST, LOOT_META);
+        if (Noise.hash2(hs, 1, 2) < 0.5) c.set(11, floor + 1, 6, Blocks.CHEST, LOOT_META);
     }
 
     /** Ha uma ruina com bau neste chunk? (centro do chunk, terreno firme). */
@@ -263,6 +369,7 @@ public final class WorldGen {
                     && Noise.hash3(seed ^ 0x601EL, x, y, z) < 0.5) return Blocks.GOLD_ORE;
             if (y < 14 && Noise.hash3(seed ^ 0xD1A3L, x >> 1, y >> 1, z >> 1) < 0.006
                     && Noise.hash3(seed ^ 0xD1A4L, x, y, z) < 0.5) return Blocks.DIAMOND_ORE;
+            if (y < 32 && Noise.hash3(seed ^ 0xE3E1L, x, y, z) < 0.0025) return Blocks.EMERALD_ORE;
         }
         return Blocks.STONE;
     }

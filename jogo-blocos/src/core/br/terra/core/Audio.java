@@ -13,7 +13,8 @@ public final class Audio {
             BREAK_HARD = 13, BREAK_WOOD = 14, BREAK_GLASS = 15, SPLASH = 16, LAND = 17, JUMP = 18,
             CAPY = 19, SHADOW = 20, SWIM = 21, DOOR = 22, CHEST = 23, BOW = 24, ARROW_HIT = 25,
             CHECKPOINT = 26, FINISH = 27, TOOL_BREAK = 28, DIG = 29, PLACE_HARD = 30, PLACE_WOOD = 31,
-            XP = 32, LEVEL_UP = 33, EXPLODE = 34, CHICKEN = 35, FUSE = 36, ARCHER = 37;
+            XP = 32, LEVEL_UP = 33, EXPLODE = 34, CHICKEN = 35, FUSE = 36, ARCHER = 37,
+            DOG = 38, SHEEP = 39, ACHIEVE = 40, TRADE = 41, BLOCK = 42, BOSS = 43, ENCHANT = 44;
     /** Chuva no local do jogador (ambiente). */
     public volatile boolean raining;
 
@@ -256,6 +257,36 @@ public final class Audio {
                 break;
             case ARCHER:
                 for (int k = 0; k < 4; k++) voice(SQUARE, 380 + rnd.nextInt(80), 0.05f, 40, 0, 0.04f, 0.001f, k * 0.06f, false);
+                break;
+            case DOG: // dois latidos curtos
+                for (int k = 0; k < 2; k++) {
+                    voice(SQUARE, 330 + rnd.nextInt(40), 0.10f, 22, -2.5f, 0.10f, 0.004f, k * 0.17f, false);
+                    voice(NOISE, 0, 0.06f, 30, 0, 0.06f, 0.002f, k * 0.17f, false);
+                }
+                break;
+            case SHEEP: // "beee" tremido
+                for (int k = 0; k < 6; k++) voice(SQUARE, 420 + (k & 1) * 25, 0.05f, 6, 0, 0.09f, 0.01f, k * 0.07f, false);
+                break;
+            case ACHIEVE: {
+                float[] n = {784, 988, 1175, 1568};
+                for (int k = 0; k < n.length; k++) voice(SINE, n[k], 0.16f, 4, 0, 0.35f, 0.003f, k * 0.08f, false);
+                voice(TRI, 1568, 0.08f, 2, 0, 0.6f, 0.003f, 0.32f, false);
+                break;
+            }
+            case TRADE:
+                voice(SINE, 1318, 0.12f, 10, 0, 0.15f, 0.002f, 0, false);
+                voice(SINE, 1760, 0.12f, 10, 0, 0.2f, 0.002f, 0.08f, false);
+                break;
+            case BLOCK: // escudo segurando o golpe
+                voice(NOISE, 0, 0.2f, 40, 0, 0.07f, 0.001f, 0, false);
+                voice(SQUARE, 180, 0.12f, 25, -2, 0.1f, 0.001f, 0, false);
+                break;
+            case BOSS:
+                voice(SQUARE, 55, 0.25f, 1.5f, -0.4f, 1.3f, 0.2f, 0, false);
+                voice(SQUARE, 82, 0.12f, 1.8f, -0.5f, 1.1f, 0.25f, 0.1f, false);
+                break;
+            case ENCHANT:
+                for (int k = 0; k < 6; k++) voice(SINE, 900 + k * 180, 0.07f, 6, 0, 0.25f, 0.01f, k * 0.05f, false);
                 break;
         }
     }

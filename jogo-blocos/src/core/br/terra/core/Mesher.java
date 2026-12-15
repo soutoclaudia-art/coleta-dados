@@ -214,6 +214,17 @@ public final class Mesher {
                         }
                         continue;
                     }
+                    if (b == Blocks.LAVA) {
+                        boolean lavaAbove = at(x, y + 1, z) == Blocks.LAVA;
+                        float topH = lavaAbove ? 1f : 0.88f;
+                        for (int f = 0; f < 6; f++) {
+                            int n = at(x + DIR[f][0], y + DIR[f][1], z + DIR[f][2]);
+                            if (n == Blocks.LAVA || Blocks.OPAQUE[n]) continue;
+                            ensureOp();
+                            opN = quad(op, opN, f, x, y, z, 0, 0, 0, 1, topH, 1, Tex.LAVA, 2f, 15 * 16 + 15);
+                        }
+                        continue;
+                    }
                     int meta = c.meta(x, y, z);
                     int shape = Blocks.SHAPE[b];
                     if (shape == Blocks.S_CUBE) cube(b, meta, x, y, z);
@@ -279,6 +290,7 @@ public final class Mesher {
                 }
                 int tile;
                 if (b == Blocks.DOOR) tile = (meta & 8) != 0 ? Tex.DOOR_TOP : Tex.DOOR_BOTTOM;
+                else if (b == Blocks.SIGN) tile = i > 0 && f >= 2 ? Tex.SIGN_FACE : Tex.PLANKS;
                 else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
                 ensureOp();
                 opN = quad(op, opN, f, x, y, z, x0, y0, z0, x1, y1, z1, tile, emis ? 2f : SHADE[f], lt);

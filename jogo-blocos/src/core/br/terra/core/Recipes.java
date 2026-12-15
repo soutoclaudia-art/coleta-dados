@@ -80,6 +80,26 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.DIAMOND_BLOCK, 1, Items.DIAMOND, 9));
         l.add(new Recipe(true, Items.GOLD_BAR, 9, Blocks.GOLD_BLOCK, 1));
         l.add(new Recipe(true, Items.DIAMOND, 9, Blocks.DIAMOND_BLOCK, 1));
+        // 2.6: balde, escudo, tesoura, barco, bussola, mapa, placa, mesa de encantamento, totem
+        l.add(new Recipe(true, Items.BUCKET, 1, Items.IRON_BAR, 3));
+        l.add(new Recipe(true, Items.SHIELD, 1, Blocks.PLANKS, 6, Items.IRON_BAR, 1));
+        l.add(new Recipe(true, Items.SHEARS, 1, Items.IRON_BAR, 2));
+        l.add(new Recipe(true, Items.BOAT, 1, Blocks.PLANKS, 5));
+        l.add(new Recipe(true, Items.COMPASS, 1, Items.IRON_BAR, 4, Items.COAL, 1));
+        l.add(new Recipe(true, Items.MAP, 1, Items.LEATHER, 2, Items.COMPASS, 1));
+        l.add(new Recipe(true, Blocks.SIGN, 3, Blocks.PLANKS, 6, Items.STICK, 1));
+        l.add(new Recipe(true, Blocks.ENCHANT_TABLE, 1, Items.DIAMOND, 2, Blocks.COBBLE, 4, Items.LEATHER, 1));
+        l.add(new Recipe(true, Items.TOTEM, 1, Blocks.GOLD_BLOCK, 1, Items.DIAMOND, 2, Items.EMERALD, 2));
+        l.add(new Recipe(true, Blocks.BED, 1, Blocks.PLANKS, 3, Blocks.WOOL, 3));
+        // tingir la: la branca + flor/carvao/cacto
+        int W = Blocks.WOOL;
+        l.add(new Recipe(true, W + 1, 1, W, 1, Blocks.FLOWER_RED, 1));
+        l.add(new Recipe(true, W + 2, 2, W, 2, Blocks.FLOWER_RED, 1, Blocks.FLOWER_YELLOW, 1));
+        l.add(new Recipe(true, W + 3, 1, W, 1, Blocks.FLOWER_YELLOW, 1));
+        l.add(new Recipe(true, W + 4, 1, W, 1, Blocks.CACTUS, 1));
+        l.add(new Recipe(true, W + 5, 1, W, 1, Blocks.FLOWER_BLUE, 1));
+        l.add(new Recipe(true, W + 6, 2, W, 2, Blocks.FLOWER_RED, 1, Blocks.FLOWER_BLUE, 1));
+        l.add(new Recipe(true, W + 7, 1, W, 1, Items.COAL, 1));
         return l.toArray(new Recipe[0]);
     }
 

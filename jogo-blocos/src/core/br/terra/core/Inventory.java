@@ -103,16 +103,21 @@ public final class Inventory {
         swap(from, to);
     }
 
-    public int wearOf(int slot) { return dmg[slot]; }
+    /** dmg guarda o desgaste (bits 0..11) e o nivel de encantamento (bits 12..13). */
+    public static final int WEAR_MASK = 0xFFF;
+    public int wearOf(int slot) { return dmg[slot] & WEAR_MASK; }
+    public int ench(int slot) { return slot < 0 || slot >= dmg.length ? 0 : (dmg[slot] >> 12) & 3; }
+    public void setEnch(int slot, int lvl) { dmg[slot] = (dmg[slot] & WEAR_MASK) | ((lvl & 3) << 12); }
+    public static int enchOf(int raw) { return (raw >> 12) & 3; }
 
-    public void setWear(int slot, int w) { dmg[slot] = w; }
+    public void setWear(int slot, int w) { dmg[slot] = (dmg[slot] & ~WEAR_MASK) | Math.max(0, Math.min(WEAR_MASK, w)); }
 
     /** Gasta durabilidade; devolve true se o item quebrou. */
     public boolean wear(int slot, int amount) {
         int max = Items.maxDurability(id[slot]);
         if (max <= 0) return false;
-        dmg[slot] += amount;
-        if (dmg[slot] >= max) {
+        setWear(slot, wearOf(slot) + amount);
+        if (wearOf(slot) >= max) {
             clearSlot(slot);
             return true;
         }
@@ -122,7 +127,7 @@ public final class Inventory {
     public int armorPoints() {
         if (id.length < SIZE) return 0;
         int t = 0;
-        for (int i = ARMOR0; i < SIZE; i++) t += Items.armorPoints(id[i]);
+        for (int i = ARMOR0; i < SIZE; i++) if (id[i] != 0) t += Items.armorPoints(id[i]) + ench(i);
         return t;
     }
 

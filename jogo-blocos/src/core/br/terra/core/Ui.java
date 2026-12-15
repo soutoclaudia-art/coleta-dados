@@ -18,7 +18,7 @@ public final class Ui {
     public static final int K_ALT = 31;
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
-            INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13;
+            INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13, LIST = 14, SIGNKB = 15;
 
     // codigos de tecla do Android para botoes de gamepad (KeyEvent.KEYCODE_*)
     public static final int AK_BACK = 4, AK_MENU = 82, AK_A = 96, AK_B = 97, AK_C = 98, AK_X = 99, AK_Y = 100, AK_Z = 101,
@@ -134,6 +134,8 @@ public final class Ui {
         float toastTime;
         int remapStep;
         int remapReturn;
+        int listKind, listReturn;
+        String signBuf = "";
         Controls ctl;
 
         UState() {
@@ -199,6 +201,9 @@ public final class Ui {
         u.toastTime = toastTime;
         u.remapStep = remapStep;
         u.remapReturn = remapReturn;
+        u.listKind = listKind;
+        u.listReturn = listReturn;
+        u.signBuf = signBuf;
         u.ctl = ctl;
     }
 
@@ -246,6 +251,9 @@ public final class Ui {
         toastTime = u.toastTime;
         remapStep = u.remapStep;
         remapReturn = u.remapReturn;
+        listKind = u.listKind;
+        listReturn = u.listReturn;
+        signBuf = u.signBuf;
         ctl = u.ctl;
     }
 
@@ -603,8 +611,11 @@ public final class Ui {
         cursor = 0;
     }
 
+    private boolean okHeld, tUse;
+
     private void playKey(int code, boolean down, boolean gp) {
         if (game == null) return;
+        if (code == K_OK) okHeld = down;
         if (gp) {
             switch (code) {
                 case G_A: gA = down; break;
@@ -698,6 +709,7 @@ public final class Ui {
             ctl.jump = tJump;
             ctl.down = tDown;
             ctl.primary = tBreak || (hold && game != null && !game.parkour);
+            ctl.useHold = tUse;
             ctl.flyAlongLook = false;
             return;
         }
@@ -710,6 +722,7 @@ public final class Ui {
             ctl.jump = gA || dUp;
             ctl.down = gB || dDown;
             ctl.primary = gR2 || rt > 0.5f;
+            ctl.useHold = gL2 || lt > 0.25f;
             ctl.aimAssist = true;
             // L2 chega como botao E como eixo analogico; unimos os dois e usamos
             // histerese para que um aperto conte uma unica vez
@@ -734,6 +747,7 @@ public final class Ui {
                 rBreak = true;
             }
             ctl.primary = rBreak;
+            ctl.useHold = okHeld;
             ctl.jump = playHeld;
             ctl.down = false;
             ctl.flyAlongLook = true;
@@ -856,7 +870,7 @@ public final class Ui {
             case B_JUMP: tJump = down; break;
             case B_DOWN: tDown = down; break;
             case B_BREAK: tBreak = down; break;
-            case B_USE: if (down) ctl.secondaryPresses++; break;
+            case B_USE: if (down) ctl.secondaryPresses++; tUse = down; break;
             case B_FLY: if (down) ctl.toggleFly = true; break;
             case B_INV: if (down && !game.parkour) { click(); openInv(); } break;
             case B_PAUSE: if (down) { click(); go(PAUSE); } break;
@@ -892,7 +906,16 @@ public final class Ui {
         switch (type) {
             case H_MENU: cursor = idx; menuKey(K_OK); break;
             case H_QUICK: quickCursor = idx; menuKey(K_OK); break;
-            case H_TAB: click(); invTab = idx; invOnTabs = false; break;
+            case H_TAB:
+                click();
+                if (idx == 1 && invTab == 1 && !game.creative) {
+                    craftOnly = !craftOnly;
+                    craftCache = null;
+                    craftCursor = 0;
+                }
+                invTab = idx;
+                invOnTabs = false;
+                break;
             case H_SLOT: invTab = 0; invOnTabs = false; invCursor = idx; menuKey(K_OK); break;
             case H_CRAFT: invOnTabs = false; craftCursor = idx; menuKey(K_OK); break;
             case H_PAL: invOnTabs = false; paletteCursor = idx; menuKey(K_OK); break;
@@ -1002,6 +1025,7 @@ public final class Ui {
                         "Distância de visão: " + DIST_NAME[distIdx],
                         "Gráficos: " + (Renderer.fancy ? "completos" : "leves"),
                         "Música: " + (musicOn ? "ligada" : "desligada"), "Sons: " + (soundsOn ? "ligados" : "desligados"),
+                        game != null && game.mode == Game.SURVIVAL ? "Conquistas (" + game.achCount() + "/" + Game.ACH_NAME.length + ")" : "Conquistas",
                         "Configurar controle", "Como jogar", "Salvar e sair"};
                 if (!coop()) return base;
                 String[] c = new String[base.length + 1];
@@ -1011,6 +1035,7 @@ public final class Ui {
                 return c;
             }
             case DEAD: return new String[]{"Renascer"};
+            case LIST: return listItems();
         }
         return new String[0];
     }
@@ -1067,6 +1092,14 @@ public final class Ui {
             charKey(nav);
             return;
         }
+        if (state == SIGNKB) {
+            signKey(nav);
+            return;
+        }
+        if (state == LIST && listKind == 2) {
+            achKey(nav);
+            return;
+        }
         String[] it = items();
         if (nav == K_UP) cursor = (cursor + it.length - 1) % it.length;
         else if (nav == K_DOWN) cursor = (cursor + 1) % it.length;
@@ -1111,11 +1144,20 @@ public final class Ui {
             case MODE: go(CHAR); charPlayer = twoPlayers ? 1 : 0; cursor = Look.ROWS.length; break;
             case CONFIRM: go(WORLD); break;
             case PAUSE: go(PLAY); break;
+            case LIST: closeList(); break;
             default: break;
         }
     }
 
     private void select(String s) {
+        if (state == LIST) {
+            listSelect(cursor);
+            return;
+        }
+        if (s.startsWith("Conquistas")) {
+            openList(2, PAUSE);
+            return;
+        }
         if (s.equals("1 Jogador") || s.equals("2 Jogadores")) {
             twoPlayers = s.equals("2 Jogadores");
             charPlayer = 0;
@@ -1236,12 +1278,14 @@ public final class Ui {
             if (r.needsTable && !game.nearTable) continue;
             (r.can(game.inv) ? ok : no).add(r);
         }
-        ok.addAll(no);
+        if (!craftOnly || ok.isEmpty()) ok.addAll(no);
         craftCache = ok.toArray(new Recipes.Recipe[0]);
         return craftCache;
     }
 
     private boolean craftNear;
+    /** Livro de receitas: mostrar so o que da para criar agora. */
+    private boolean craftOnly;
 
     /** Cria a receita; devolve false se nao deu. */
     private boolean craftOne(Recipes.Recipe r, boolean quiet) {
@@ -1311,6 +1355,13 @@ public final class Ui {
             invTab = 1 - invTab;
             invOnTabs = true;
             craftCache = null;
+            return;
+        }
+        if (invOnTabs && nav == K_ALT && invTab == 1 && !game.creative) {
+            craftOnly = !craftOnly;
+            craftCache = null;
+            craftCursor = 0;
+            showToast(craftOnly ? "Livro de receitas: só o que dá para criar" : "Livro de receitas: todas as receitas");
             return;
         }
         if (invOnTabs) {
@@ -1399,6 +1450,343 @@ public final class Ui {
             if (idx >= n) idx = n - 1;
             paletteCursor = idx;
         }
+    }
+
+    // ---------------------------------------------------------------- 2.6: telas abertas pelo jogo
+    private void handleOpenUi() {
+        int u = game.openUi;
+        if (u == Game.UI_TABLE) {
+            releaseAll();
+            openInv();
+            invTab = 1;
+            craftCursor = 0;
+        } else if (u == Game.UI_CHEST || u == Game.UI_FURNACE) {
+            releaseAll();
+            openContainer();
+        } else if (u == Game.UI_TRADE) {
+            releaseAll();
+            openList(0, PLAY);
+        } else if (u == Game.UI_ENCHANT) {
+            releaseAll();
+            openList(1, PLAY);
+        } else if (u == Game.UI_SIGN) {
+            releaseAll();
+            signBuf = game.signText(game.signX, game.signY, game.signZ);
+            go(SIGNKB);
+        }
+    }
+
+    /** Lista: 0 troca com morador, 1 encantamento, 2 conquistas. */
+    private void openList(int kind, int ret) {
+        if (state == PLAY) releaseAll();
+        listKind = kind;
+        listReturn = ret;
+        state = LIST;
+        cursor = 0;
+    }
+
+    private void closeList() {
+        if (listReturn == PLAY) {
+            game.closeUi();
+            go(PLAY);
+        } else {
+            state = listReturn;
+            cursor = 6; // volta para "Conquistas" na pausa
+        }
+    }
+
+    private String[] listItems() {
+        if (game == null) return new String[]{"Fechar"};
+        if (listKind == 0) {
+            Mob v = game.tradeMob;
+            if (v == null) return new String[]{"Fechar"};
+            int[][] o = game.offers(v);
+            String[] r = new String[o.length + 1];
+            for (int i = 0; i < o.length; i++) {
+                boolean can = game.inv.total(o[i][0]) >= o[i][1];
+                r[i] = o[i][1] + " " + Items.name(o[i][0]) + "  →  " + o[i][3] + " " + Items.name(o[i][2]) + (can ? "" : "   (falta)");
+            }
+            r[o.length] = "Fechar";
+            return r;
+        }
+        if (listKind == 1) {
+            String[] r = new String[4];
+            for (int l = 1; l <= 3; l++)
+                r[l - 1] = "Encantar +" + l + "   (" + Game.enchantCost(l) + " níveis)";
+            r[3] = "Fechar";
+            return r;
+        }
+        return new String[]{"Voltar"};
+    }
+
+    private String listTitle() {
+        if (listKind == 0) {
+            Mob v = game.tradeMob;
+            String job = v == null ? "Morador" : Game.JOB_NAME[Math.max(0, Math.min(2, v.job))];
+            return job + " · você tem " + game.inv.total(Items.EMERALD) + " esmeraldas";
+        }
+        int held = game.selectedItem();
+        String item = held == 0 ? "nada na mão" : Items.name(held);
+        int e = game.inv.ench(game.selected);
+        return "Encantar: " + item + (e > 0 ? " (+" + e + ")" : "") + " · nível " + game.xpLevel();
+    }
+
+    private void listSelect(int i) {
+        String[] it = listItems();
+        if (i >= it.length - 1) {
+            closeList();
+            return;
+        }
+        if (listKind == 0) {
+            Mob v = game.tradeMob;
+            if (v == null) return;
+            int[] o = game.offers(v)[i];
+            if (game.trade(o)) showToast("Troca feita: " + o[3] + " " + Items.name(o[2]));
+            else showToast("Faltam " + Items.name(o[0]));
+        } else if (listKind == 1) {
+            String err = game.enchant(i + 1);
+            showToast(err == null ? "Encantado! +" + (i + 1) : err);
+        }
+    }
+
+    private String pauseTitle() {
+        if (game == null) return "Pausa";
+        return "Pausa · Dia " + game.day() + " · X " + (int) Math.floor(game.p.x) + "  Y " + (int) Math.floor(game.p.y)
+                + "  Z " + (int) Math.floor(game.p.z);
+    }
+
+    // ---------------------------------------------------------------- 2.6: conquistas
+    private void achKey(int nav) {
+        int n = Game.ACH_NAME.length, half = (n + 1) / 2;
+        if (nav == K_BACK || nav == K_MENU || (nav == K_OK && cursor == n)) {
+            closeList();
+            return;
+        }
+        if (cursor == n) {
+            if (nav == K_UP) cursor = half - 1;
+            return;
+        }
+        int col = cursor / half, row = cursor % half;
+        if (nav == K_UP && row > 0) row--;
+        else if (nav == K_DOWN) {
+            if (row == half - 1) {
+                cursor = n;
+                return;
+            }
+            row++;
+        } else if (nav == K_LEFT || nav == K_RIGHT) col = 1 - col;
+        cursor = Math.min(n - 1, col * half + row);
+    }
+
+    private void drawAch(Painter p, float s) {
+        Game g = game;
+        int n = Game.ACH_NAME.length, half = (n + 1) / 2;
+        float W = p.width(), H = p.height();
+        p.text("Conquistas " + g.achCount() + "/" + n, W / 2, 56 * s, 36 * s, TEXT, 1);
+        float colW = 560 * s, gap = 16 * s, x0 = (W - 2 * colW - gap) / 2, top = 80 * s;
+        float ih = (H - top - 140 * s) / half;
+        for (int i = 0; i < n; i++) {
+            int col = i / half, row = i % half;
+            float x = x0 + col * (colW + gap), y = top + row * ih;
+            boolean has = g.hasAch(i), f = cursor == i;
+            p.rect(x, y, colW, ih - 6 * s, f ? 0xFF3A4660 : PANEL);
+            if (f) p.rectStroke(x, y, colW, ih - 6 * s, 3 * s, ACCENT);
+            p.rect(x + 10 * s, y + 10 * s, ih - 26 * s, ih - 26 * s, has ? 0xFF3CB04A : 0xFF40404A);
+            p.text(has ? "✓" : "?", x + 10 * s + (ih - 26 * s) / 2, y + (ih - 6 * s) * 0.5f + 9 * s, 26 * s, TEXT, 1);
+            float tx = x + ih;
+            p.text(Game.ACH_NAME[i], tx, y + (ih - 6 * s) * 0.42f, 22 * s, has ? 0xFFFFD84A : TEXT, 0);
+            p.text(Game.ACH_HINT[i], tx, y + (ih - 6 * s) * 0.42f + 22 * s, 16 * s, DIM, 0);
+            hit(x, y, colW, ih - 6 * s, H_MENU, i);
+        }
+        float bw = 260 * s, bx = (W - bw) / 2, by = H - 120 * s;
+        boolean f = cursor == n;
+        p.rect(bx, by, bw, 50 * s, f ? ACCENT : PANEL);
+        p.text("Voltar", W / 2, by + 34 * s, 24 * s, f ? 0xFF1A1A1A : TEXT, 1);
+        hit(bx, by, bw, 50 * s, H_MENU, n);
+    }
+
+    // ---------------------------------------------------------------- 2.6: teclado da placa
+    private int listKind, listReturn;
+    private String signBuf = "";
+
+    private static final String KB_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?";
+    private static final String[] KB_SPECIAL = {"Espaço", "Apagar", "Pronto"};
+    private static final int SIGN_MAX = 18;
+
+    private void signKey(int nav) {
+        int nChars = KB_CHARS.length(); // 40 = 4 linhas de 10
+        int c = cursor;
+        if (nav == K_BACK) {
+            game.closeUi();
+            go(PLAY);
+            return;
+        }
+        if (nav == K_MENU) c = nChars + 2;
+        if (nav == K_ALT) {
+            if (signBuf.length() > 0) signBuf = signBuf.substring(0, signBuf.length() - 1);
+            return;
+        }
+        if (c < nChars) {
+            int row = c / 10, col = c % 10;
+            if (nav == K_LEFT) col = (col + 9) % 10;
+            else if (nav == K_RIGHT) col = (col + 1) % 10;
+            else if (nav == K_UP) row = Math.max(0, row - 1);
+            else if (nav == K_DOWN) {
+                if (row == 3) {
+                    cursor = nChars + Math.min(2, col * 3 / 10);
+                    return;
+                }
+                row++;
+            }
+            c = row * 10 + col;
+        } else {
+            int k = c - nChars;
+            if (nav == K_LEFT) k = (k + 2) % 3;
+            else if (nav == K_RIGHT) k = (k + 1) % 3;
+            else if (nav == K_UP) {
+                cursor = 30 + Math.min(9, k * 4 + 1);
+                return;
+            }
+            c = nChars + k;
+        }
+        cursor = c;
+        if (nav == K_OK || nav == K_MENU) {
+            if (c < nChars) {
+                if (signBuf.length() < SIGN_MAX) signBuf += KB_CHARS.charAt(c);
+            } else if (c == nChars) {
+                if (signBuf.length() < SIGN_MAX && signBuf.length() > 0) signBuf += " ";
+            } else if (c == nChars + 1) {
+                if (signBuf.length() > 0) signBuf = signBuf.substring(0, signBuf.length() - 1);
+            } else {
+                game.setSign(signBuf.trim());
+                game.closeUi();
+                go(PLAY);
+                showToast("Placa escrita");
+            }
+        }
+    }
+
+    private void drawSignKb(Painter p, float s) {
+        float W = p.width(), H = p.height();
+        p.text("Escreva na placa", W / 2, 70 * s, 34 * s, TEXT, 1);
+        float bw = 620 * s, bx = (W - bw) / 2;
+        p.rect(bx, 96 * s, bw, 64 * s, 0xFFB08850);
+        p.rectStroke(bx, 96 * s, bw, 64 * s, 3 * s, 0xFF5A3E1E);
+        boolean blink = (int) (time * 2) % 2 == 0;
+        p.text(signBuf + (blink ? "_" : " "), W / 2, 140 * s, 32 * s, 0xFF2A1A0A, 1);
+        int nChars = KB_CHARS.length();
+        float kw = 74 * s, kh = 64 * s, kg = 8 * s, kx = (W - (10 * kw + 9 * kg)) / 2, ky = 190 * s;
+        for (int i = 0; i < nChars; i++) {
+            float x = kx + (i % 10) * (kw + kg), y = ky + (i / 10) * (kh + kg);
+            boolean f = cursor == i;
+            p.rect(x, y, kw, kh, f ? ACCENT : PANEL);
+            p.text(String.valueOf(KB_CHARS.charAt(i)), x + kw / 2, y + kh * 0.66f, 30 * s, f ? 0xFF1A1A1A : TEXT, 1);
+            hit(x, y, kw, kh, H_MENU, i);
+        }
+        float sw = (10 * kw + 9 * kg - 2 * kg) / 3, sy = ky + 4 * (kh + kg);
+        for (int k = 0; k < 3; k++) {
+            float x = kx + k * (sw + kg);
+            boolean f = cursor == nChars + k;
+            p.rect(x, sy, sw, kh, f ? ACCENT : PANEL);
+            p.text(KB_SPECIAL[k], x + sw / 2, sy + kh * 0.64f, 26 * s, f ? 0xFF1A1A1A : TEXT, 1);
+            hit(x, sy, sw, kh, H_MENU, nChars + k);
+        }
+        p.text(gamepadMode ? "X: letra   Triângulo: apagar   Options: pronto   Bola: cancelar"
+                : "OK: letra   Voltar: cancelar", W / 2, sy + kh + 50 * s, 20 * s, DIM, 1);
+    }
+
+    // ---------------------------------------------------------------- 2.6: HUD extra
+    private final int[] mapCol = new int[33 * 33];
+    private float mapTimer = 99;
+    private int mapCx = Integer.MIN_VALUE, mapCz;
+
+    private static int mapColor(int b) {
+        switch (b) {
+            case Blocks.GRASS: return 0xFF5DA03A;
+            case Blocks.SAND: return 0xFFE0D090;
+            case Blocks.WATER: return 0xFF3A6FD8;
+            case Blocks.LAVA: return 0xFFFF6A10;
+            case Blocks.SNOW: return 0xFFF2F6FA;
+            case Blocks.LEAVES: return 0xFF2F7A2A;
+            case Blocks.LOG: case Blocks.PLANKS: return 0xFF8A6238;
+            case Blocks.DIRT: return 0xFF7A5634;
+            case Blocks.AIR: return 0xFF101418;
+            default: return Blocks.isWool(b) ? 0xFFD0D0D0 : 0xFF888890;
+        }
+    }
+
+    private void drawHud26(Painter p, float s) {
+        Game g = game;
+        int W = p.width();
+        int held = g.selectedItem();
+        // barra do chefe (procura antes para o aviso de conquista ficar abaixo dela)
+        Mob boss = null;
+        for (int i = 0; i < g.mobs.size(); i++) {
+            Mob m = g.mobs.get(i);
+            if (m.type == Mob.BOSS && Math.abs(m.x - g.p.x) < 64 && Math.abs(m.z - g.p.z) < 64) boss = m;
+        }
+        // aviso de conquista (so jogando, para nao cobrir o titulo dos menus)
+        if (state == PLAY && g.lastAchTime > 0 && g.lastAch.length() > 0) {
+            String t = "Conquista: " + g.lastAch;
+            float w = p.textWidth(t, 26 * s) + 90 * s, x = (W - w) / 2, y = boss != null ? 84 * s : 20 * s;
+            p.rect(x, y, w, 56 * s, 0xE0202838);
+            p.rectStroke(x, y, w, 56 * s, 3 * s, 0xFFFFD84A);
+            p.tile(Tex.I_TOTEM, x + 12 * s, y + 8 * s, 40 * s);
+            p.text(t, x + 62 * s, y + 38 * s, 26 * s, 0xFFFFD84A, 0);
+        }
+        if (boss != null) {
+            float bw = 600 * s, bx = (W - bw) / 2, by = 14 * s;
+            p.text("Guardião das Sombras", W / 2f, by + 22 * s, 24 * s, 0xFFE070FF, 1);
+            p.rect(bx, by + 32 * s, bw, 16 * s, 0xAA000000);
+            p.rect(bx, by + 32 * s, bw * Math.max(0, boss.health / boss.maxHealth), 16 * s, 0xFFB03CE0);
+            p.rectStroke(bx, by + 32 * s, bw, 16 * s, 2 * s, 0xFFFFFFFF);
+        }
+        // bussola: aponta para o ponto de renascer (cama)
+        if (held == Items.COMPASS) {
+            double dx = g.spawnX - g.p.x, dz = g.spawnZ - g.p.z;
+            double dist = Math.sqrt(dx * dx + dz * dz);
+            // angulo relativo: 0 = em frente
+            double ang = Math.atan2(-dx, -dz) - g.p.yaw;
+            int dir = (int) Math.round(ang / (Math.PI / 4));
+            dir = ((dir % 8) + 8) % 8;
+            String[] arrows = {"↑", "↖", "←", "↙", "↓", "↘", "→", "↗"};
+            float cx = W - 110 * s, cy = 130 * s;
+            p.rect(cx - 80 * s, cy - 80 * s, 160 * s, 130 * s, 0xB0000000);
+            p.text(dist < 2 ? "•" : arrows[dir], cx, cy, 64 * s, 0xFFFF5050, 1);
+            p.text(dist < 2 ? "Você chegou" : (int) dist + " blocos", cx, cy + 36 * s, 20 * s, TEXT, 1);
+        }
+        // mapa: arredores vistos de cima
+        if (held == Items.MAP) {
+            int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z);
+            mapTimer += 1 / 30f;
+            if (mapTimer > 0.5f || Math.abs(px - mapCx) > 1 || Math.abs(pz - mapCz) > 1) {
+                mapTimer = 0;
+                mapCx = px;
+                mapCz = pz;
+                for (int j = 0; j < 33; j++)
+                    for (int i = 0; i < 33; i++) {
+                        int wx = px + (i - 16) * 2, wz = pz + (j - 16) * 2;
+                        int ty = g.world.top(wx, wz);
+                        mapCol[j * 33 + i] = ty < 0 ? 0xFF101418 : mapColor(g.world.get(wx, ty, wz));
+                    }
+            }
+            float cs = 7 * s, size = 33 * cs, mx = W - size - 24 * s, my = 24 * s;
+            p.rect(mx - 6 * s, my - 6 * s, size + 12 * s, size + 12 * s, 0xFFC8B080);
+            for (int j = 0; j < 33; j++)
+                for (int i = 0; i < 33; i++) p.rect(mx + i * cs, my + j * cs, cs, cs, mapCol[j * 33 + i]);
+            p.rect(mx + 16 * cs - cs * 0.5f, my + 16 * cs - cs * 0.5f, cs * 2, cs * 2, 0xFFFF3030);
+            // ponto de renascer
+            int sx = (int) Math.round((g.spawnX - px) / 2) + 16, sz = (int) Math.round((g.spawnZ - pz) / 2) + 16;
+            if (sx >= 0 && sx < 33 && sz >= 0 && sz < 33) p.rect(mx + sx * cs, my + sz * cs, cs, cs, 0xFFFFFFFF);
+            p.text("Mapa (norte em cima)", mx + size / 2, my + size + 30 * s, 18 * s, TEXT, 1);
+        }
+        // texto da placa mirada
+        if (state == PLAY && g.hasHit && g.hit != null && g.hit.block == Blocks.SIGN) {
+            String t = g.signText(g.hit.x, g.hit.y, g.hit.z);
+            if (t.length() > 0) banner(p, s, "“" + t + "”", p.height() / 2f - 50 * s);
+        }
+        if (state == PLAY && g.blocking)
+            p.tile(Tex.I_SHIELD, W / 2f + 40 * s, p.height() / 2f - 24 * s, 48 * s);
     }
 
     // ---------------------------------------------------------------- bau e fornalha
@@ -1519,15 +1907,7 @@ public final class Ui {
             buildControls();
             game.update(dt, ctl);
             if (game.dead) go(DEAD);
-            else if (game.openUi == Game.UI_TABLE) {
-                releaseAll();
-                openInv();
-                invTab = 1;
-                craftCursor = 0;
-            } else if (game.openUi == Game.UI_CHEST || game.openUi == Game.UI_FURNACE) {
-                releaseAll();
-                openContainer();
-            }
+            else handleOpenUi();
         }
         if (state == CONTAINER && game != null) {
             game.background(dt); // a fornalha continua queimando com a tela aberta
@@ -1573,17 +1953,7 @@ public final class Ui {
                 bindPlayer(i);
                 if (game.dead) {
                     if (state == PLAY || state == INV || state == CONTAINER) go(DEAD);
-                } else if (state == PLAY) {
-                    if (game.openUi == Game.UI_TABLE) {
-                        releaseAll();
-                        openInv();
-                        invTab = 1;
-                        craftCursor = 0;
-                    } else if (game.openUi == Game.UI_CHEST || game.openUi == Game.UI_FURNACE) {
-                        releaseAll();
-                        openContainer();
-                    }
-                }
+                } else if (state == PLAY) handleOpenUi();
                 if (state == CONTAINER && game.openContainer == null) go(PLAY);
             }
             bindPlayer(0);
@@ -1666,7 +2036,9 @@ public final class Ui {
                     : (worldMode == Game.SURVIVAL ? "Modo Sobrevivência" : "Modo Parkour"), items(), p.height() * 0.52f); break;
             case CONFIRM: drawTitle(p, s); drawMenu(p, s, "Apagar o mundo salvo?", items(), p.height() * 0.52f); break;
             case LOADING: drawLoading(p, s); break;
-            case PAUSE: dim(p); drawMenu(p, s, "Pausa", items(), p.height() * 0.07f); break;
+            case PAUSE: dim(p); drawMenu(p, s, pauseTitle(), items(), p.height() * 0.06f); break;
+            case LIST: dim(p); if (listKind == 2) drawAch(p, s); else drawMenu(p, s, listTitle(), items(), p.height() * 0.08f); break;
+            case SIGNKB: dim(p); drawSignKb(p, s); break;
             case DEAD: p.rect(0, 0, p.width(), p.height(), 0x88600000); drawMenu(p, s, "Você morreu!", items(), p.height() * 0.4f); break;
             case HELP: drawHelp(p, s); break;
             case QUICK: drawQuick(p, s); break;
@@ -1676,7 +2048,7 @@ public final class Ui {
         }
         if (touchMode && state == PLAY && game != null) drawTouch(p, s);
         if (state == HELP || state == REMAP) hit(0, 0, p.width(), p.height(), H_PANEL, 0);
-        if (toastTime > 0 && toast.length() > 0 && (state == PLAY || state == INV || state == CONTAINER))
+        if (toastTime > 0 && toast.length() > 0 && (state == PLAY || state == INV || state == CONTAINER || state == LIST))
             banner(p, s, toast, state == PLAY ? p.height() * 0.22f : p.height() * 0.95f);
     }
 
@@ -1770,8 +2142,8 @@ public final class Ui {
     private void slot(Painter p, float s, float x, float y, float size, Inventory inv, int i, boolean sel, boolean held) {
         slot(p, s, x, y, size, inv.id[i], inv.count[i], sel, held);
         int max = Items.maxDurability(inv.id[i]);
-        if (max > 0 && inv.dmg[i] > 0) {
-            float f = 1 - inv.dmg[i] / (float) max;
+        if (max > 0 && inv.wearOf(i) > 0) {
+            float f = 1 - inv.wearOf(i) / (float) max;
             float bw = size * 0.7f, bx = x + size * 0.15f, by = y + size - 9 * s;
             p.rect(bx, by, bw, 4 * s, 0xFF000000);
             int col = f > 0.5f ? 0xFF50E050 : (f > 0.2f ? 0xFFE0C040 : 0xFFE04040);
@@ -1810,6 +2182,8 @@ public final class Ui {
         p.rect(cx - 11 * s, cy - 1 * s, 22 * s, 2 * s, cc);
         p.rect(cx - 1 * s, cy - 11 * s, 2 * s, 22 * s, cc);
         if (remoteAim && state == PLAY) p.rectStroke(cx - 22 * s, cy - 22 * s, 44 * s, 44 * s, 2 * s, ACCENT);
+
+        drawHud26(p, s);
 
         if (g.breakProgress > 0) {
             float bw = 90 * s;
@@ -1936,7 +2310,7 @@ public final class Ui {
         int W = p.width(), H = p.height();
         float pw = 940 * s, ph = 640 * s, px = (W - pw) / 2, py = (H - ph) / 2 - 10 * s;
         p.rect(px, py, pw, ph, PANEL);
-        String[] tabs = {"Mochila", game.creative ? "Itens" : (game.nearTable ? "Criar (bancada)" : "Criar")};
+        String[] tabs = {"Mochila", game.creative ? "Itens" : (game.nearTable ? "Criar (bancada)" : "Criar") + (craftOnly ? " ✓" : "")};
         for (int i = 0; i < 2; i++) {
             float tx = px + 20 * s + i * 250 * s, ty = py + 16 * s;
             boolean act = invTab == i;
@@ -1976,7 +2350,8 @@ public final class Ui {
             int id = inv.id[invCursor];
             String nm = id == 0 ? "(vazio)" : Items.name(id);
             int max = Items.maxDurability(id);
-            if (max > 0) nm += "  (" + (max - inv.dmg[invCursor]) + "/" + max + ")";
+            if (inv.ench(invCursor) > 0) nm += " (encantado +" + inv.ench(invCursor) + ")";
+            if (max > 0) nm += "  (" + (max - inv.wearOf(invCursor)) + "/" + max + ")";
             p.text(nm, W / 2f, py + ph - 46 * s, 24 * s, TEXT, 1);
             p.text(touchMode ? (heldSlot >= 0 ? "Toque onde colocar o item" : "Toque num item e depois onde colocar   Armaduras vão na linha de baixo")
                             : heldSlot >= 0 ? "Escolha onde colocar e aperte OK" : "OK: mover item   △: mandar para a mochila/barra   Armaduras na linha de baixo",
@@ -2009,6 +2384,9 @@ public final class Ui {
             }
             if (touchMode) scrollButtons(p, s, px + pw - 100 * s, top, top + vis * (rh + 6 * s) - 6 * s);
             p.text((craftCursor + 1) + " / " + n, px + pw - 30 * s, py + ph - 46 * s, 18 * s, DIM, 2);
+            p.text("Livro de receitas: " + (craftOnly ? "só o que dá para criar" : "todas")
+                    + (touchMode ? "  (toque na aba Criar)" : gamepadMode ? "  (△ na aba Criar)" : ""),
+                    px + 30 * s, py + ph - 46 * s, 18 * s, craftOnly ? 0xFF8CE08C : DIM, 0);
             p.text(game.nearTable ? (touchMode ? "Toque para criar   Arraste para rolar   Verde = você tem os materiais"
                             : "OK: criar   △: criar vários   ◀▶: pular página   Verde = você tem os materiais")
                             : "Perto de uma bancada aparecem muito mais receitas", W / 2f, py + ph - 16 * s, 18 * s,

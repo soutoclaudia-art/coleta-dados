@@ -37,6 +37,15 @@ public final class Tex {
             CHICKEN_BODY = 172, CHICKEN_FACE = 173, CACTUS_SIDE = 174, CACTUS_TOP = 175, ICE = 176,
             SWAMP_TOP = 177, SWAMP_SIDE = 178, DEAD_BUSH = 179, SNOW_SIDE = 180, RAIN = 181, SNOWFLAKE = 182,
             MOSSY = 183, XP_ORB = 184;
+    /** Conteudo da 2.6. */
+    public static final int LAVA = 185, SAPLING = 186, WOOL0 = 187, FLOWER_BLUE = 195, EMERALD_ORE = 196,
+            SPAWNER = 197, ENCH_TOP = 198, ENCH_SIDE = 199, ENCH_BOTTOM = 200, I_SIGN = 201, I_BUCKET = 202,
+            I_BUCKET_WATER = 203, I_BUCKET_LAVA = 204, I_SHIELD = 205, I_SHEARS = 206, I_BOAT = 207,
+            I_EMERALD = 208, I_COMPASS = 209, I_MAP = 210, I_BONE = 211, I_TOTEM = 212, DOG_FUR = 213,
+            DOG_FACE = 214, SHEEP_FACE = 215, SHEEP_SKIN = 216, VILLAGER_BODY = 217, VILLAGER_FACE = 218,
+            BOSS_BODY = 219, BOSS_FACE = 220, I_BOOK = 221, SIGN_FACE = 222;
+    public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
+            0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
     public static final int I_TOOLS = 96;
     /** Armaduras: I_ARMOR + material*4 + peca. */
@@ -718,6 +727,8 @@ public final class Tex {
             outline(t, shade(fish[k], 0.4f));
         }
 
+        generate26();
+
         // interface ------------------------------------------------------
         heart(HEART_FULL, rgb(235, 40, 50), 16);
         heart(HEART_HALF, rgb(235, 40, 50), 8);
@@ -737,6 +748,180 @@ public final class Tex {
             }
         line(tile, 3, 5, 5, 3, 0.5f, shade(c, 1.25f));
         line(tile, 3, 9, 9, 3, 0.5f, shade(c, 1.2f));
+    }
+
+    /** Blocos, itens e criaturas novos da versao 2.6. */
+    private void generate26() {
+        // lava: laranja com veios amarelos e manchas escuras
+        noise(LAVA, rgb(220, 90, 20), 0.12f);
+        for (int i = 0; i < 7; i++) {
+            float y = rnd.nextInt(16), x = rnd.nextInt(16);
+            line(LAVA, x - 3, y, x + 3, y + rnd.nextInt(3) - 1, 0.6f, rgb(255, 200, 60));
+        }
+        specks(LAVA, rgb(140, 40, 10), 5, 3);
+        // muda
+        clear(SAPLING);
+        line(SAPLING, 8, 15, 8, 8, 0.6f, rgb(110, 75, 40));
+        disc(SAPLING, 8, 6.5f, 4.5f, 4f, rgb(60, 150, 45), 0.18f);
+        disc(SAPLING, 5.5f, 9.5f, 2.2f, 1.8f, rgb(70, 165, 50), 0.15f);
+        disc(SAPLING, 10.5f, 9f, 2.2f, 1.8f, rgb(70, 165, 50), 0.15f);
+        // las: textura de fios
+        for (int k = 0; k < 8; k++) {
+            int t = WOOL0 + k, c = WOOL_RGB[k];
+            for (int y = 0; y < LT; y++)
+                for (int x = 0; x < LT; x++) {
+                    float f = 0.93f + rnd.nextFloat() * 0.1f;
+                    if (((x + y * 3) & 3) == 0) f -= 0.07f;
+                    if (((x * 2 + y) % 5) == 0) f += 0.05f;
+                    set(t, x, y, shade(c, f));
+                }
+        }
+        flower(FLOWER_BLUE, rgb(70, 110, 230));
+        // esmeralda
+        copy(STONE, EMERALD_ORE);
+        for (int i = 0; i < 4; i++) {
+            int cx = 2 + rnd.nextInt(11), cy = 2 + rnd.nextInt(11);
+            set(EMERALD_ORE, cx, cy, rgb(40, 200, 90));
+            set(EMERALD_ORE, cx + 1, cy, rgb(25, 150, 65));
+            set(EMERALD_ORE, cx, cy + 1, rgb(25, 150, 65));
+            set(EMERALD_ORE, cx + 1, cy + 1, rgb(120, 240, 150));
+        }
+        // gerador de monstros: grade escura com chama
+        clear(SPAWNER);
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++)
+                if (x % 5 == 0 || y % 5 == 0 || x == 15 || y == 15) set(SPAWNER, x, y, shade(rgb(40, 50, 70), 0.9f + rnd.nextFloat() * 0.2f));
+        disc(SPAWNER, 8, 9, 2.5f, 3.5f, rgb(150, 60, 200), 0.2f);
+        // mesa de encantamento
+        noise(ENCH_TOP, rgb(150, 30, 40), 0.06f);
+        for (int x = 1; x < 15; x++) { set(ENCH_TOP, x, 1, rgb(220, 180, 60)); set(ENCH_TOP, x, 14, rgb(220, 180, 60)); }
+        for (int y = 1; y < 15; y++) { set(ENCH_TOP, 1, y, rgb(220, 180, 60)); set(ENCH_TOP, 14, y, rgb(220, 180, 60)); }
+        disc(ENCH_TOP, 8, 8, 3.5f, 2.5f, rgb(240, 235, 210), 0.05f);
+        line(ENCH_TOP, 8, 5.5f, 8, 10.5f, 0.3f, rgb(120, 90, 60));
+        noise(ENCH_SIDE, rgb(40, 30, 50), 0.12f);
+        for (int x = 0; x < LT; x++) for (int y = 0; y < 4; y++) set(ENCH_SIDE, x, y, shade(rgb(150, 30, 40), 0.9f + rnd.nextFloat() * 0.15f));
+        for (int i = 0; i < 6; i++) set(ENCH_SIDE, 2 + rnd.nextInt(12), 6 + rnd.nextInt(8), rgb(120, 200, 255));
+        noise(ENCH_BOTTOM, rgb(40, 30, 50), 0.1f);
+        // placa (icone) e face com linhas
+        clear(I_SIGN);
+        for (int y = 2; y <= 9; y++) for (int x = 1; x <= 14; x++) set(I_SIGN, x, y, shade(rgb(185, 145, 85), 0.92f + rnd.nextFloat() * 0.12f));
+        line(I_SIGN, 7.5f, 10, 7.5f, 15, 0.8f, rgb(120, 85, 45));
+        for (int x = 3; x <= 12; x += 1) { set(I_SIGN, x, 4, rgb(80, 55, 30)); if (x < 10) set(I_SIGN, x, 7, rgb(80, 55, 30)); }
+        outline(I_SIGN, rgb(60, 40, 20));
+        copy(PLANKS, SIGN_FACE);
+        for (int x = 3; x <= 12; x++) { set(SIGN_FACE, x, 5, rgb(70, 48, 26)); set(SIGN_FACE, x, 8, rgb(70, 48, 26)); if (x < 10) set(SIGN_FACE, x, 11, rgb(70, 48, 26)); }
+        // baldes
+        int[] bt = {I_BUCKET, I_BUCKET_WATER, I_BUCKET_LAVA};
+        int[] bc = {0, rgb(60, 110, 220), rgb(240, 120, 30)};
+        for (int k = 0; k < 3; k++) {
+            int t = bt[k];
+            clear(t);
+            for (int y = 5; y <= 14; y++) {
+                int half = 6 - (y - 5) / 3;
+                for (int x = 8 - half; x < 8 + half; x++) set(t, x, y, shade(rgb(190, 195, 205), x < 8 ? 1.05f : 0.85f));
+            }
+            for (int x = 2; x < 14; x++) set(t, x, 5, rgb(120, 125, 135));
+            if (k > 0) for (int x = 3; x < 13; x++) { set(t, x, 6, bc[k]); set(t, x, 7, shade(bc[k], 0.85f)); }
+            line(t, 3, 5, 5, 1.5f, 0.3f, rgb(110, 110, 120));
+            line(t, 13, 5, 11, 1.5f, 0.3f, rgb(110, 110, 120));
+            line(t, 5, 1.5f, 11, 1.5f, 0.3f, rgb(110, 110, 120));
+            outline(t, rgb(50, 52, 60));
+        }
+        // escudo
+        clear(I_SHIELD);
+        for (int y = 2; y <= 14; y++) {
+            int half = y < 10 ? 6 : 6 - (y - 9);
+            for (int x = 8 - half; x < 8 + half; x++) set(I_SHIELD, x, y, shade(rgb(150, 105, 60), 0.9f + rnd.nextFloat() * 0.15f));
+        }
+        line(I_SHIELD, 8, 2, 8, 14, 0.4f, rgb(170, 175, 185));
+        line(I_SHIELD, 2, 7, 14, 7, 0.4f, rgb(170, 175, 185));
+        outline(I_SHIELD, rgb(60, 62, 70));
+        // tesoura
+        clear(I_SHEARS);
+        line(I_SHEARS, 4, 12, 11, 4, 0.5f, rgb(200, 205, 215));
+        line(I_SHEARS, 5, 4, 12, 12, 0.5f, rgb(170, 175, 185));
+        disc(I_SHEARS, 4, 12.5f, 2f, 2f, rgb(200, 60, 50), 0);
+        disc(I_SHEARS, 12, 12.5f, 2f, 2f, rgb(200, 60, 50), 0);
+        outline(I_SHEARS, rgb(50, 50, 55));
+        // barco
+        clear(I_BOAT);
+        for (int y = 7; y <= 12; y++) {
+            int in = (y - 7) / 2;
+            for (int x = 1 + in; x <= 14 - in; x++) set(I_BOAT, x, y, shade(rgb(160, 115, 65), y == 7 ? 1.15f : 0.9f + rnd.nextFloat() * 0.1f));
+        }
+        for (int x = 3; x <= 12; x++) set(I_BOAT, x, 8, rgb(100, 70, 40));
+        outline(I_BOAT, rgb(60, 40, 20));
+        // esmeralda (item)
+        clear(I_EMERALD);
+        for (int y = 3; y <= 13; y++) {
+            int half = y <= 8 ? (y - 2) : (14 - y);
+            for (int x = 8 - half / 2 - 1; x <= 8 + half / 2; x++) set(I_EMERALD, x, y, shade(rgb(40, 190, 90), x < 8 ? 1.15f : 0.85f));
+        }
+        set(I_EMERALD, 7, 5, rgb(200, 255, 210));
+        outline(I_EMERALD, rgb(10, 70, 35));
+        // bussola
+        clear(I_COMPASS);
+        disc(I_COMPASS, 8, 8, 6f, 6f, rgb(150, 155, 165), 0);
+        disc(I_COMPASS, 8, 8, 4.6f, 4.6f, rgb(235, 230, 215), 0);
+        line(I_COMPASS, 8, 8, 8, 4, 0.5f, rgb(210, 40, 40));
+        line(I_COMPASS, 8, 8, 8, 12, 0.5f, rgb(60, 60, 70));
+        outline(I_COMPASS, rgb(50, 50, 55));
+        // mapa
+        clear(I_MAP);
+        for (int y = 2; y <= 13; y++) for (int x = 2; x <= 13; x++) set(I_MAP, x, y, shade(rgb(225, 210, 160), 0.94f + rnd.nextFloat() * 0.1f));
+        disc(I_MAP, 6, 7, 2.5f, 2f, rgb(90, 160, 70), 0.1f);
+        disc(I_MAP, 10, 10, 2.5f, 2f, rgb(80, 130, 210), 0.1f);
+        set(I_MAP, 9, 5, rgb(200, 40, 40));
+        outline(I_MAP, rgb(110, 90, 50));
+        // osso
+        clear(I_BONE);
+        line(I_BONE, 4, 12, 12, 4, 1f, rgb(235, 232, 220));
+        disc(I_BONE, 3.5f, 11.5f, 1.6f, 1.6f, rgb(235, 232, 220), 0);
+        disc(I_BONE, 5f, 13f, 1.6f, 1.6f, rgb(235, 232, 220), 0);
+        disc(I_BONE, 11f, 3f, 1.6f, 1.6f, rgb(235, 232, 220), 0);
+        disc(I_BONE, 13f, 4.5f, 1.6f, 1.6f, rgb(235, 232, 220), 0);
+        outline(I_BONE, rgb(90, 88, 80));
+        // totem
+        clear(I_TOTEM);
+        for (int y = 3; y <= 14; y++) for (int x = 5; x <= 10; x++) set(I_TOTEM, x, y, shade(rgb(230, 180, 50), 0.9f + rnd.nextFloat() * 0.15f));
+        set(I_TOTEM, 6, 5, rgb(30, 160, 80)); set(I_TOTEM, 9, 5, rgb(30, 160, 80));
+        for (int x = 6; x <= 9; x++) set(I_TOTEM, x, 8, rgb(120, 80, 20));
+        line(I_TOTEM, 2, 9, 5, 9, 0.5f, rgb(230, 180, 50));
+        line(I_TOTEM, 10, 9, 13, 9, 0.5f, rgb(230, 180, 50));
+        outline(I_TOTEM, rgb(90, 60, 10));
+        // livro (receitas)
+        clear(I_BOOK);
+        for (int y = 2; y <= 13; y++) for (int x = 3; x <= 12; x++) set(I_BOOK, x, y, x == 3 ? rgb(90, 50, 30) : shade(rgb(140, 70, 40), 0.95f + rnd.nextFloat() * 0.1f));
+        for (int y = 3; y <= 12; y++) set(I_BOOK, 12, y, rgb(240, 235, 220));
+        for (int x = 6; x <= 10; x++) set(I_BOOK, x, 5, rgb(230, 190, 80));
+        outline(I_BOOK, rgb(50, 25, 15));
+        // cachorro
+        noise(DOG_FUR, rgb(200, 190, 175), 0.08f);
+        copy(DOG_FUR, DOG_FACE);
+        for (int x = 5; x <= 10; x++) for (int y = 9; y <= 13; y++) set(DOG_FACE, x, y, shade(rgb(225, 218, 205), 0.97f + rnd.nextFloat() * 0.06f));
+        set(DOG_FACE, 4, 6, rgb(25, 25, 25)); set(DOG_FACE, 11, 6, rgb(25, 25, 25));
+        set(DOG_FACE, 7, 10, rgb(30, 25, 25)); set(DOG_FACE, 8, 10, rgb(30, 25, 25));
+        // ovelha
+        noise(SHEEP_FACE, rgb(215, 190, 170), 0.06f);
+        set(SHEEP_FACE, 4, 6, rgb(25, 25, 25)); set(SHEEP_FACE, 11, 6, rgb(25, 25, 25));
+        set(SHEEP_FACE, 4, 5, rgb(250, 250, 250)); set(SHEEP_FACE, 11, 5, rgb(250, 250, 250));
+        for (int x = 6; x <= 9; x++) set(SHEEP_FACE, x, 11, rgb(170, 120, 110));
+        noise(SHEEP_SKIN, rgb(220, 200, 185), 0.05f);
+        // morador
+        noise(VILLAGER_BODY, rgb(120, 80, 50), 0.1f);
+        for (int y = 0; y < LT; y++) set(VILLAGER_BODY, 7, y, rgb(90, 60, 35));
+        noise(VILLAGER_FACE, rgb(205, 160, 125), 0.05f);
+        for (int x = 3; x <= 12; x++) for (int y = 0; y <= 2; y++) set(VILLAGER_FACE, x, y, rgb(70, 45, 25));
+        set(VILLAGER_FACE, 5, 6, rgb(40, 110, 60)); set(VILLAGER_FACE, 10, 6, rgb(40, 110, 60));
+        for (int y = 7; y <= 11; y++) { set(VILLAGER_FACE, 7, y, rgb(180, 130, 100)); set(VILLAGER_FACE, 8, y, rgb(180, 130, 100)); }
+        for (int x = 5; x <= 10; x++) set(VILLAGER_FACE, x, 13, rgb(120, 70, 50));
+        // guardiao (chefe)
+        noise(BOSS_BODY, rgb(35, 30, 55), 0.15f);
+        specks(BOSS_BODY, rgb(110, 60, 170), 10, 3);
+        noise(BOSS_FACE, rgb(30, 25, 45), 0.12f);
+        for (int x = 3; x <= 6; x++) { set(BOSS_FACE, x, 6, rgb(255, 60, 220)); set(BOSS_FACE, x, 7, rgb(255, 140, 240)); }
+        for (int x = 9; x <= 12; x++) { set(BOSS_FACE, x, 6, rgb(255, 60, 220)); set(BOSS_FACE, x, 7, rgb(255, 140, 240)); }
+        for (int x = 5; x <= 10; x++) set(BOSS_FACE, x, 12, rgb(10, 5, 20));
     }
 
     private void flower(int tile, int c) {

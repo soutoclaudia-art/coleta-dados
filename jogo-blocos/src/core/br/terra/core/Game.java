@@ -17,7 +17,18 @@ public final class Game {
     public static final float DAY_LENGTH = 600f; // segundos por ciclo dia+noite
     public static final float EYE = 1.62f;
     public static final int CREATIVE = 0, SURVIVAL = 1, PARKOUR = 2;
-    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3;
+    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3, UI_TRADE = 4, UI_ENCHANT = 5, UI_SIGN = 6;
+
+    /** Morador com quem o jogador esta negociando. */
+    public Mob tradeMob;
+    /** Placa sendo escrita. */
+    public int signX, signY, signZ;
+    /** Texto das placas, pela posicao. */
+    public final HashMap<Long, String> signs = new HashMap<Long, String>();
+    /** Conquistas desbloqueadas (bits). */
+    public int achievements;
+    /** Dia atual ja anunciado. */
+    private int announcedDay;
     public static final long PARKOUR_SEED = 20261215L;
 
     public final int mode;
@@ -531,6 +542,9 @@ public final class Game {
         if (p.yaw > Math.PI * 2) p.yaw -= Math.PI * 2;
         if (p.yaw < 0) p.yaw += Math.PI * 2;
 
+        blocking = !dead && selectedItem() == Items.SHIELD && c.useHold;
+        achTick(dt);
+
         if (c.toggleFly) {
             c.toggleFly = false;
             if (creative) {
@@ -585,6 +599,7 @@ public final class Game {
         }
         boolean jump = c.jump || c.jumpPulse > 0;
         if (c.jumpPulse > 0) c.jumpPulse -= dt;
+        if (boatControl(dt, c, jump)) return;
 
         if (flying) {
             double sp = 10;
@@ -612,6 +627,8 @@ public final class Game {
         double speed = p.inWater ? 2.2 : (parkour ? 4.8 : 4.3);
         if (p.sprinting) speed *= 1.3;
         if (p.sneaking) speed *= 0.3;
+        if (blocking) speed *= 0.4;
+        if (p.inLava) speed *= 0.5;
         p.vx = mx * speed + kx;
         p.vz = mz * speed + kz;
         kx *= Math.max(0, 1 - dt * 6);
@@ -745,6 +762,9 @@ public final class Game {
                     hitsDone = 0;
                 }
                 int need = hitsNeeded(hit.block, held);
+                // encantamento: menos golpes (ferramentas)
+                if (need > 1 && inv.ench(selected) > 0 && Items.toolType(held) != Blocks.TOOL_SWORD)
+                    need = Math.max(1, (int) Math.ceil(need / (1 + 0.4f * inv.ench(selected))));
                 if (need < 0) {
                     breakProgress = 0;
                     hitsDone = 0;
@@ -841,7 +861,13 @@ public final class Game {
             case Blocks.STONE: return Blocks.COBBLE;
             case Blocks.COAL_ORE: return Items.COAL;
             case Blocks.DIAMOND_ORE: return Items.DIAMOND;
-            case Blocks.LEAVES: return rnd.nextFloat() < 0.06f ? Items.APPLE : 0;
+            case Blocks.LEAVES: {
+                float r = rnd.nextFloat();
+                return r < 0.06f ? Items.APPLE : (r < 0.16f ? Blocks.SAPLING : 0);
+            }
+            case Blocks.EMERALD_ORE: return Items.EMERALD;
+            case Blocks.LAVA: return 0;
+            case Blocks.SPAWNER: return 0;
             case Blocks.GLASS: return 0;
             case Blocks.WATER: return 0;
             case Blocks.BEDROCK: return 0;
@@ -889,7 +915,8 @@ public final class Game {
                 if (ct.inv.id[i] != 0 && drops) spawnDrop(ct.inv.id[i], ct.inv.count[i], ct.inv.dmg[i], x + 0.5, y + 0.5, z + 0.5);
             if (openContainer == ct) closeUi();
         }
-        if (b == Blocks.WHEAT) crops.remove(key(x, y, z));
+        if (b == Blocks.WHEAT || b == Blocks.SAPLING) crops.remove(key(x, y, z));
+        if (b == Blocks.SIGN) signs.remove(key(x, y, z));
         // porta: remove a outra metade
         if (b == Blocks.DOOR) {
             int oy = (meta & 8) != 0 ? y - 1 : y + 1;
@@ -950,6 +977,12 @@ public final class Game {
             else if (b == Blocks.IRON_ORE) addXp(2);
             else if (b == Blocks.GOLD_ORE) addXp(3);
             else if (b == Blocks.DIAMOND_ORE) addXp(7);
+            else if (b == Blocks.EMERALD_ORE) addXp(7);
+        }
+        if (b == Blocks.SPAWNER && !creative) {
+            addXp(25);
+            unlock(ACH_DUNGEON);
+            say("Gerador destruído!");
         }
         if (survival && !creative && Items.maxDurability(held) > 0 && Items.toolType(held) != Blocks.TOOL_NONE
                 && Blocks.HARD[b] > 0) wearHeld(Items.toolType(held) == Blocks.TOOL_SWORD ? 2 : 1);
@@ -1006,6 +1039,9 @@ public final class Game {
 
     private void wearHeld(int amount) {
         int id = inv.id[selected];
+        // encantado gasta menos
+        int e = inv.ench(selected);
+        if (e > 0 && rnd.nextInt(e + 1) != 0) return;
         if (inv.wear(selected, amount)) {
             sfx(Audio.TOOL_BREAK);
             say(Items.name(id) + " quebrou!");
@@ -1019,7 +1055,9 @@ public final class Game {
             useRod();
             return;
         }
+        if (targetMob != null && useOnMob(targetMob, held)) return;
         if (targetMob != null && feedAnimal(targetMob, held)) return;
+        if (useSpecial(held)) return;
         // interagir com o bloco mirado tem prioridade
         if (hasHit && Blocks.usable(hit.block) && interact()) return;
 
@@ -1072,6 +1110,195 @@ public final class Game {
         place(held);
     }
 
+    // ---------------------------------------------------------------- 2.6: itens especiais
+    /** Primeiro liquido na direcao do olhar (ate 5 blocos), parando em bloco solido. */
+    private int[] liquidAhead() {
+        double ox = p.x, oy = eyeY(), oz = p.z, lx = lookX(), ly = lookY(), lz = lookZ();
+        for (double t = 0.2; t < 5; t += 0.1) {
+            int x = (int) Math.floor(ox + lx * t), y = (int) Math.floor(oy + ly * t), z = (int) Math.floor(oz + lz * t);
+            int b = world.get(x, y, z);
+            if (Blocks.liquid(b)) return new int[]{x, y, z, b};
+            if (Blocks.SOLID[b]) return null;
+        }
+        return null;
+    }
+
+    /** Lava encostada em agua vira pedra (pedregulho). */
+    private void lavaMeetsWater(int x, int y, int z) {
+        int[][] d = {{0, 0, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        boolean water = false, lava = false;
+        for (int[] o : d) {
+            int b = world.get(x + o[0], y + o[1], z + o[2]);
+            if (b == Blocks.WATER) water = true;
+            if (b == Blocks.LAVA) lava = true;
+        }
+        if (!water || !lava) return;
+        for (int[] o : d)
+            if (world.get(x + o[0], y + o[1], z + o[2]) == Blocks.LAVA) world.set(x + o[0], y + o[1], z + o[2], Blocks.COBBLE);
+        sfx(Audio.FUSE);
+        say("A lava esfriou e virou pedra");
+    }
+
+    private boolean useSpecial(int held) {
+        if (held == Items.BUCKET) {
+            int[] l = liquidAhead();
+            if (l == null) {
+                say("Mire na água ou na lava");
+                return true;
+            }
+            world.set(l[0], l[1], l[2], Blocks.AIR);
+            int full = l[3] == Blocks.WATER ? Items.BUCKET_WATER : Items.BUCKET_LAVA;
+            if (!creative) {
+                inv.takeOne(selected);
+                if (inv.id[selected] == 0) inv.id[selected] = full;
+                else if (inv.add(full, 1) > 0) spawnDrop(full, 1, 0, p.x, p.y + 1, p.z);
+                if (inv.id[selected] == full) inv.count[selected] = 1;
+            }
+            sfx(Audio.SPLASH);
+            return true;
+        }
+        if (held == Items.BUCKET_WATER || held == Items.BUCKET_LAVA) {
+            int x, y, z;
+            if (hasHit) {
+                boolean rep = Blocks.replaceable(hit.block) && !Blocks.liquid(hit.block);
+                x = rep ? hit.x : hit.x + hit.nx;
+                y = rep ? hit.y : hit.y + hit.ny;
+                z = rep ? hit.z : hit.z + hit.nz;
+            } else {
+                int[] l = liquidAhead();
+                if (l == null) return true;
+                x = l[0]; y = l[1] + 1; z = l[2];
+            }
+            if (y < 1 || y >= Chunk.H || !Blocks.replaceable(world.get(x, y, z))) return true;
+            world.set(x, y, z, held == Items.BUCKET_WATER ? Blocks.WATER : Blocks.LAVA);
+            lavaMeetsWater(x, y, z);
+            if (!creative) {
+                inv.id[selected] = Items.BUCKET;
+                inv.count[selected] = 1;
+                inv.dmg[selected] = 0;
+            }
+            sfx(Audio.SPLASH);
+            return true;
+        }
+        if (held == Items.BOAT) {
+            int[] l = liquidAhead();
+            if (l == null || l[3] != Blocks.WATER) {
+                say("Coloque o barco na água");
+                return true;
+            }
+            int y = l[1];
+            while (y + 1 < Chunk.H && world.get(l[0], y + 1, l[2]) == Blocks.WATER) y++;
+            Mob b = new Mob(Mob.BOAT, l[0] + 0.5, y + 0.6, l[2] + 0.5);
+            b.yaw = p.yaw;
+            mobs.add(b);
+            if (!creative) inv.takeOne(selected);
+            sfx(Audio.PLACE);
+            say("Aperte usar no barco para embarcar");
+            return true;
+        }
+        if (held == Items.TOTEM) {
+            if (creative) {
+                say("O Guardião só aparece na Sobrevivência");
+                return true;
+            }
+            for (int i = 0; i < mobs.size(); i++)
+                if (mobs.get(i).type == Mob.BOSS) {
+                    say("O Guardião já está aqui!");
+                    return true;
+                }
+            double bx = p.x + lookX() * 8, bz = p.z + lookZ() * 8;
+            int top = world.top((int) Math.floor(bx), (int) Math.floor(bz));
+            if (top < 0) return true;
+            Mob boss = new Mob(Mob.BOSS, Math.floor(bx) + 0.5, top + 1, Math.floor(bz) + 0.5);
+            boss.yaw = p.yaw + (float) Math.PI;
+            mobs.add(boss);
+            inv.takeOne(selected);
+            sfx(Audio.SHADOW);
+            say("O Guardião das Sombras despertou!");
+            return true;
+        }
+        return false;
+    }
+
+    /** Usar algo numa criatura: tosar, domar, embarcar, negociar, sentar o cachorro. */
+    private boolean useOnMob(Mob m, int held) {
+        switch (m.type) {
+            case Mob.BOAT:
+                ridePlayerBoat(m);
+                return true;
+            case Mob.VILLAGER:
+                tradeMob = m;
+                openUi = UI_TRADE;
+                sfx(Audio.CLICK);
+                return true;
+            case Mob.SHEEP:
+                if (held != Items.SHEARS) return false;
+                if (m.sheared || m.baby) {
+                    say("Essa ovelha ainda não tem lã");
+                    return true;
+                }
+                m.sheared = true;
+                m.regrow = 120 + rnd.nextFloat() * 60;
+                spawnDrop(Blocks.WOOL + m.color, 1 + rnd.nextInt(3), 0, m.x, m.y + 0.8, m.z);
+                sfx(Audio.STEP_SOFT);
+                if (!creative) wearHeld(1);
+                unlock(ACH_WOOL);
+                return true;
+            case Mob.DOG:
+                if (!m.tamed) {
+                    if (held != Items.BONE) {
+                        say("Cachorros gostam de osso");
+                        return true;
+                    }
+                    if (!creative) inv.takeOne(selected);
+                    if (rnd.nextFloat() < 0.4f || creative) {
+                        m.tamed = true;
+                        m.owner = cur;
+                        m.health = m.maxHealth;
+                        hearts(m);
+                        say("Você ganhou um amigo!");
+                        sfx(Audio.DOG);
+                        unlock(ACH_DOG);
+                    } else {
+                        say("Ele cheirou o osso... tente de novo");
+                        smokeAt(m);
+                    }
+                    return true;
+                }
+                if (held == Items.MEAT_RAW || held == Items.MEAT_COOKED || held == Items.BONE) {
+                    if (m.health >= m.maxHealth) {
+                        say("Ele está bem alimentado");
+                        return true;
+                    }
+                    m.health = Math.min(m.maxHealth, m.health + 6);
+                    if (!creative) inv.takeOne(selected);
+                    hearts(m);
+                    return true;
+                }
+                m.sitting = !m.sitting;
+                say(m.sitting ? "Senta!" : "Vem!");
+                sfx(Audio.DOG);
+                return true;
+        }
+        return false;
+    }
+
+    private void smokeAt(Mob m) {
+        if (!particlesOn) return;
+        for (int i = 0; i < 6 && particles.size() < 300; i++) {
+            Particle q = new Particle();
+            q.x = m.x + (rnd.nextFloat() - 0.5f) * 0.6;
+            q.y = m.y + m.h;
+            q.z = m.z + (rnd.nextFloat() - 0.5f) * 0.6;
+            q.vy = 0.8f;
+            q.life = 1f;
+            q.size = 0.12f;
+            q.smoke = true;
+            q.tile = Tex.SMOKE;
+            particles.add(q);
+        }
+    }
+
     private boolean blocked(int x, int y, int z) {
         if (p.intersectsBlock(x, y, z)) return true;
         for (int i = 0; i < mobs.size(); i++) if (mobs.get(i).intersectsBlock(x, y, z)) return true;
@@ -1104,7 +1331,14 @@ public final class Game {
                 }
                 break;
             case Blocks.S_CROSS:
-                if (below != Blocks.GRASS && below != Blocks.DIRT && below != Blocks.FARMLAND) return;
+                if (!Blocks.grassy(below) && below != Blocks.DIRT && below != Blocks.FARMLAND) return;
+                break;
+            case Blocks.S_SIGN:
+                if (!Blocks.SOLID[below]) {
+                    say("A placa precisa de chão");
+                    return;
+                }
+                meta = (f & 1) == 0 ? 0 : 1;
                 break;
             case Blocks.S_LADDER: {
                 if (hit.ny != 0) {
@@ -1136,6 +1370,14 @@ public final class Game {
         }
         world.set(x, y, z, held, meta);
         if (held == Blocks.FURNACE || held == Blocks.CHEST) containers.put(key(x, y, z), new Container(held, x, y, z));
+        if (held == Blocks.SAPLING) crops.add(key(x, y, z));
+        if (held == Blocks.LAVA || held == Blocks.WATER) lavaMeetsWater(x, y, z);
+        if (held == Blocks.SIGN) {
+            signX = x;
+            signY = y;
+            signZ = z;
+            openUi = UI_SIGN;
+        }
         if (Blocks.falls(held)) settle(x, y, z);
         sfx(Audio.placeFor(held));
         if (!creative) inv.takeOne(selected);
@@ -1153,6 +1395,17 @@ public final class Game {
                 sfx(Audio.DOOR);
                 return true;
             }
+            case Blocks.ENCHANT_TABLE:
+                openUi = UI_ENCHANT;
+                sfx(Audio.ENCHANT);
+                return true;
+            case Blocks.SIGN:
+                signX = hit.x;
+                signY = hit.y;
+                signZ = hit.z;
+                openUi = UI_SIGN;
+                sfx(Audio.CLICK);
+                return true;
             case Blocks.TABLE:
                 if (creative) return false;
                 openUi = UI_TABLE;
@@ -1185,11 +1438,13 @@ public final class Game {
         int[][] table = {
                 {Items.IRON_BAR, 1, 4}, {Items.GOLD_BAR, 1, 3}, {Items.BREAD, 1, 3}, {Items.APPLE, 1, 3},
                 {Items.ARROW, 4, 12}, {Items.COAL, 2, 8}, {Items.SEEDS, 2, 6}, {Items.LEATHER, 1, 3},
-                {Items.FEATHER, 1, 4}, {Blocks.TORCH, 2, 8}, {Items.FISHING_ROD, 1, 1}, {Items.BOW, 1, 1},
-                {Items.tool(2, 3), 1, 1}, {Items.armor(1, 0), 1, 1}, {Items.DIAMOND, 1, 2}, {Items.GOLDEN_APPLE, 1, 1}};
+                {Items.FEATHER, 1, 4}, {Blocks.TORCH, 2, 8}, {Items.FISHING_ROD, 1, 1}, {Items.BONE, 1, 4},
+                {Items.EMERALD, 1, 4}, {Items.BUCKET, 1, 1}, {Blocks.SAPLING, 1, 3}, {Items.BOW, 1, 1},
+                {Items.tool(2, 3), 1, 1}, {Items.armor(1, 0), 1, 1}, {Items.DIAMOND, 1, 2}, {Items.GOLDEN_APPLE, 1, 1},
+                {Items.COMPASS, 1, 1}, {Items.MAP, 1, 1}};
         int n = 3 + rnd.nextInt(4);
         for (int i = 0; i < n; i++) {
-            int[] e = table[rnd.nextInt(rnd.nextFloat() < 0.8f ? 12 : table.length)];
+            int[] e = table[rnd.nextInt(rnd.nextFloat() < 0.8f ? 15 : table.length)];
             ct.inv.add(e[0], e[1] + rnd.nextInt(e[2] - e[1] + 1));
         }
         addXp(10);
@@ -1266,6 +1521,7 @@ public final class Game {
         bowCd = 0.5f;
         double sp = 32;
         Arrow a = new Arrow(p.x, eyeY() - 0.1, p.z, lookX() * sp, lookY() * sp, lookZ() * sp);
+        a.bonus = inv.ench(selected) * 1.5f;
         arrows.add(a);
         if (arrows.size() > 64) arrows.remove(0);
         sfx(Audio.BOW);
@@ -1323,10 +1579,11 @@ public final class Game {
                 }
                 for (int m = 0; m < mobs.size() && !a.hostile; m++) {
                     Mob mob = mobs.get(m);
+                    if (mob.type == Mob.DOG && mob.tamed) continue;
                     double hw = mob.w / 2 + 0.1;
                     if (a.x > mob.x - hw && a.x < mob.x + hw && a.z > mob.z - hw && a.z < mob.z + hw
                             && a.y > mob.y && a.y < mob.y + mob.h + 0.1) {
-                        attack(mob, Math.max(2, (float) (sp / 32 * 6)), 0.6f);
+                        attack(mob, Math.max(2, (float) (sp / 32 * 6)) + a.bonus, mob.type == Mob.BOSS ? 0.1f : 0.6f);
                         sfx(Audio.ARROW_HIT);
                         arrows.remove(i);
                         done = true;
@@ -1411,7 +1668,16 @@ public final class Game {
             if ((x & 0x2000000) != 0) x |= ~0x3FFFFFF;
             if ((z & 0x2000000) != 0) z |= ~0x3FFFFFF;
             if (!world.loaded(x, z)) continue;
-            if (world.get(x, y, z) != Blocks.WHEAT) {
+            int cb = world.get(x, y, z);
+            if (cb == Blocks.SAPLING) {
+                // muda vira arvore (em media ~2 minutos)
+                if (rnd.nextInt(120) == 0) {
+                    if (grow == null) grow = new ArrayList<long[]>();
+                    grow.add(new long[]{x, y, z, -1});
+                }
+                continue;
+            }
+            if (cb != Blocks.WHEAT) {
                 it.remove();
                 continue;
             }
@@ -1424,7 +1690,9 @@ public final class Game {
         if (grow != null)
             for (int i = 0; i < grow.size(); i++) {
                 long[] g = grow.get(i);
-                world.setMeta((int) g[0], (int) g[1], (int) g[2], (int) g[3]);
+                if (g[3] < 0) {
+                    if (growTree((int) g[0], (int) g[1], (int) g[2])) crops.remove(key((int) g[0], (int) g[1], (int) g[2]));
+                } else world.setMeta((int) g[0], (int) g[1], (int) g[2], (int) g[3]);
             }
     }
 
@@ -1436,7 +1704,30 @@ public final class Game {
             if ((x & 0x2000000) != 0) x |= ~0x3FFFFFF;
             if ((z & 0x2000000) != 0) z |= ~0x3FFFFFF;
             if (world.get(x, y, z) == Blocks.WHEAT) world.setMeta(x, y, z, 7);
+            else if (world.get(x, y, z) == Blocks.SAPLING) growTree(x, y, z);
         }
+    }
+
+    /** Arvore no lugar da muda: tronco de 4-6 e copa de folhas. Devolve false se nao cabe. */
+    public boolean growTree(int x, int y, int z) {
+        int h = 4 + rnd.nextInt(3);
+        if (y + h + 2 >= Chunk.H) return false;
+        for (int k = 1; k <= h; k++) {
+            int b = world.get(x, y + k, z);
+            if (b != Blocks.AIR && b != Blocks.LEAVES && b != Blocks.TALL_GRASS) return false;
+        }
+        world.set(x, y - 1, z, Blocks.DIRT);
+        for (int ly = h - 2; ly <= h + 1; ly++) {
+            int r = ly >= h ? 1 : 2;
+            for (int oz = -r; oz <= r; oz++)
+                for (int ox = -r; ox <= r; ox++) {
+                    if (Math.abs(ox) == r && Math.abs(oz) == r && (r == 2 || ly == h + 1) && rnd.nextFloat() < 0.6f) continue;
+                    int b = world.get(x + ox, y + ly, z + oz);
+                    if (b == Blocks.AIR || b == Blocks.TALL_GRASS) world.set(x + ox, y + ly, z + oz, Blocks.LEAVES);
+                }
+        }
+        for (int k = 0; k < h; k++) world.set(x, y + k, z, Blocks.LOG);
+        return true;
     }
 
     // ---------------------------------------------------------------- cama
@@ -1491,6 +1782,12 @@ public final class Game {
     }
 
     public void useNow() { useItem(selectedItem()); }
+
+    /** Golpe de criatura no jogador (testes). */
+    public void testMobHit(float d) {
+        invuln = 0;
+        mobDamage(d);
+    }
 
     /** Mira uma criatura (testes). */
     public void forceMobTarget(Mob m) {
@@ -1612,14 +1909,24 @@ public final class Game {
     // ---------------------------------------------------------------- combate
     /** Golpe do jogador: critico caindo, empurrao maior correndo. */
     private void meleeHit(Mob m, int held) {
+        if (m.type == Mob.DOG && m.tamed) return; // nao machuca o proprio cachorro
         float dmg = Items.damage(held), knock = 1;
+        int tt = Items.toolType(held);
+        if (tt == Blocks.TOOL_SWORD || tt == Blocks.TOOL_AXE) dmg += inv.ench(selected) * 1.25f;
+        if (m.type == Mob.BOSS) knock = 0.15f;
+        if (m.type == Mob.BOAT) {
+            m.health -= 2;
+            m.hurtTime = 0.2f;
+            sfx(Audio.BREAK_WOOD);
+            return;
+        }
         boolean crit = !p.onGround && p.vy < -1 && !p.inWater && !p.onLadder;
         if (crit) {
             dmg *= 1.5f;
             sparks(m.x, m.y + m.h * 0.6, m.z, m.w, Tex.C_YELLOW);
         }
         if (p.sprinting) {
-            knock = 1.7f;
+            knock = m.type == Mob.BOSS ? 0.3f : 1.7f;
             p.sprinting = false;
         }
         attack(m, dmg, knock);
@@ -1704,6 +2011,13 @@ public final class Game {
             sfx(Audio.LEVEL_UP);
             say("Nível " + xpLevel() + "!");
         } else sfx(Audio.XP);
+    }
+
+    /** Tira niveis de experiencia (encantar). */
+    private void spendLevels(int n) {
+        int target = Math.max(0, xpLevel() - n), total = 0;
+        for (int l = 0; l < target; l++) total += xpForLevel(l);
+        p.xp = total;
     }
 
     /** Gasta niveis de experiencia para consertar o item na mao. */
@@ -1910,6 +2224,14 @@ public final class Game {
             m.fleeTime = 4;
             sfx(Audio.CAPY);
         }
+        if (m.type == Mob.SHEEP || m.type == Mob.VILLAGER || (m.type == Mob.DOG && !m.tamed)) m.fleeTime = 3;
+        if (m.type == Mob.SHEEP) sfx(Audio.SHEEP);
+        // o cachorro ajuda o dono a lutar
+        if (m.hostile())
+            for (int i = 0; i < mobs.size(); i++) {
+                Mob d = mobs.get(i);
+                if (d.type == Mob.DOG && d.tamed && d.owner == cur && !d.sitting) d.target = m;
+            }
     }
 
     public void damage(float d) {
@@ -1927,11 +2249,23 @@ public final class Game {
 
     /** Dano de golpe de criatura: reduzido pela armadura. */
     private void mobDamage(float d) {
+        if (blocking && !dead) {
+            // o escudo segura quase todo o golpe
+            d *= 0.1f;
+            sfx(Audio.BLOCK);
+            if (!creative) wearHeld(1 + (int) d);
+            kx *= 0.3;
+            kz *= 0.3;
+        }
         float red = Math.min(0.8f, armor() * 0.04f);
         damage(d * (1 - red));
     }
 
     private void survival(float dt) {
+        if (p.inLava && invuln <= 0) {
+            damage(3);
+            say("Ai! Lava!");
+        }
         // cacto machuca ao encostar
         double hw = p.w / 2 + 0.06;
         int x0 = (int) Math.floor(p.x - hw), x1 = (int) Math.floor(p.x + hw);
@@ -2010,14 +2344,36 @@ public final class Game {
         float day = daylight();
         for (int i = mobs.size() - 1; i >= 0; i--) {
             Mob m = mobs.get(i);
-            if (players > 1) bind(nearestPlayer(m.x, m.y, m.z));
+            if (players > 1) bind(m.type == Mob.DOG && m.tamed && m.owner >= 0 && m.owner < players ? m.owner : nearestPlayer(m.x, m.y, m.z));
             double dx = p.x - m.x, dz = p.z - m.z, dy = p.y - m.y;
             double dist = Math.sqrt(dx * dx + dz * dz);
-            if (!world.loaded((int) Math.floor(m.x), (int) Math.floor(m.z)) || dist > 80
-                    || (m.hostile() && creative)) {
+            boolean loadedHere = world.loaded((int) Math.floor(m.x), (int) Math.floor(m.z));
+            if (m.type == Mob.DOG && m.tamed && !m.sitting && (dist > 32 || !loadedHere) && !dead) {
+                // cachorro domado acompanha o dono de longe (teletransporta)
+                m.x = p.x - Math.sin(p.yaw) * -1.5;
+                m.y = p.y;
+                m.z = p.z - Math.cos(p.yaw) * -1.5;
+                m.vx = m.vy = m.vz = 0;
+                continue;
+            }
+            if (!loadedHere || dist > 80 || (m.hostile() && creative)) {
+                if (m.type == Mob.BOAT || (m.type == Mob.DOG && m.tamed)) continue; // espera o jogador voltar
                 mobs.remove(i);
                 continue;
             }
+            if (m.type == Mob.BOAT) {
+                if (boatTick(m, dt)) mobs.remove(i);
+                continue;
+            }
+            if (m.inLava && m.type != Mob.BOSS) {
+                m.health -= 6 * dt;
+                m.hurtTime = 0.1f;
+            }
+            if (m.type == Mob.SHEEP && m.sheared) {
+                m.regrow -= dt;
+                if (m.regrow <= 0) m.sheared = false;
+            }
+            if (m.type == Mob.BOSS && !creative && !dead) bossSpecial(m, dt, dist);
             if (m.hurtTime > 0) m.hurtTime -= dt;
             if (m.attackCd > 0) m.attackCd -= dt;
             if (m.breedCd > 0) m.breedCd -= dt;
@@ -2034,6 +2390,10 @@ public final class Game {
                         case Mob.CAPY: sfx(Audio.CAPY); break;
                         case Mob.CHICKEN: sfx(Audio.CHICKEN); break;
                         case Mob.ARCHER: sfx(Audio.ARCHER); break;
+                        case Mob.DOG: if (!m.tamed || rnd.nextFloat() < 0.3f) sfx(Audio.DOG); break;
+                        case Mob.SHEEP: sfx(Audio.SHEEP); break;
+                        case Mob.VILLAGER: break;
+                        case Mob.BOSS: sfx(Audio.BOSS); break;
                         default: sfx(Audio.SHADOW);
                     }
                 }
@@ -2042,14 +2402,15 @@ public final class Game {
             m.aiTimer -= dt;
             boolean chasing = false;
             boolean canChase = m.hostile() && !creative && !dead && dist < 22 && Math.abs(dy) < 12;
-            if (canChase && m.type == Mob.SHADOW) {
+            if (canChase && (m.type == Mob.SHADOW || m.type == Mob.BOSS)) {
+                boolean boss = m.type == Mob.BOSS;
                 chasing = true;
                 m.yaw = (float) Math.atan2(dx, dz) + (float) Math.PI;
-                m.walking = dist > 0.9;
-                speed = 3.1f;
-                if (dist < 1.3 && Math.abs(dy) < 1.7 && m.attackCd <= 0) {
-                    mobDamage(3);
-                    m.attackCd = 1.1f;
+                m.walking = dist > (boss ? 1.6 : 0.9);
+                speed = boss ? 2.7f : 3.1f;
+                if (dist < (boss ? 2.4 : 1.3) && Math.abs(dy) < (boss ? 3 : 1.7) && m.attackCd <= 0) {
+                    mobDamage(boss ? 7 : 3);
+                    m.attackCd = boss ? 1.4f : 1.1f;
                     kx = dx / (dist + 1e-6) * 6;
                     kz = dz / (dist + 1e-6) * 6;
                     if (p.onGround) p.vy = 5;
@@ -2092,6 +2453,9 @@ public final class Game {
                     mobs.remove(i);
                     continue;
                 }
+            } else if (m.type == Mob.DOG && m.tamed) {
+                speed = dogTick(m, dt, dist, dx, dz);
+                chasing = m.target != null;
             } else if (m.fleeTime > 0) {
                 m.fleeTime -= dt;
                 m.yaw = (float) Math.atan2(-dx, -dz) + (float) Math.PI;
@@ -2117,7 +2481,8 @@ public final class Game {
                     m.walking = rnd.nextFloat() < 0.55f;
                     m.yaw = rnd.nextFloat() * (float) Math.PI * 2;
                 }
-                speed = m.type == Mob.CAPY ? 1.3f : m.type == Mob.CHICKEN ? 1.1f : 1.6f;
+                speed = m.type == Mob.CAPY ? 1.3f : m.type == Mob.CHICKEN ? 1.1f : m.type == Mob.VILLAGER ? 0.9f
+                        : m.type == Mob.SHEEP ? 1.1f : 1.6f;
             }
             // sombras e arqueiros se desfazem na luz do dia; o estourao nao
             if ((m.type == Mob.SHADOW || m.type == Mob.ARCHER) && day > 0.7f && skyExposed(m)) {
@@ -2166,7 +2531,31 @@ public final class Game {
                             }
                             addXp(1);
                             break;
+                        case Mob.SHEEP:
+                            if (!m.baby) {
+                                spawnDrop(Items.MEAT_RAW, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.4, m.z);
+                                if (!m.sheared) spawnDrop(Blocks.WOOL + m.color, 1, 0, m.x, m.y + 0.4, m.z);
+                            }
+                            addXp(2);
+                            break;
+                        case Mob.DOG:
+                            if (m.tamed) say("Seu cachorro desmaiou...");
+                            addXp(1);
+                            break;
+                        case Mob.VILLAGER:
+                            say("O morador foi embora assustado");
+                            break;
+                        case Mob.BOSS:
+                            spawnDrop(Blocks.DIAMOND_BLOCK, 1, 0, m.x, m.y + 1, m.z);
+                            spawnDrop(Items.EMERALD, 6 + rnd.nextInt(5), 0, m.x, m.y + 1, m.z);
+                            spawnDrop(Items.GOLDEN_APPLE, 2, 0, m.x, m.y + 1, m.z);
+                            addXp(100);
+                            say("Você venceu o Guardião das Sombras!");
+                            sfx(Audio.LEVEL_UP);
+                            unlock(ACH_BOSS);
+                            break;
                         case Mob.ARCHER:
+                            if (rnd.nextFloat() < 0.5f) spawnDrop(Items.BONE, 1, 0, m.x, m.y + 0.8, m.z);
                             spawnDrop(Items.ARROW, 1 + rnd.nextInt(3), 0, m.x, m.y + 0.8, m.z);
                             if (rnd.nextFloat() < 0.1f) spawnDrop(Items.BOW, 1, 0, m.x, m.y + 0.8, m.z);
                             addXp(6);
@@ -2177,8 +2566,10 @@ public final class Game {
                             break;
                         default:
                             if (rnd.nextFloat() < 0.5f) spawnDrop(Items.COAL, 1, 0, m.x, m.y + 0.8, m.z);
+                            if (rnd.nextFloat() < 0.5f) spawnDrop(Items.BONE, 1, 0, m.x, m.y + 0.8, m.z);
                             addXp(5);
                     }
+                    if (m.hostile()) unlock(ACH_HUNTER);
                 }
                 mobs.remove(i);
             }
@@ -2189,12 +2580,20 @@ public final class Game {
         if (spawnTimer < 2.5f) return;
         spawnTimer = 0;
         if (players > 1) bind(rnd.nextInt(players));
-        int animals = 0, hostiles = 0;
+        int animals = 0, hostiles = 0, wildDogs = 0;
         for (int i = 0; i < mobs.size(); i++) {
-            if (mobs.get(i).animal()) animals++;
-            else hostiles++;
+            Mob o = mobs.get(i);
+            if (o.animal()) animals++;
+            else if (o.hostile()) hostiles++;
+            else if (o.type == Mob.DOG && !o.tamed) wildDogs++;
         }
-        if (animals < 7 && day > 0.6f) trySpawn(rnd.nextFloat() < 0.6f ? Mob.CAPY : Mob.CHICKEN);
+        if (animals < 8 && day > 0.6f) {
+            float r = rnd.nextFloat();
+            trySpawn(r < 0.4f ? Mob.CAPY : r < 0.65f ? Mob.CHICKEN : Mob.SHEEP);
+        }
+        if (wildDogs < 2 && day > 0.6f && rnd.nextFloat() < 0.12f) trySpawn(Mob.DOG);
+        villageTick();
+        spawnerTick();
         if (!creative && hostiles < 6) {
             float r = rnd.nextFloat();
             int type = r < 0.55f ? Mob.SHADOW : r < 0.8f ? Mob.ARCHER : Mob.BOOMER;
@@ -2247,6 +2646,7 @@ public final class Game {
         a.breedCd = b.breedCd = 300;
         Mob baby = new Mob(a.type, (a.x + b.x) / 2, Math.max(a.y, b.y), (a.z + b.z) / 2);
         baby.makeBaby();
+        baby.color = rnd.nextBoolean() ? a.color : b.color;
         baby.yaw = rnd.nextFloat() * 6.28f;
         mobs.add(baby);
         hearts(baby);
@@ -2255,7 +2655,7 @@ public final class Game {
 
     private void trySpawn(int type) {
         double a = rnd.nextDouble() * Math.PI * 2;
-        boolean animal = type == Mob.CAPY || type == Mob.CHICKEN;
+        boolean animal = type == Mob.CAPY || type == Mob.CHICKEN || type == Mob.SHEEP || type == Mob.DOG;
         double d = animal ? 12 + rnd.nextDouble() * 16 : 14 + rnd.nextDouble() * 12;
         int x = (int) Math.floor(p.x + Math.cos(a) * d), z = (int) Math.floor(p.z + Math.sin(a) * d);
         int top = world.top(x, z);
@@ -2268,7 +2668,11 @@ public final class Game {
         Mob m = new Mob(type, x + 0.5, top + 1, z + 0.5);
         if (!m.boxFree(world, m.x, m.y, m.z)) return;
         m.yaw = rnd.nextFloat() * 6.28f;
-        if (animal && rnd.nextFloat() < 0.15f) m.makeBaby();
+        if (type != Mob.DOG && animal && rnd.nextFloat() < 0.15f) m.makeBaby();
+        if (type == Mob.SHEEP) {
+            float c = rnd.nextFloat();
+            m.color = c < 0.72f ? 0 : c < 0.82f ? 7 : 1 + rnd.nextInt(6);
+        }
         mobs.add(m);
     }
 
@@ -2288,6 +2692,359 @@ public final class Game {
         if (!m.boxFree(world, m.x, m.y, m.z)) return;
         mobs.add(m);
     }
+
+    // ---------------------------------------------------------------- 2.6: barco
+    /** Atualiza o barco; devolve true se ele quebrou (vira item). */
+    private boolean boatTick(Mob m, float dt) {
+        if (m.hurtTime > 0) m.hurtTime -= dt;
+        if (m.health <= 0) {
+            if (m.rider >= 0) dismount(m);
+            spawnDrop(Items.BOAT, 1, 0, m.x, m.y + 0.5, m.z);
+            return true;
+        }
+        int bxx = (int) Math.floor(m.x), bzz = (int) Math.floor(m.z);
+        boolean water = world.get(bxx, (int) Math.floor(m.y + 0.2), bzz) == Blocks.WATER;
+        boolean waterBelow = world.get(bxx, (int) Math.floor(m.y - 0.1), bzz) == Blocks.WATER;
+        if (water) m.vy = Math.min(m.vy + 18 * dt, 1.5);
+        else if (waterBelow) m.vy *= Math.max(0, 1 - dt * 8);
+        else m.vy -= 26 * dt;
+        if (m.rider < 0 || m.rider >= players) {
+            m.vx *= Math.max(0, 1 - dt * 2);
+            m.vz *= Math.max(0, 1 - dt * 2);
+        }
+        m.move(world, m.vx * dt, m.vy * dt, m.vz * dt);
+        return false;
+    }
+
+    /** Barco em que o jogador ligado esta sentado (ou null). */
+    public Mob ridingBoat() {
+        for (int i = 0; i < mobs.size(); i++) {
+            Mob m = mobs.get(i);
+            if (m.type == Mob.BOAT && m.rider == cur) return m;
+        }
+        return null;
+    }
+
+    private void ridePlayerBoat(Mob b) {
+        if (b.rider >= 0) return;
+        b.rider = cur;
+        p.x = b.x;
+        p.z = b.z;
+        p.y = b.y + 0.15;
+        sfx(Audio.PLACE_WOOD);
+        say("No barco! Pule para descer");
+        unlock(ACH_BOAT);
+    }
+
+    private void dismount(Mob b) {
+        b.rider = -1;
+        // desce para o lado, num lugar livre
+        for (int k = 0; k < 8; k++) {
+            double a = p.yaw + k * Math.PI / 4;
+            double nx = b.x - Math.sin(a) * 1.4, nz = b.z - Math.cos(a) * 1.4;
+            if (p.boxFree(world, nx, Math.floor(b.y) + 1, nz)) {
+                p.x = nx;
+                p.z = nz;
+                p.y = Math.floor(b.y) + 1;
+                break;
+            }
+        }
+        p.vx = p.vy = p.vz = 0;
+        fallStartY = p.y;
+    }
+
+    /** Jogador remando: o barco segue a camera. Devolve true se cuidou do movimento. */
+    private boolean boatControl(float dt, Controls c, boolean jump) {
+        Mob b = ridingBoat();
+        if (b == null) return false;
+        if (jump || c.down) {
+            dismount(b);
+            return true;
+        }
+        boolean onWater = world.get((int) Math.floor(b.x), (int) Math.floor(b.y - 0.1), (int) Math.floor(b.z)) == Blocks.WATER
+                || world.get((int) Math.floor(b.x), (int) Math.floor(b.y + 0.2), (int) Math.floor(b.z)) == Blocks.WATER;
+        double sp = onWater ? 7.5 : 1.2;
+        double fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+        double tx = fx * c.moveF * sp + Math.cos(p.yaw) * c.moveS * sp * 0.5, tz = fz * c.moveF * sp - Math.sin(p.yaw) * c.moveS * sp * 0.5;
+        b.vx += (tx - b.vx) * Math.min(1, dt * 2.5);
+        b.vz += (tz - b.vz) * Math.min(1, dt * 2.5);
+        if (c.moveF != 0 || c.moveS != 0) b.yaw = p.yaw;
+        p.x = b.x;
+        p.z = b.z;
+        p.y = b.y + 0.15;
+        p.vx = p.vy = p.vz = 0;
+        p.onGround = true;
+        fallStartY = p.y;
+        return true;
+    }
+
+    // ---------------------------------------------------------------- 2.6: cachorro
+    private float dogTick(Mob m, float dt, double dist, double dx, double dz) {
+        if (m.health < m.maxHealth) m.health = Math.min(m.maxHealth, m.health + dt * 0.1f);
+        if (m.sitting) {
+            m.walking = false;
+            m.target = null;
+            return 0;
+        }
+        Mob t = m.target;
+        if (t != null && (t.health <= 0 || !mobs.contains(t) || Math.abs(t.x - m.x) + Math.abs(t.z - m.z) > 24)) t = m.target = null;
+        if (t == null && m.aiTimer <= 0) {
+            m.aiTimer = 1;
+            double best = 100;
+            for (int i = 0; i < mobs.size(); i++) {
+                Mob o = mobs.get(i);
+                if (!o.hostile() || o.type == Mob.BOSS && o.health > o.maxHealth * 0.99f) continue;
+                double ox = o.x - p.x, oz = o.z - p.z, d = ox * ox + oz * oz;
+                if (d < best) {
+                    best = d;
+                    t = o;
+                }
+            }
+            m.target = t;
+        }
+        if (t != null) {
+            double tx = t.x - m.x, tz = t.z - m.z, td = Math.sqrt(tx * tx + tz * tz);
+            m.yaw = (float) Math.atan2(-tx, -tz);
+            m.walking = td > 1.1;
+            if (td < 1.6 && Math.abs(t.y - m.y) < 2 && m.attackCd <= 0) {
+                t.health -= 4;
+                t.hurtTime = 0.3f;
+                t.vx = tx / (td + 1e-6) * 4;
+                t.vz = tz / (td + 1e-6) * 4;
+                t.vy = 3;
+                m.attackCd = 0.9f;
+                sfx(Audio.DOG);
+            }
+            return 5f;
+        }
+        // segue o dono
+        if (dist > 3) {
+            m.yaw = (float) Math.atan2(dx, dz) + (float) Math.PI;
+            m.walking = true;
+            return dist > 8 ? 5.5f : 4f;
+        }
+        m.walking = false;
+        return 0;
+    }
+
+    // ---------------------------------------------------------------- 2.6: chefe
+    private void bossSpecial(Mob m, float dt, double dist) {
+        m.slamCd -= dt;
+        m.summonCd -= dt;
+        if (m.slamCd <= 0 && dist < 9) {
+            m.slamCd = 6 + rnd.nextFloat() * 2;
+            m.vy = 9;
+            // pancada no chao: machuca e empurra quem estiver perto
+            if (dist < 5 && Math.abs(p.y - m.y) < 3) {
+                mobDamage(5);
+                double dx = p.x - m.x, dz = p.z - m.z, l = Math.sqrt(dx * dx + dz * dz) + 1e-6;
+                kx = dx / l * 10;
+                kz = dz / l * 10;
+                if (p.onGround) p.vy = 7;
+            }
+            sfx(Audio.EXPLODE);
+            sparks(m.x, m.y + 0.3, m.z, 3f, Tex.BOSS_BODY);
+        }
+        if (m.summonCd <= 0) {
+            m.summonCd = 12 + rnd.nextFloat() * 4;
+            int count = 0;
+            for (int i = 0; i < mobs.size(); i++) if (mobs.get(i).type == Mob.SHADOW) count++;
+            for (int k = 0; k < 2 && count < 6; k++, count++) {
+                double a = rnd.nextDouble() * Math.PI * 2;
+                double sx = m.x + Math.cos(a) * 3, sz = m.z + Math.sin(a) * 3;
+                Mob s = new Mob(Mob.SHADOW, sx, m.y + 0.5, sz);
+                if (s.boxFree(world, s.x, s.y, s.z)) mobs.add(s);
+            }
+            sfx(Audio.BOSS);
+            say("O Guardião chamou as sombras!");
+        }
+    }
+
+    /** O chefe vivo mais perto (para a barra de vida). */
+    public Mob bossNear() {
+        for (int i = 0; i < mobs.size(); i++) {
+            Mob m = mobs.get(i);
+            if (m.type == Mob.BOSS) return m;
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- 2.6: vilas e masmorras
+    private void villageTick() {
+        int cx = (int) Math.floor(p.x / 16), cz = (int) Math.floor(p.z / 16);
+        for (int dz = -3; dz <= 3; dz++)
+            for (int dx = -3; dx <= 3; dx++) {
+                int hx = cx + dx, hz = cz + dz;
+                if (!world.gen.hasHouse(hx, hz)) continue;
+                double hxw = hx * 16 + 7.5, hzw = hz * 16 + 9.5;
+                if (!world.loaded((int) hxw, (int) hzw)) continue;
+                int near = 0;
+                for (int i = 0; i < mobs.size(); i++) {
+                    Mob o = mobs.get(i);
+                    if (o.type == Mob.VILLAGER && Math.abs(o.x - hxw) < 20 && Math.abs(o.z - hzw) < 20) near++;
+                }
+                if (near >= 2) continue;
+                int base = world.gen.houseBase(hx, hz);
+                Mob v = new Mob(Mob.VILLAGER, hxw, base + 1, hzw);
+                if (!v.boxFree(world, v.x, v.y, v.z)) continue;
+                v.job = Math.abs((hx * 31 + hz * 17 + near) % 3);
+                v.yaw = rnd.nextFloat() * 6.28f;
+                mobs.add(v);
+                return;
+            }
+    }
+
+    /** Geradores das masmorras soltam monstros no escuro, perto do jogador. */
+    private void spawnerTick() {
+        if (creative) return;
+        int cx = (int) Math.floor(p.x / 16), cz = (int) Math.floor(p.z / 16);
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++) {
+                int[] s = world.gen.dungeonSpawner(cx + dx, cz + dz);
+                if (s == null || world.get(s[0], s[1], s[2]) != Blocks.SPAWNER) continue;
+                double ddx = s[0] + 0.5 - p.x, ddy = s[1] - p.y, ddz = s[2] + 0.5 - p.z;
+                if (ddx * ddx + ddz * ddz > 18 * 18 || Math.abs(ddy) > 10) continue;
+                int near = 0;
+                for (int i = 0; i < mobs.size(); i++) {
+                    Mob o = mobs.get(i);
+                    if (o.hostile() && Math.abs(o.x - s[0]) < 8 && Math.abs(o.z - s[2]) < 8) near++;
+                }
+                if (near >= 3) continue;
+                Mob m = new Mob(rnd.nextFloat() < 0.7f ? Mob.SHADOW : Mob.ARCHER, s[0] + 0.5 + rnd.nextInt(3) - 1, s[1], s[2] + 0.5 + rnd.nextInt(3) - 1);
+                if (m.boxFree(world, m.x, m.y, m.z)) mobs.add(m);
+            }
+    }
+
+    // ---------------------------------------------------------------- 2.6: conquistas
+    public static final int ACH_WOOD = 0, ACH_TABLE = 1, ACH_PICK = 2, ACH_IRON = 3, ACH_DIAMOND = 4, ACH_NIGHT = 5,
+            ACH_HUNTER = 6, ACH_FARMER = 7, ACH_DOG = 8, ACH_BOAT = 9, ACH_TRADE = 10, ACH_ENCHANT = 11,
+            ACH_DUNGEON = 12, ACH_WOOL = 13, ACH_FISH = 14, ACH_BOSS = 15;
+    public static final String[] ACH_NAME = {"Primeira madeira", "Mão na massa", "Hora de minerar", "Ferro!",
+            "Diamante!", "Primeira noite", "Caçador de sombras", "Fazendeiro", "Melhor amigo", "Marinheiro",
+            "Bom negócio", "Encantador", "Explorador de masmorras", "Lã colorida", "Pescador", "Herói do reino"};
+    public static final String[] ACH_HINT = {"Pegue um tronco", "Crie uma bancada de trabalho", "Crie uma picareta",
+            "Consiga uma barra de ferro", "Ache um diamante", "Sobreviva até o dia 2", "Derrote um monstro",
+            "Colha trigo", "Dome um cachorro com osso", "Ande de barco", "Negocie com um morador",
+            "Encante um item", "Destrua um gerador de monstros", "Tose uma ovelha", "Pesque um peixe",
+            "Vença o Guardião das Sombras"};
+
+    public boolean hasAch(int i) { return (achievements & (1 << i)) != 0; }
+
+    public int achCount() { return Integer.bitCount(achievements); }
+
+    public void unlock(int i) {
+        if (creative || parkour || hasAch(i)) return;
+        achievements |= 1 << i;
+        sfx(Audio.ACHIEVE);
+        lastAch = ACH_NAME[i];
+        lastAchTime = 4f;
+    }
+
+    /** Ultima conquista (a interface mostra um aviso). */
+    public String lastAch = "";
+    public float lastAchTime;
+
+    /** Conquistas que dependem do que esta na mochila (checadas 1x por segundo). */
+    private float achTimer;
+
+    private void achTick(float dt) {
+        if (lastAchTime > 0) lastAchTime -= dt;
+        achTimer += dt;
+        if (achTimer < 1) return;
+        achTimer = 0;
+        if (creative || parkour) return;
+        for (int i = 0; i < Inventory.MAIN; i++) {
+            int id = inv.id[i];
+            if (id == 0) continue;
+            if (id == Blocks.LOG) unlock(ACH_WOOD);
+            else if (id == Blocks.TABLE) unlock(ACH_TABLE);
+            else if (Items.toolType(id) == Blocks.TOOL_PICK) unlock(ACH_PICK);
+            else if (id == Items.IRON_BAR) unlock(ACH_IRON);
+            else if (id == Items.DIAMOND) unlock(ACH_DIAMOND);
+            else if (id == Items.WHEAT_ITEM) unlock(ACH_FARMER);
+            else if (id == Items.FISH_RAW) unlock(ACH_FISH);
+        }
+        int d = day();
+        if (d >= 2) unlock(ACH_NIGHT);
+        if (d > announcedDay) {
+            if (announcedDay > 0) say("Dia " + d);
+            announcedDay = d;
+        }
+    }
+
+    /** Dia atual (comeca em 1). */
+    public int day() { return (int) (time / DAY_LENGTH) + 1; }
+
+    // ---------------------------------------------------------------- 2.6: troca com moradores
+    /** Ofertas: {item pago, quantidade, item recebido, quantidade}. */
+    private static final int[][][] OFFERS = {
+            { // fazendeiro
+                    {Items.WHEAT_ITEM, 20, Items.EMERALD, 1}, {Blocks.WOOL, 12, Items.EMERALD, 1},
+                    {Items.EMERALD, 1, Items.BREAD, 6}, {Items.EMERALD, 1, Items.APPLE, 5},
+                    {Items.EMERALD, 2, Items.MEAT_COOKED, 6}, {Items.EMERALD, 6, Items.GOLDEN_APPLE, 1}},
+            { // ferreiro
+                    {Items.COAL, 15, Items.EMERALD, 1}, {Items.IRON_BAR, 5, Items.EMERALD, 1},
+                    {Items.EMERALD, 4, Items.SHIELD, 1}, {Items.EMERALD, 6, 0, 1}, // espada de ferro (montada abaixo)
+                    {Items.EMERALD, 8, 0, 2}, {Items.EMERALD, 12, Items.DIAMOND, 1}},
+            { // explorador
+                    {Items.FEATHER, 16, Items.EMERALD, 1}, {Items.LEATHER, 8, Items.EMERALD, 1},
+                    {Items.EMERALD, 2, Items.COMPASS, 1}, {Items.EMERALD, 3, Items.MAP, 1},
+                    {Items.EMERALD, 1, Items.ARROW, 12}, {Items.EMERALD, 2, Items.BONE, 4}}};
+
+    public int[][] offers(Mob v) {
+        int[][] o = OFFERS[Math.max(0, Math.min(2, v.job))];
+        int[][] r = new int[o.length][];
+        for (int i = 0; i < o.length; i++) {
+            r[i] = o[i].clone();
+            if (r[i][2] == 0) r[i][2] = Items.tool(r[i][3] == 1 ? 2 : 0, 3); // espada ou picareta de ferro
+            if (v.job == 1 && r[i][2] != o[i][2]) r[i][3] = 1;
+        }
+        return r;
+    }
+
+    public static final String[] JOB_NAME = {"Fazendeiro", "Ferreiro", "Explorador"};
+
+    public boolean trade(int[] o) {
+        if (inv.total(o[0]) < o[1]) return false;
+        inv.remove(o[0], o[1]);
+        int left = inv.add(o[2], o[3]);
+        if (left > 0) spawnDrop(o[2], left, 0, p.x, p.y + 1, p.z);
+        sfx(Audio.TRADE);
+        unlock(ACH_TRADE);
+        return true;
+    }
+
+    // ---------------------------------------------------------------- 2.6: encantamento
+    /** Niveis de XP para o encantamento de nivel lvl. */
+    public static int enchantCost(int lvl) { return lvl == 1 ? 3 : lvl == 2 ? 6 : 10; }
+
+    public String enchant(int lvl) {
+        int held = selectedItem();
+        if (!Items.enchantable(held)) return "Segure uma ferramenta, arma ou armadura";
+        if (inv.ench(selected) >= lvl) return "Este item já tem esse encantamento";
+        int cost = enchantCost(lvl);
+        if (!creative && xpLevel() < cost) return "Precisa de " + cost + " níveis de experiência";
+        if (!creative) spendLevels(cost);
+        inv.setEnch(selected, lvl);
+        sfx(Audio.ENCHANT);
+        unlock(ACH_ENCHANT);
+        return null;
+    }
+
+    // ---------------------------------------------------------------- 2.6: placas
+    public String signText(int x, int y, int z) {
+        String s = signs.get(key(x, y, z));
+        return s == null ? "" : s;
+    }
+
+    public void setSign(String text) {
+        if (world.get(signX, signY, signZ) != Blocks.SIGN) return;
+        signs.put(key(signX, signY, signZ), text);
+    }
+
+    // ---------------------------------------------------------------- 2.6: escudo
+    /** Segurando o escudo com o botao de usar apertado. */
+    public boolean blocking;
 
     // ---------------------------------------------------------------- salvar / carregar
     private static long readHeaderSeed(File f) throws IOException {
@@ -2478,7 +3235,7 @@ public final class Game {
         File f = new File(dir, "entidades.dat"), tmp = new File(dir, "entidades.dat.tmp");
         DataOutputStream out = new DataOutputStream(new FileOutputStream(tmp));
         try {
-            out.writeInt(1);
+            out.writeInt(2);
             out.writeInt(containers.size());
             for (Container ct : containers.values()) {
                 out.writeInt(ct.type);
@@ -2492,6 +3249,27 @@ public final class Game {
             }
             out.writeInt(crops.size());
             for (Long k : crops) out.writeLong(k);
+            // versao 2: placas, conquistas, cachorros domados e barcos
+            out.writeInt(signs.size());
+            for (java.util.Map.Entry<Long, String> e : signs.entrySet()) {
+                out.writeLong(e.getKey());
+                out.writeUTF(e.getValue());
+            }
+            out.writeInt(achievements);
+            int keep = 0;
+            for (int i = 0; i < mobs.size(); i++) if (mobs.get(i).persistent() && mobs.get(i).type != Mob.VILLAGER) keep++;
+            out.writeInt(keep);
+            for (int i = 0; i < mobs.size(); i++) {
+                Mob m = mobs.get(i);
+                if (!m.persistent() || m.type == Mob.VILLAGER) continue;
+                out.writeInt(m.type);
+                out.writeDouble(m.x);
+                out.writeDouble(m.y);
+                out.writeDouble(m.z);
+                out.writeFloat(m.health);
+                out.writeInt(m.owner);
+                out.writeBoolean(m.sitting);
+            }
         } finally {
             out.close();
         }
@@ -2504,7 +3282,7 @@ public final class Game {
         DataInputStream in = null;
         try {
             in = new DataInputStream(new FileInputStream(f));
-            in.readInt();
+            int ver = in.readInt();
             int n = in.readInt();
             for (int i = 0; i < n; i++) {
                 int type = in.readInt(), x = in.readInt(), y = in.readInt(), z = in.readInt();
@@ -2517,6 +3295,31 @@ public final class Game {
             }
             int c = in.readInt();
             for (int i = 0; i < c; i++) crops.add(in.readLong());
+            if (ver >= 2) {
+                int ns = in.readInt();
+                for (int i = 0; i < ns; i++) {
+                    long k = in.readLong();
+                    signs.put(k, in.readUTF());
+                }
+                achievements = in.readInt();
+                int nm = in.readInt();
+                for (int i = 0; i < nm; i++) {
+                    int type = in.readInt();
+                    double x = in.readDouble(), y = in.readDouble(), z = in.readDouble();
+                    float hp = in.readFloat();
+                    int owner = in.readInt();
+                    boolean sit = in.readBoolean();
+                    if (type != Mob.DOG && type != Mob.BOAT) continue;
+                    Mob m = new Mob(type, x, y + 0.05, z);
+                    m.health = Math.max(1, hp);
+                    if (type == Mob.DOG) {
+                        m.tamed = true;
+                        m.owner = owner;
+                        m.sitting = sit;
+                    }
+                    mobs.add(m);
+                }
+            }
         } catch (IOException e) {
             // segue com o que conseguiu ler
         } finally {

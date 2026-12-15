@@ -287,6 +287,7 @@ public final class Harness {
         expect(g2.inv.total(Blocks.PLANKS) == 4, "mochila persistiu");
         survivalTests(g2);
         tests25(g2);
+        tests26(g2, data);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -602,6 +603,321 @@ public final class Harness {
         }
         g.p.x = hx; g.p.y = hy; g.p.z = hz;
         run(120);
+        g.mobs.clear();
+    }
+
+    static void tests26(Game g, File dataDir) throws Exception {
+        System.out.println("--- novidades 2.6 ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        g.raining = false;
+        g.rainLevel = 0;
+        g.weatherTime = 9999;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y);
+        int ty = gy + 14;
+        for (int x = px - 6; x <= px + 10; x++)
+            for (int z = pz - 6; z <= pz + 6; z++) {
+                w.set(x, ty - 1, z, Blocks.STONE);
+                for (int y = ty; y <= ty + 6; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz + 0.5; g.p.vx = g.p.vy = g.p.vz = 0;
+        g.p.yaw = (float) (Math.PI * 1.5); // olhando para +X
+        g.pitch = 0;
+        g.p.health = 20;
+        run(5);
+
+        // 1) balde: pega agua, solta agua, lava encostada vira pedregulho
+        int eye = (int) Math.floor(g.eyeY());
+        w.set(px + 2, eye, pz, Blocks.WATER);
+        give(g, 0, Items.BUCKET, 1);
+        g.hasHit = false;
+        g.useNow();
+        expect(g.inv.id[0] == Items.BUCKET_WATER && w.get(px + 2, eye, pz) == Blocks.AIR, "balde pega água");
+        g.forceTarget(px + 3, ty - 1, pz, 0, 1, 0);
+        g.useNow();
+        expect(w.get(px + 3, ty, pz) == Blocks.WATER && g.inv.id[0] == Items.BUCKET, "balde solta água");
+        give(g, 0, Items.BUCKET_LAVA, 1);
+        g.forceTarget(px + 4, ty - 1, pz, 0, 1, 0);
+        g.useNow();
+        System.out.printf("lava ao lado da água virou bloco %d%n", w.get(px + 4, ty, pz));
+        expect(w.get(px + 4, ty, pz) == Blocks.COBBLE, "lava encostada na água vira pedregulho");
+        w.set(px + 3, ty, pz, Blocks.AIR);
+        w.set(px + 4, ty, pz, Blocks.AIR);
+
+        // 2) lava machuca
+        w.set(px, ty, pz, Blocks.LAVA);
+        float hp = g.p.health;
+        run(40);
+        System.out.printf("na lava: vida %.1f -> %.1f%n", hp, g.p.health);
+        expect(g.p.health < hp, "lava machuca");
+        w.set(px, ty, pz, Blocks.AIR);
+        g.p.health = 20;
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz + 0.5;
+        run(30);
+
+        // 3) muda vira arvore
+        w.set(px - 4, ty - 1, pz - 4, Blocks.GRASS);
+        w.set(px - 4, ty, pz - 4, Blocks.SAPLING);
+        boolean grew = g.growTree(px - 4, ty, pz - 4);
+        expect(grew && w.get(px - 4, ty, pz - 4) == Blocks.LOG, "muda vira árvore");
+        give(g, 0, Blocks.SAPLING, 1);
+        g.forceTarget(px - 4, ty - 1, pz + 4, 0, 1, 0);
+        w.set(px - 4, ty - 1, pz + 4, Blocks.GRASS);
+        g.forceTarget(px - 4, ty - 1, pz + 4, 0, 1, 0);
+        g.useNow();
+        expect(w.get(px - 4, ty, pz + 4) == Blocks.SAPLING, "plantar muda");
+
+        // 4) escudo: segurar L2 defende
+        give(g, 0, Items.SHIELD, 1);
+        ui.onKey(Ui.G_L2, true, true);
+        run(3);
+        boolean blk = g.blocking;
+        hp = g.p.health;
+        g.testMobHit(10);
+        float withShield = hp - g.p.health;
+        ui.onKey(Ui.G_L2, false, true);
+        run(3);
+        g.p.health = 20;
+        g.testMobHit(10);
+        float without = 20 - g.p.health;
+        System.out.printf("escudo: defendendo=%b dano com %.1f / sem %.1f%n", blk, withShield, without);
+        expect(blk && withShield < without * 0.3f && g.inv.wearOf(0) > 0, "escudo segura o golpe e gasta");
+        g.p.health = 20;
+        g.invuln = 0;
+
+        // 5) cachorro: domar com osso, sentar
+        Mob dog = new Mob(Mob.DOG, px + 2.5, ty, pz + 2.5);
+        g.mobs.add(dog);
+        give(g, 0, Items.BONE, 30);
+        for (int i = 0; i < 30 && !dog.tamed; i++) {
+            g.forceMobTarget(dog);
+            g.useNow();
+        }
+        expect(dog.tamed && dog.owner == 0 && g.hasAch(Game.ACH_DOG), "domar cachorro com osso");
+        give(g, 0, Blocks.DIRT, 1);
+        g.forceMobTarget(dog);
+        g.useNow();
+        expect(dog.sitting, "cachorro senta");
+        g.forceMobTarget(dog);
+        g.useNow();
+        expect(!dog.sitting, "cachorro levanta");
+
+        // 6) ovelha: tosar da la colorida
+        Mob sheep = new Mob(Mob.SHEEP, px + 2.5, ty, pz - 2.5);
+        sheep.color = 3;
+        g.mobs.add(sheep);
+        give(g, 0, Items.SHEARS, 1);
+        int dropsBefore = g.drops.size();
+        g.forceMobTarget(sheep);
+        g.useNow();
+        boolean woolDrop = false;
+        for (int i = dropsBefore; i < g.drops.size(); i++) if (g.drops.get(i).item == Blocks.WOOL + 3) woolDrop = true;
+        expect(sheep.sheared && woolDrop && g.hasAch(Game.ACH_WOOL), "tosar ovelha dá lã da cor dela");
+
+        // 7) morador: troca por esmeralda
+        Mob vil = new Mob(Mob.VILLAGER, px + 3.5, ty, pz + 0.5);
+        vil.job = 0;
+        g.mobs.add(vil);
+        int wheat0 = g.inv.total(Items.WHEAT_ITEM) + 20;
+        give(g, 0, Items.WHEAT_ITEM, 20);
+        wheat0 = g.inv.total(Items.WHEAT_ITEM);
+        g.forceMobTarget(vil);
+        g.useNow();
+        frame();
+        expect(ui.state == Ui.LIST, "abre a troca com o morador");
+        run(2);
+        shot("60_troca");
+        key(Ui.K_OK, false);
+        System.out.printf("troca: esmeraldas=%d trigo=%d%n", g.inv.total(Items.EMERALD), g.inv.total(Items.WHEAT_ITEM));
+        expect(g.inv.total(Items.EMERALD) == 1 && g.inv.total(Items.WHEAT_ITEM) == wheat0 - 20 && g.hasAch(Game.ACH_TRADE), "troca 20 trigos por 1 esmeralda");
+        key(Ui.K_BACK, false);
+        expect(ui.state == Ui.PLAY && g.openUi == Game.UI_NONE, "fecha a troca");
+
+        g.mobs.clear();
+        g.targetMob = null;
+        // 8) mesa de encantamento
+        w.set(px + 2, ty, pz - 3, Blocks.ENCHANT_TABLE);
+        give(g, 0, Items.tool(2, 3), 1);
+        g.p.xp = 5000;
+        int lvl = g.xpLevel();
+        g.forceTarget(px + 2, ty, pz - 3, 0, 1, 0);
+        g.useNow();
+        frame();
+        expect(ui.state == Ui.LIST, "abre a mesa de encantamento");
+        run(2);
+        shot("61_encantar");
+        key(Ui.K_OK, false);
+        System.out.printf("encantar: nível %d -> %d, encanto=%d%n", lvl, g.xpLevel(), g.inv.ench(0));
+        expect(g.inv.ench(0) == 1 && g.xpLevel() < lvl && g.hasAch(Game.ACH_ENCHANT), "encantar espada +1 gasta experiência");
+        key(Ui.K_BACK, false);
+        expect(ui.state == Ui.PLAY, "fecha encantamento");
+        // espada encantada da mais dano
+        expect(Items.enchantable(Items.tool(2, 3)), "espada é encantável");
+
+        // 9) placa com texto
+        give(g, 0, Blocks.SIGN, 3);
+        g.forceTarget(px + 1, ty - 1, pz + 3, 0, 1, 0);
+        g.useNow();
+        frame();
+        expect(w.get(px + 1, ty, pz + 3) == Blocks.SIGN && ui.state == Ui.SIGNKB, "colocar placa abre o teclado");
+        key(Ui.K_OK, false);      // A
+        key(Ui.K_RIGHT, false);
+        key(Ui.K_OK, false);      // B
+        key(Ui.K_DOWN, false);
+        key(Ui.K_OK, false);      // L
+        run(2);
+        shot("62_placa");
+        key(Ui.K_MENU, false);    // pronto
+        System.out.println("placa: '" + g.signText(px + 1, ty, pz + 3) + "'");
+        expect("ABL".equals(g.signText(px + 1, ty, pz + 3)) && ui.state == Ui.PLAY, "escrever na placa");
+
+        // 10) barco
+        for (int x = px + 5; x <= px + 9; x++)
+            for (int z = pz - 2; z <= pz + 2; z++) {
+                w.set(x, ty - 1, z, Blocks.WATER);
+                w.set(x, ty - 2, z, Blocks.STONE);
+            }
+        g.p.x = px + 3.5; g.p.z = pz + 0.5; g.p.y = ty;
+        g.pitch = -0.5f;
+        run(3);
+        give(g, 0, Items.BOAT, 1);
+        g.hasHit = false;
+        g.useNow();
+        Mob boat = null;
+        for (int i = 0; i < g.mobs.size(); i++) if (g.mobs.get(i).type == Mob.BOAT) boat = g.mobs.get(i);
+        expect(boat != null, "colocar barco na água");
+        if (boat != null) {
+            g.forceMobTarget(boat);
+            g.useNow();
+            expect(g.ridingBoat() == boat && g.hasAch(Game.ACH_BOAT), "embarcar");
+            ui.onAxes(0, -1, 0, 0, 0, 0);
+            double bx = boat.x;
+            run(40);
+            ui.onAxes(0, 0, 0, 0, 0, 0);
+            System.out.printf("barco andou %.2f%n", Math.abs(boat.x - bx) + Math.abs(boat.z - 0));
+            run(2);
+            shot("63_barco");
+            ui.onKey(Ui.G_A, true, true);
+            run(2);
+            ui.onKey(Ui.G_A, false, true);
+            run(10);
+            expect(g.ridingBoat() == null, "sair do barco");
+        }
+        g.pitch = 0;
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+        run(20);
+
+        // 11) bussola e mapa no HUD
+        give(g, 0, Items.COMPASS, 1);
+        run(2);
+        shot("64_bussola");
+        give(g, 0, Items.MAP, 1);
+        run(5);
+        shot("65_mapa");
+
+        // 12) chefe
+        give(g, 0, Items.TOTEM, 1);
+        g.useNow();
+        Mob boss = null;
+        for (int i = 0; i < g.mobs.size(); i++) if (g.mobs.get(i).type == Mob.BOSS) boss = g.mobs.get(i);
+        expect(boss != null && g.inv.total(Items.TOTEM) == 0, "totem chama o Guardião");
+        if (boss != null) {
+            boss.x = g.p.x + 5; boss.z = g.p.z; boss.y = ty;
+            g.p.yaw = (float) (Math.PI * 1.5);
+            run(20);
+            shot("66_chefe");
+            g.mobs.remove(boss);
+        }
+        // criaturas novas lado a lado para conferir o visual
+        g.mobs.clear();
+        g.p.health = 20;
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+        Mob d2 = new Mob(Mob.DOG, px + 4.5, ty, pz - 1.5); d2.tamed = true; d2.sitting = true; g.mobs.add(d2);
+        Mob s2 = new Mob(Mob.SHEEP, px + 4.5, ty, pz + 0.5); s2.color = 5; g.mobs.add(s2);
+        Mob v2 = new Mob(Mob.VILLAGER, px + 4.5, ty, pz + 2.5); v2.job = 1; g.mobs.add(v2);
+        for (int i = 0; i < g.mobs.size(); i++) g.mobs.get(i).yaw = (float) (Math.PI * 0.5);
+        w.set(px + 6, ty, pz - 3, Blocks.SPAWNER);
+        w.set(px + 6, ty, pz + 4, Blocks.ENCHANT_TABLE);
+        for (int i = 0; i < 4; i++) w.set(px + 7, ty, pz - 2 + i, Blocks.WOOL + i * 2);
+        g.p.yaw = (float) (Math.PI * 1.5);
+        g.pitch = -0.15f;
+        run(4);
+        for (int i = 0; i < g.mobs.size(); i++) { Mob m = g.mobs.get(i); m.vx = m.vz = 0; m.aiTimer = 99; }
+        shot("67_criaturas26");
+        g.mobs.clear();
+
+        // 13) conquistas na pausa
+        System.out.printf("conquistas: %d/%d%n", g.achCount(), Game.ACH_NAME.length);
+        ui.onPause();
+        ui.point("Conquistas");
+        key(Ui.K_OK, false);
+        expect(ui.state == Ui.LIST, "abre conquistas pela pausa");
+        drawUi();
+        shot("68_conquistas");
+        key(Ui.K_DOWN, false);
+        key(Ui.K_RIGHT, false);
+        key(Ui.K_BACK, false);
+        expect(ui.state == Ui.PAUSE, "volta para a pausa");
+        shot("69_pausa_dia");
+        key(Ui.K_BACK, false);
+
+        // 14) livro de receitas: filtro "so o que da para criar"
+        ui.onKey(Ui.G_X, true, true);
+        ui.onKey(Ui.G_X, false, true);
+        key(Ui.K_FF, false); // aba criar, nas abas
+        expect(ui.state == Ui.INV, "mochila aberta");
+        key(Ui.K_ALT, false);
+        drawUi();
+        shot("70_livro_receitas");
+        key(Ui.K_ALT, false);
+        key(Ui.K_BACK, false);
+        expect(ui.state == Ui.PLAY, "fecha a mochila");
+
+        // 15) vila e masmorra geradas
+        int vcx = 0, vcz = 0;
+        boolean village = false;
+        for (int cx = -80; cx <= 80 && !village; cx++)
+            for (int cz = -80; cz <= 80 && !village; cz++)
+                if (w.gen.hasHouse(cx, cz)) { village = true; vcx = cx; vcz = cz; }
+        boolean bed = false, door = false;
+        if (village) {
+            Chunk c = new Chunk(vcx, vcz);
+            w.gen.generate(c);
+            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 1; y < Chunk.H - 1; y++) {
+                int b = c.get(x, y, z);
+                if (b == Blocks.BED) bed = true;
+                if (b == Blocks.DOOR) door = true;
+            }
+        }
+        System.out.printf("vila em chunk (%d,%d): cama=%b porta=%b%n", vcx, vcz, bed, door);
+        expect(village && bed && door, "vila com casa, cama e porta");
+        boolean dungeon = false, spawner = false;
+        for (int cx = -60; cx <= 60 && !dungeon; cx++)
+            for (int cz = -60; cz <= 60 && !dungeon; cz++) {
+                int[] sp = w.gen.dungeonSpawner(cx, cz);
+                if (sp != null) {
+                    dungeon = true;
+                    Chunk c = new Chunk(cx, cz);
+                    w.gen.generate(c);
+                    spawner = c.get(sp[0] & 15, sp[1], sp[2] & 15) == Blocks.SPAWNER;
+                }
+            }
+        expect(dungeon && spawner, "masmorra com gerador de monstros");
+
+        // 16) salvar e recarregar: placa, conquistas e cachorro domado
+        Mob keep = new Mob(Mob.DOG, px + 2.5, ty, pz + 2.5);
+        keep.tamed = true;
+        keep.owner = 0;
+        g.mobs.add(keep);
+        int ach = g.achievements;
+        g.save();
+        Game r = new Game(new File(dataDir, "sobrevivencia"), Game.SURVIVAL, false);
+        boolean dogBack = false;
+        for (int i = 0; i < r.mobs.size(); i++) if (r.mobs.get(i).type == Mob.DOG && r.mobs.get(i).tamed) dogBack = true;
+        System.out.printf("recarregado: placa='%s' conquistas %d/%d cachorro=%b%n", r.signText(px + 1, ty, pz + 3),
+                Integer.bitCount(r.achievements), Integer.bitCount(ach), dogBack);
+        expect("ABL".equals(r.signText(px + 1, ty, pz + 3)) && r.achievements == ach && dogBack, "placa, conquistas e cachorro salvos");
         g.mobs.clear();
     }
 
@@ -1154,7 +1470,7 @@ public final class Harness {
         // J2 sai pela pausa dele
         pad(D2, Ui.AK_START);
         expect(ui.stateOf(1) == Ui.PAUSE, "pausa do J2");
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 9; i++) {
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }
@@ -1185,7 +1501,7 @@ public final class Harness {
         expect(g.winner == 1 && g.message.contains("Jogador 2 venceu"), "corrida: J2 vence e J1 é avisado");
         shot("54_corrida_fim");
         pad(D2, Ui.AK_START);
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 9; i++) {
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }

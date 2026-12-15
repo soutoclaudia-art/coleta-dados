@@ -9,12 +9,17 @@ public final class Blocks {
             DIAMOND_BLOCK = 28, TORCH = 29, TABLE = 30, FURNACE = 31, CHEST = 32, BED = 33, DOOR = 34,
             LADDER = 35, STAIRS_WOOD = 36, STAIRS_STONE = 37, SLAB_WOOD = 38, SLAB_STONE = 39, FARMLAND = 40,
             WHEAT = 41, TALL_GRASS = 42, FLOWER_RED = 43, FLOWER_YELLOW = 44, CHECKPOINT = 45, GOAL = 46,
-            CACTUS = 47, ICE = 48, SNOW_GRASS = 49, SWAMP_GRASS = 50, DEAD_BUSH = 51, MOSSY_COBBLE = 52;
-    public static final int COUNT = 53;
+            CACTUS = 47, ICE = 48, SNOW_GRASS = 49, SWAMP_GRASS = 50, DEAD_BUSH = 51, MOSSY_COBBLE = 52,
+            LAVA = 53, SAPLING = 54, WOOL = 55, FLOWER_BLUE = 63, EMERALD_ORE = 64, SPAWNER = 65,
+            ENCHANT_TABLE = 66, SIGN = 67;
+    /** La: WOOL + cor (0 branca, 1 vermelha, 2 laranja, 3 amarela, 4 verde, 5 azul, 6 roxa, 7 preta). */
+    public static final int WOOL_COLORS = 8;
+    public static final String[] WOOL_NAME = {"branca", "vermelha", "laranja", "amarela", "verde", "azul", "roxa", "preta"};
+    public static final int COUNT = 68;
 
     public static final int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_AXE = 2, TOOL_SWORD = 3, TOOL_SHOVEL = 4;
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
-            S_LADDER = 6, S_BED = 7, S_FARMLAND = 8;
+            S_LADDER = 6, S_BED = 7, S_FARMLAND = 8, S_SIGN = 9, S_ENCHANT = 10;
 
     public static final String[] NAME = new String[COUNT];
     public static final int[] TOP = new int[COUNT], SIDE = new int[COUNT], BOTTOM = new int[COUNT], FRONT = new int[COUNT];
@@ -138,7 +143,30 @@ public final class Blocks {
         def(DEAD_BUSH, "Arbusto seco", Tex.DEAD_BUSH, 0f, TOOL_NONE, 0);
         shape(DEAD_BUSH, S_CROSS, false);
         def(MOSSY_COBBLE, "Pedregulho com musgo", Tex.MOSSY, 2f, TOOL_PICK, 1);
+        def(LAVA, "Lava", Tex.LAVA, -1f, TOOL_NONE, -1);
+        OPAQUE[LAVA] = false;
+        SOLID[LAVA] = false;
+        LIGHT_COST[LAVA] = 2;
+        EMIT[LAVA] = 15;
+        def(SAPLING, "Muda de árvore", Tex.SAPLING, 0f, TOOL_NONE, 0);
+        shape(SAPLING, S_CROSS, false);
+        for (int i = 0; i < WOOL_COLORS; i++) def(WOOL + i, "Lã " + WOOL_NAME[i], Tex.WOOL0 + i, 0.8f, TOOL_NONE, 0);
+        def(FLOWER_BLUE, "Flor azul", Tex.FLOWER_BLUE, 0f, TOOL_NONE, 0);
+        shape(FLOWER_BLUE, S_CROSS, false);
+        def(EMERALD_ORE, "Minério de esmeralda", Tex.EMERALD_ORE, 3f, TOOL_PICK, 3);
+        def(SPAWNER, "Gerador de monstros", Tex.SPAWNER, 5f, TOOL_PICK, 1);
+        OPAQUE[SPAWNER] = false;
+        LIGHT_COST[SPAWNER] = 0;
+        def(ENCHANT_TABLE, "Mesa de encantamento", Tex.ENCH_TOP, Tex.ENCH_SIDE, Tex.ENCH_BOTTOM, 5f, TOOL_PICK, 1);
+        shape(ENCHANT_TABLE, S_ENCHANT, true);
+        EMIT[ENCHANT_TABLE] = 7;
+        def(SIGN, "Placa", Tex.PLANKS, 1f, TOOL_AXE, 0);
+        shape(SIGN, S_SIGN, false);
     }
+
+    public static boolean isWool(int b) { return b >= WOOL && b < WOOL + WOOL_COLORS; }
+
+    public static boolean liquid(int b) { return b == WATER || b == LAVA; }
 
     /** Grama de qualquer bioma (vira terra ao arar, capivaras e galinhas andam nela). */
     public static boolean grassy(int b) { return b == GRASS || b == SNOW_GRASS || b == SWAMP_GRASS; }
@@ -153,15 +181,17 @@ public final class Blocks {
     /** Plantas, tochas e escadas de mao: caem quando o bloco de baixo some. */
     public static boolean needsSupport(int b) {
         int s = SHAPE[b];
-        return s == S_CROSS || s == S_TORCH || b == DOOR;
+        return s == S_CROSS || s == S_TORCH || b == DOOR || b == SIGN;
     }
 
     public static boolean falls(int b) { return b == SAND || b == GRAVEL; }
 
-    public static boolean usable(int b) { return b == TABLE || b == FURNACE || b == CHEST || b == BED || b == DOOR; }
+    public static boolean usable(int b) {
+        return b == TABLE || b == FURNACE || b == CHEST || b == BED || b == DOOR || b == ENCHANT_TABLE || b == SIGN;
+    }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */
-    public static boolean replaceable(int b) { return b == AIR || b == WATER || b == TALL_GRASS; }
+    public static boolean replaceable(int b) { return b == AIR || b == WATER || b == LAVA || b == TALL_GRASS; }
 
     private Blocks() {}
 }

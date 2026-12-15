@@ -67,6 +67,14 @@ public final class Shapes {
                 return put(o, 0, 0.4f, 0, 0.4f, 0.6f, 0.65f, 0.6f);
             case Blocks.S_CROSS:
                 return put(o, 0, 0.15f, 0, 0.15f, 0.85f, 0.8f, 0.85f);
+            case Blocks.S_ENCHANT:
+                return put(o, 0, 0, 0, 0, 1, 0.75f, 1);
+            case Blocks.S_SIGN: {
+                // poste + tabua virada para o jogador que colocou
+                int n = put(o, 0, 0.44f, 0, 0.44f, 0.56f, 0.5f, 0.56f);
+                if ((meta & 1) == 0) return put(o, n, 0.04f, 0.45f, 0.44f, 0.96f, 1f, 0.56f);
+                return put(o, n, 0.44f, 0.45f, 0.04f, 0.56f, 1f, 0.96f);
+            }
             default:
                 return put(o, 0, 0, 0, 0, 1, 1, 1);
         }
