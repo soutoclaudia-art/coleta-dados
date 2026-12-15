@@ -1,26 +1,45 @@
 package br.terra.core;
 
-/** 36 espacos: 0..8 = barra rapida, 9..35 = mochila. */
+/** 0..8 = barra rapida, 9..35 = mochila, 36..39 = armadura (capacete, peitoral, calcas, botas). */
 public final class Inventory {
-    public static final int SIZE = 36;
-    public final int[] id = new int[SIZE];
-    public final int[] count = new int[SIZE];
+    public static final int MAIN = 36, ARMOR0 = 36, SIZE = 40;
+    public final int[] id;
+    public final int[] count;
+    /** Desgaste acumulado (ferramentas, arco, enxada). */
+    public final int[] dmg;
+    private final int main;
+
+    public Inventory() { this(SIZE, MAIN); }
+
+    /** Inventario generico (bau usa 27 espacos sem armadura). */
+    public Inventory(int size, int mainSlots) {
+        id = new int[size];
+        count = new int[size];
+        dmg = new int[size];
+        main = mainSlots;
+    }
+
+    public int size() { return id.length; }
 
     /** Adiciona itens; devolve quantos nao couberam. */
-    public int add(int item, int n) {
+    public int add(int item, int n) { return add(item, n, 0); }
+
+    public int add(int item, int n, int wear) {
         int max = Items.maxStack(item);
-        for (int i = 0; i < SIZE && n > 0; i++) {
-            if (id[i] == item && count[i] < max) {
-                int k = Math.min(n, max - count[i]);
-                count[i] += k;
-                n -= k;
+        if (max > 1)
+            for (int i = 0; i < main && n > 0; i++) {
+                if (id[i] == item && count[i] < max) {
+                    int k = Math.min(n, max - count[i]);
+                    count[i] += k;
+                    n -= k;
+                }
             }
-        }
-        for (int i = 0; i < SIZE && n > 0; i++) {
+        for (int i = 0; i < main && n > 0; i++) {
             if (id[i] == 0) {
                 int k = Math.min(n, max);
                 id[i] = item;
                 count[i] = k;
+                dmg[i] = wear;
                 n -= k;
             }
         }
@@ -29,60 +48,108 @@ public final class Inventory {
 
     public int total(int item) {
         int t = 0;
-        for (int i = 0; i < SIZE; i++) if (id[i] == item) t += count[i];
+        for (int i = 0; i < main; i++) if (id[i] == item) t += count[i];
         return t;
     }
 
     public boolean remove(int item, int n) {
         if (total(item) < n) return false;
-        for (int i = SIZE - 1; i >= 0 && n > 0; i--) {
+        for (int i = main - 1; i >= 0 && n > 0; i--) {
             if (id[i] == item) {
                 int k = Math.min(n, count[i]);
                 count[i] -= k;
                 n -= k;
-                if (count[i] == 0) id[i] = 0;
+                if (count[i] == 0) clearSlot(i);
             }
         }
         return true;
     }
 
+    public void clearSlot(int i) {
+        id[i] = 0;
+        count[i] = 0;
+        dmg[i] = 0;
+    }
+
     public void takeOne(int slot) {
         if (id[slot] == 0) return;
         count[slot]--;
-        if (count[slot] <= 0) {
-            count[slot] = 0;
-            id[slot] = 0;
-        }
+        if (count[slot] <= 0) clearSlot(slot);
     }
 
     public void swap(int a, int b) {
-        int ti = id[a], tc = count[a];
+        int ti = id[a], tc = count[a], td = dmg[a];
         id[a] = id[b];
         count[a] = count[b];
+        dmg[a] = dmg[b];
         id[b] = ti;
         count[b] = tc;
+        dmg[b] = td;
     }
 
     /** Junta pilhas iguais quando possivel; senao troca. */
     public void moveOrSwap(int from, int to) {
         if (from == to) return;
-        if (id[from] != 0 && id[from] == id[to]) {
+        if (id[from] != 0 && id[from] == id[to] && Items.maxStack(id[to]) > 1) {
             int max = Items.maxStack(id[to]);
             int k = Math.min(count[from], max - count[to]);
             if (k > 0) {
                 count[to] += k;
                 count[from] -= k;
-                if (count[from] == 0) id[from] = 0;
+                if (count[from] == 0) clearSlot(from);
                 return;
             }
         }
         swap(from, to);
     }
 
+    /** Gasta durabilidade; devolve true se o item quebrou. */
+    public boolean wear(int slot, int amount) {
+        int max = Items.maxDurability(id[slot]);
+        if (max <= 0) return false;
+        dmg[slot] += amount;
+        if (dmg[slot] >= max) {
+            clearSlot(slot);
+            return true;
+        }
+        return false;
+    }
+
+    public int armorPoints() {
+        if (id.length < SIZE) return 0;
+        int t = 0;
+        for (int i = ARMOR0; i < SIZE; i++) t += Items.armorPoints(id[i]);
+        return t;
+    }
+
+    public void copyFrom(Inventory o) {
+        System.arraycopy(o.id, 0, id, 0, id.length);
+        System.arraycopy(o.count, 0, count, 0, id.length);
+        System.arraycopy(o.dmg, 0, dmg, 0, id.length);
+    }
+
     public void clear() {
-        for (int i = 0; i < SIZE; i++) {
-            id[i] = 0;
-            count[i] = 0;
+        for (int i = 0; i < id.length; i++) clearSlot(i);
+    }
+
+    public void write(java.io.DataOutputStream out) throws java.io.IOException {
+        out.writeShort(id.length);
+        for (int i = 0; i < id.length; i++) {
+            out.writeShort(id[i]);
+            out.writeShort(count[i]);
+            out.writeShort(dmg[i]);
+        }
+    }
+
+    public void read(java.io.DataInputStream in) throws java.io.IOException {
+        int n = in.readShort();
+        for (int i = 0; i < n; i++) {
+            int a = in.readShort(), b = in.readShort(), d = in.readShort();
+            if (i < id.length && Items.valid(a) && b > 0) {
+                id[i] = a;
+                count[i] = b;
+                dmg[i] = d;
+            } else if (i < id.length) clearSlot(i);
         }
     }
 }

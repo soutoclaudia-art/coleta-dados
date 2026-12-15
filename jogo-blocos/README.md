@@ -1,9 +1,21 @@
 # Terra de Blocos
 
 Jogo de blocos em 3D (construir, minerar, sobreviver) para Fire TV Stick 4K e Mi TV Stick 4K.
-Dois modos: **Criativo** (blocos infinitos, voo, sem dano) e **Sobrevivência** (vida, fome,
-criação de ferramentas, Capivaras de dia e Sombras à noite). Música e efeitos sonoros são
-gerados pelo próprio jogo, sem arquivos de áudio.
+Versão 2.0. Três modos, cada um com seu mundo salvo:
+
+- **Criativo:** blocos infinitos, voo, sem dano, paleta com todos os blocos e itens.
+- **Sobrevivência:** vida, fome, armadura, Capivaras de dia e Sombras à noite e em cavernas escuras.
+- **Parkour:** percurso de 120 saltos no ar, checkpoints a cada 10, cronômetro e recorde.
+
+Mecânicas: cavernas, minérios (carvão, ferro, ouro, diamante), tochas com iluminação real,
+bancada de trabalho, fornalha (funde e cozinha), baú, cama (dorme à noite e marca onde você
+renasce), ferramentas de madeira/pedra/ferro/diamante com durabilidade, enxada, sementes, trigo
+e pão, itens que caem no chão e são recolhidos, areia e cascalho com gravidade, portas, degraus,
+lajes, escadas de mão, armaduras de couro/ferro/diamante, arco e flecha. Música e efeitos
+sonoros (passos, blocos por material, água, criaturas, ambiente) são gerados pelo próprio jogo,
+sem arquivos de áudio.
+
+Saves da versão 1.0 são convertidos automaticamente.
 
 ## Instalar na TV (sideload)
 
@@ -16,18 +28,27 @@ gerados pelo próprio jogo, sem arquivos de áudio.
    - App **Downloader**, se o APK estiver em um link público.
 3. O jogo aparece na lista de apps como **Terra de Blocos**.
 
-Atualizações precisam ser assinadas com a mesma chave (`chave/terra-de-blocos.jks`). Sem ela,
-é preciso desinstalar a versão anterior, o que apaga os mundos salvos.
+Atualizações precisam ser assinadas com a mesma chave (`chave/terra-de-blocos.jks`, alias
+`terra`; a pasta `chave/` fica fora do git). Com outra chave, é preciso desinstalar a versão anterior,
+o que apaga os mundos salvos.
 
 ## Controles
 
 **Controle estilo PlayStation:** analógico esquerdo anda, direito olha; X pula; Bola desce
-(no voo); R2 quebra/ataca; L2 coloca/come; L1/R1 trocam o item; Quadrado abre a mochila;
+(no voo e na escada); R2 quebra/ataca (segure); L2 usa: coloca bloco, come, abre bancada,
+fornalha e baú, abre porta, deita na cama, atira com o arco; L1/R1 trocam o item; Quadrado abre a mochila;
 Triângulo liga o voo (Criativo); Options pausa. Se os botões vierem trocados, use
 **Configurar controle** no menu.
 
 **Controle remoto da TV:** ▲▼ anda, ◀▶ vira, OK entra no modo mira; na mira, OK coloca
-(toque) ou quebra (segure). Voltar abre o menu rápido.
+(toque) ou quebra (segure). Voltar abre o menu rápido. No Parkour, OK pula. Na Fire TV,
+◀◀ ▶▶ trocam o item e ≡ abre a mochila.
+
+## Como progredir na Sobrevivência
+
+Tronco → tábuas → bancada. Na bancada: picareta de madeira → pedregulho → ferramentas de pedra
+e fornalha → ferro fundido → ferramentas e armadura de ferro → diamante (abaixo da altura 14).
+Faça tochas (carvão + graveto) antes de entrar em cavernas: no escuro surgem Sombras.
 
 ## Compilar
 

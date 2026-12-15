@@ -11,15 +11,19 @@ public final class Audio {
     public static final int BREAK = 1, PLACE = 2, HIT = 3, HURT = 4, EAT = 5, CRAFT = 6, PICKUP = 7, CLICK = 8,
             STEP_SOFT = 9, STEP_HARD = 10, STEP_CRUNCH = 11, STEP_WOOD = 12,
             BREAK_HARD = 13, BREAK_WOOD = 14, BREAK_GLASS = 15, SPLASH = 16, LAND = 17, JUMP = 18,
-            CAPY = 19, SHADOW = 20, SWIM = 21;
+            CAPY = 19, SHADOW = 20, SWIM = 21, DOOR = 22, CHEST = 23, BOW = 24, ARROW_HIT = 25,
+            CHECKPOINT = 26, FINISH = 27, TOOL_BREAK = 28, DIG = 29, PLACE_HARD = 30, PLACE_WOOD = 31;
 
     /** Material sonoro de um bloco: 0 macio, 1 duro, 2 crocante, 3 madeira, 4 vidro. */
     public static int material(int b) {
         switch (b) {
             case Blocks.STONE: case Blocks.COBBLE: case Blocks.COAL_ORE: case Blocks.IRON_ORE: case Blocks.BEDROCK:
-            case Blocks.BRICK: case Blocks.STONE_BRICK: return 1;
+            case Blocks.BRICK: case Blocks.STONE_BRICK: case Blocks.GOLD_ORE: case Blocks.DIAMOND_ORE:
+            case Blocks.GOLD_BLOCK: case Blocks.DIAMOND_BLOCK: case Blocks.FURNACE: case Blocks.STAIRS_STONE:
+            case Blocks.SLAB_STONE: case Blocks.CHECKPOINT: case Blocks.GOAL: return 1;
             case Blocks.SAND: case Blocks.GRAVEL: case Blocks.SNOW: return 2;
-            case Blocks.LOG: case Blocks.PLANKS: return 3;
+            case Blocks.LOG: case Blocks.PLANKS: case Blocks.TABLE: case Blocks.CHEST: case Blocks.DOOR:
+            case Blocks.LADDER: case Blocks.STAIRS_WOOD: case Blocks.SLAB_WOOD: case Blocks.BED: return 3;
             case Blocks.GLASS: case Blocks.LAMP: return 4;
         }
         return 0;
@@ -41,6 +45,14 @@ public final class Audio {
             case 4: return BREAK_GLASS;
         }
         return BREAK;
+    }
+
+    public static int placeFor(int b) {
+        switch (material(b)) {
+            case 1: case 4: return PLACE_HARD;
+            case 3: return PLACE_WOOD;
+        }
+        return PLACE;
     }
 
     public volatile boolean musicOn = true, soundsOn = true;
@@ -179,6 +191,49 @@ public final class Audio {
             case SHADOW:
                 voice(SQUARE, 70 + rnd.nextInt(20), 0.12f, 2.5f, -0.6f, 0.9f, 0.15f, 0, false);
                 voice(SINE, 104, 0.08f, 3f, -0.5f, 0.8f, 0.2f, 0.05f, false);
+                break;
+            case PLACE_HARD:
+                voice(NOISE, 0, 0.25f, 50, 0, 0.06f, 0.001f, 0, false);
+                voice(SINE, 230, 0.25f, 40, -3, 0.08f, 0.001f, 0, false);
+                break;
+            case PLACE_WOOD:
+                voice(SINE, 140, 0.45f, 30, -2, 0.1f, 0.001f, 0, false);
+                voice(NOISE, 0, 0.1f, 50, 0, 0.05f, 0.001f, 0, false);
+                break;
+            case DOOR:
+                voice(SINE, 110, 0.4f, 16, -1.5f, 0.18f, 0.002f, 0, false);
+                voice(TRI, 330, 0.08f, 10, -2, 0.2f, 0.02f, 0, false);
+                voice(NOISE, 0, 0.12f, 30, 0, 0.08f, 0.001f, 0.12f, false);
+                break;
+            case CHEST:
+                voice(TRI, 180, 0.2f, 9, 1.5f, 0.3f, 0.02f, 0, false);
+                voice(SINE, 90, 0.3f, 14, 0, 0.18f, 0.002f, 0.2f, false);
+                break;
+            case BOW:
+                voice(TRI, 600, 0.18f, 12, -4, 0.18f, 0.002f, 0, false);
+                voice(NOISE, 0, 0.1f, 20, 0, 0.12f, 0.002f, 0, false);
+                break;
+            case ARROW_HIT:
+                voice(SINE, 300, 0.22f, 40, -3, 0.07f, 0.001f, 0, false);
+                voice(NOISE, 0, 0.12f, 50, 0, 0.05f, 0.001f, 0, false);
+                break;
+            case CHECKPOINT:
+                voice(TRI, 784, 0.2f, 6, 0, 0.25f, 0.003f, 0, false);
+                voice(TRI, 1046, 0.2f, 6, 0, 0.25f, 0.003f, 0.08f, false);
+                voice(TRI, 1318, 0.2f, 5, 0, 0.35f, 0.003f, 0.16f, false);
+                break;
+            case FINISH: {
+                float[] n = {523, 659, 784, 1046, 784, 1046, 1318};
+                for (int k = 0; k < n.length; k++) voice(TRI, n[k], 0.2f, 4, 0, 0.35f, 0.003f, k * 0.11f, false);
+                voice(SINE, 1568, 0.12f, 2, 0, 0.9f, 0.01f, n.length * 0.11f, false);
+                break;
+            }
+            case TOOL_BREAK:
+                voice(SQUARE, 900, 0.15f, 20, -6, 0.2f, 0.001f, 0, false);
+                voice(NOISE, 0, 0.3f, 18, 0, 0.18f, 0.001f, 0, false);
+                break;
+            case DIG:
+                voice(NOISE, 0, 0.14f, 45, 0, 0.06f, 0.001f, 0, false);
                 break;
         }
     }

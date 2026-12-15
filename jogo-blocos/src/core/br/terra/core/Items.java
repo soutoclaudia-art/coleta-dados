@@ -1,74 +1,145 @@
 package br.terra.core;
 
-/** Itens que nao sao blocos (ferramentas, comida, materiais). */
+/** Itens que nao sao blocos: materiais, comida, ferramentas, armaduras. */
 public final class Items {
-    public static final int STICK = 100, PICK_WOOD = 101, PICK_STONE = 102, PICK_IRON = 103,
-            AXE_WOOD = 104, AXE_STONE = 105, AXE_IRON = 106,
-            SWORD_WOOD = 107, SWORD_STONE = 108, SWORD_IRON = 109,
-            COAL = 110, IRON_BAR = 111, MEAT_RAW = 112, MEAT_COOKED = 113, APPLE = 114;
+    public static final int STICK = 100, COAL = 101, IRON_BAR = 102, GOLD_BAR = 103, DIAMOND = 104, FLINT = 105,
+            LEATHER = 106, SEEDS = 107, WHEAT_ITEM = 108, BREAD = 109, MEAT_RAW = 110, MEAT_COOKED = 111,
+            APPLE = 112, GOLDEN_APPLE = 113, BOW = 114, ARROW = 115, HOE = 116;
+    /** Ferramentas: TOOL_BASE + tipo*4 + (nivel-1). Tipos: 0 picareta, 1 machado, 2 espada, 3 pa. */
+    public static final int TOOL_BASE = 120;
+    /** Armaduras: ARMOR_BASE + material*4 + peca. Material: 0 couro, 1 ferro, 2 diamante. Peca: 0 capacete .. 3 botas. */
+    public static final int ARMOR_BASE = 140;
+    public static final int LAST = 151;
+
+    public static int tool(int type, int tier) { return TOOL_BASE + type * 4 + (tier - 1); }
+
+    public static int armor(int material, int piece) { return ARMOR_BASE + material * 4 + piece; }
+
+    public static boolean valid(int id) {
+        return (id > 0 && id < Blocks.COUNT) || (id >= STICK && id <= HOE) || (id >= TOOL_BASE && id <= LAST);
+    }
 
     public static boolean isBlock(int id) { return id > 0 && id < Blocks.COUNT; }
 
-    public static boolean placeable(int id) { return isBlock(id) && id != Blocks.WATER; }
+    public static boolean placeable(int id) {
+        return isBlock(id) && id != Blocks.WATER && id != Blocks.WHEAT && id != Blocks.FARMLAND;
+    }
+
+    private static final String[] TOOL_TYPE = {"Picareta", "Machado", "Espada", "Pá"};
+    private static final String[] TIER = {"de madeira", "de pedra", "de ferro", "de diamante"};
+    private static final String[] PIECE = {"Capacete", "Peitoral", "Calças", "Botas"};
+    private static final String[] MAT = {"de couro", "de ferro", "de diamante"};
 
     public static String name(int id) {
         if (id <= 0) return "Mão vazia";
         if (isBlock(id)) return Blocks.NAME[id];
+        if (id >= TOOL_BASE && id < ARMOR_BASE) {
+            int k = id - TOOL_BASE;
+            return TOOL_TYPE[k / 4] + " " + TIER[k % 4];
+        }
+        if (id >= ARMOR_BASE && id <= LAST) {
+            int k = id - ARMOR_BASE;
+            return PIECE[k % 4] + " " + MAT[k / 4];
+        }
         switch (id) {
             case STICK: return "Graveto";
-            case PICK_WOOD: return "Picareta de madeira";
-            case PICK_STONE: return "Picareta de pedra";
-            case PICK_IRON: return "Picareta de ferro";
-            case AXE_WOOD: return "Machado de madeira";
-            case AXE_STONE: return "Machado de pedra";
-            case AXE_IRON: return "Machado de ferro";
-            case SWORD_WOOD: return "Espada de madeira";
-            case SWORD_STONE: return "Espada de pedra";
-            case SWORD_IRON: return "Espada de ferro";
             case COAL: return "Carvão";
             case IRON_BAR: return "Barra de ferro";
+            case GOLD_BAR: return "Barra de ouro";
+            case DIAMOND: return "Diamante";
+            case FLINT: return "Pederneira";
+            case LEATHER: return "Couro";
+            case SEEDS: return "Sementes";
+            case WHEAT_ITEM: return "Trigo";
+            case BREAD: return "Pão";
             case MEAT_RAW: return "Carne crua";
             case MEAT_COOKED: return "Carne assada";
             case APPLE: return "Maçã";
+            case GOLDEN_APPLE: return "Maçã dourada";
+            case BOW: return "Arco";
+            case ARROW: return "Flecha";
+            case HOE: return "Enxada";
         }
         return "?";
     }
 
     public static int icon(int id) {
-        if (isBlock(id)) return Blocks.SIDE[id];
+        if (isBlock(id)) {
+            if (id == Blocks.DOOR) return Tex.I_DOOR;
+            if (id == Blocks.BED) return Tex.I_BED;
+            if (id == Blocks.TORCH) return Tex.TORCH;
+            if (id == Blocks.LADDER) return Tex.LADDER;
+            if (Blocks.SHAPE[id] == Blocks.S_CROSS) return Blocks.TOP[id];
+            if (Blocks.FRONT[id] >= 0) return Blocks.FRONT[id];
+            return Blocks.SIDE[id];
+        }
+        if (id >= TOOL_BASE && id < ARMOR_BASE) return Tex.I_TOOLS + (id - TOOL_BASE);
+        if (id >= ARMOR_BASE && id <= LAST) return Tex.I_ARMOR + (id - ARMOR_BASE);
         switch (id) {
             case STICK: return Tex.I_STICK;
-            case PICK_WOOD: return Tex.I_PICK;
-            case PICK_STONE: return Tex.I_PICK + 1;
-            case PICK_IRON: return Tex.I_PICK + 2;
-            case AXE_WOOD: return Tex.I_AXE;
-            case AXE_STONE: return Tex.I_AXE + 1;
-            case AXE_IRON: return Tex.I_AXE + 2;
-            case SWORD_WOOD: return Tex.I_SWORD;
-            case SWORD_STONE: return Tex.I_SWORD + 1;
-            case SWORD_IRON: return Tex.I_SWORD + 2;
             case COAL: return Tex.I_COAL;
             case IRON_BAR: return Tex.I_IRON_BAR;
+            case GOLD_BAR: return Tex.I_GOLD_BAR;
+            case DIAMOND: return Tex.I_DIAMOND;
+            case FLINT: return Tex.I_FLINT;
+            case LEATHER: return Tex.I_LEATHER;
+            case SEEDS: return Tex.I_SEEDS;
+            case WHEAT_ITEM: return Tex.I_WHEAT;
+            case BREAD: return Tex.I_BREAD;
             case MEAT_RAW: return Tex.I_MEAT_RAW;
             case MEAT_COOKED: return Tex.I_MEAT_COOKED;
             case APPLE: return Tex.I_APPLE;
+            case GOLDEN_APPLE: return Tex.I_GOLDEN_APPLE;
+            case BOW: return Tex.I_BOW;
+            case ARROW: return Tex.I_ARROW;
+            case HOE: return Tex.I_HOE;
         }
         return Tex.WHITE;
     }
 
-    public static int maxStack(int id) { return toolType(id) != Blocks.TOOL_NONE ? 1 : 64; }
-
-    public static int toolType(int id) {
-        if (id >= PICK_WOOD && id <= PICK_IRON) return Blocks.TOOL_PICK;
-        if (id >= AXE_WOOD && id <= AXE_IRON) return Blocks.TOOL_AXE;
-        if (id >= SWORD_WOOD && id <= SWORD_IRON) return Blocks.TOOL_SWORD;
-        return Blocks.TOOL_NONE;
+    public static int maxStack(int id) {
+        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || id == BOW || id == HOE) return 1;
+        if (id == Blocks.DOOR || id == Blocks.BED) return 16;
+        return 64;
     }
 
-    /** 1 madeira, 2 pedra, 3 ferro. */
+    public static int toolType(int id) {
+        if (id < TOOL_BASE || id >= ARMOR_BASE) return Blocks.TOOL_NONE;
+        switch ((id - TOOL_BASE) / 4) {
+            case 0: return Blocks.TOOL_PICK;
+            case 1: return Blocks.TOOL_AXE;
+            case 2: return Blocks.TOOL_SWORD;
+            default: return Blocks.TOOL_SHOVEL;
+        }
+    }
+
+    /** 1 madeira, 2 pedra, 3 ferro, 4 diamante. */
     public static int toolTier(int id) {
         if (toolType(id) == Blocks.TOOL_NONE) return 0;
-        return (id - PICK_WOOD) % 3 + 1;
+        return (id - TOOL_BASE) % 4 + 1;
+    }
+
+    public static int maxDurability(int id) {
+        if (id == BOW) return 200;
+        if (id == HOE) return 100;
+        switch (toolTier(id)) {
+            case 1: return 60;
+            case 2: return 132;
+            case 3: return 250;
+            case 4: return 1561;
+        }
+        return 0;
+    }
+
+    public static boolean isArmor(int id) { return id >= ARMOR_BASE && id <= LAST; }
+
+    public static int armorPiece(int id) { return (id - ARMOR_BASE) % 4; }
+
+    public static int armorPoints(int id) {
+        if (!isArmor(id)) return 0;
+        int m = (id - ARMOR_BASE) / 4, p = armorPiece(id);
+        int[][] pts = {{1, 3, 2, 1}, {2, 6, 5, 2}, {3, 8, 6, 3}};
+        return pts[m][p];
     }
 
     public static int food(int id) {
@@ -76,6 +147,8 @@ public final class Items {
             case APPLE: return 4;
             case MEAT_RAW: return 3;
             case MEAT_COOKED: return 8;
+            case BREAD: return 5;
+            case GOLDEN_APPLE: return 6;
         }
         return 0;
     }
@@ -85,7 +158,13 @@ public final class Items {
         if (t == Blocks.TOOL_SWORD) return 3 + tier * 1.5f;
         if (t == Blocks.TOOL_AXE) return 2 + tier;
         if (t == Blocks.TOOL_PICK) return 1.5f + tier * 0.5f;
+        if (t == Blocks.TOOL_SHOVEL) return 1.5f + tier * 0.4f;
         return 1.5f;
+    }
+
+    /** Itens que o botao "usar" aciona (alem de colocar blocos). */
+    public static boolean usable(int id) {
+        return food(id) > 0 || id == BOW || id == HOE || id == SEEDS || isArmor(id);
     }
 
     private Items() {}

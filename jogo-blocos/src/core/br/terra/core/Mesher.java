@@ -1,14 +1,27 @@
 package br.terra.core;
 
-/** Monta a malha de um chunk: so faces visiveis. Vertice = x,y,z,u,v,luz (6 floats). */
+/**
+ * Monta a malha de um chunk com luz (ceu + blocos). Vertice = x,y,z,u,v,sombra,luz (7 floats).
+ * A luz e calculada numa regiao de 44x64x44 (o chunk mais 14 blocos de margem), que cobre todo o
+ * alcance de uma fonte de luz (15).
+ */
 public final class Mesher {
-    public static final int FLOATS = 6;
+    public static final int FLOATS = 7;
     public float[] op = new float[16384];
     public int opN;
     public float[] wa = new float[4096];
     public int waN;
 
-    private Chunk c, xm, xp, zm, zp;
+    static final int M = 14, R = 16 + 2 * M, H = Chunk.H, RR = R * R;
+    private final byte[] ids = new byte[RR * H];
+    private final byte[] sky = new byte[RR * H];
+    private final byte[] blk = new byte[RR * H];
+    private final int[] full = new int[RR];
+    private static final int QN = 1 << 19, QM = QN - 1;
+    private final int[] queue = new int[QN];
+    private final float[] bx = new float[24];
+
+    private Chunk c;
 
     // faces: 0 +Y, 1 -Y, 2 +X, 3 -X, 4 +Z, 5 -Z ; 4 cantos (x,y,z) em ordem anti-horaria vista de fora
     static final int[][] CORNERS = {
@@ -23,26 +36,155 @@ public final class Mesher {
     static final float[] SHADE = {1f, 0.5f, 0.8f, 0.8f, 0.66f, 0.66f};
     // uv por canto: (u0,v1) (u0,v0) (u1,v0) (u1,v1)
     static final int[] UVU = {0, 0, 1, 1}, UVV = {1, 0, 0, 1};
+    /** Face da frente para cada direcao de colocacao (o lado virado para o jogador). */
+    public static final int[] FRONT_FACE = {5, 3, 4, 2};
+
+    private static int ri(int x, int y, int z) { return (y * R + z) * R + x; }
+
+    // ---------------------------------------------------------------- luz
+    private void computeLight(World w) {
+        int ox = c.cx * 16 - M, oz = c.cz * 16 - M;
+        int top = 0;
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++) {
+                Chunk n = w.chunk(c.cx + dx, c.cz + dz);
+                if (n != null && n.maxY > top) top = n.maxY;
+            }
+        int y1 = Math.min(H - 1, top + 15);
+        java.util.Arrays.fill(blk, (byte) 0);
+        int qh = 0, qt = 0;
+        // copia os blocos dos 3x3 chunks
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++) {
+                Chunk n = w.chunk(c.cx + dx, c.cz + dz);
+                int bx0 = n.cx * 16 - ox, bz0 = n.cz * 16 - oz;
+                int sx0 = Math.max(0, -bx0), sx1 = Math.min(16, R - bx0);
+                int sz0 = Math.max(0, -bz0), sz1 = Math.min(16, R - bz0);
+                if (sx0 >= sx1 || sz0 >= sz1) continue;
+                for (int y = 0; y <= y1; y++)
+                    for (int z = sz0; z < sz1; z++) {
+                        int src = (y * 16 + z) * 16;
+                        int dst = (y * R + z + bz0) * R + bx0;
+                        System.arraycopy(n.b, src + sx0, ids, dst + sx0, sx1 - sx0);
+                        for (int x = sx0; x < sx1; x++) {
+                            int id = n.b[src + x];
+                            if (id != 0 && Blocks.EMIT[id] + (id == Blocks.FURNACE ? 1 : 0) > 0) {
+                                int e = Blocks.emit(id, n.m[src + x] & 255);
+                                if (e > 0) {
+                                    int ri = dst + x;
+                                    blk[ri] = (byte) e;
+                                    queue[qt++ & QM] = ri;
+                                }
+                            }
+                        }
+                    }
+            }
+        // ceu: desce cada coluna
+        for (int z = 0; z < R; z++)
+            for (int x = 0; x < R; x++) {
+                int l = 15, f = y1 + 1;
+                boolean fullRun = true;
+                for (int y = y1; y >= 0; y--) {
+                    int i = ri(x, y, z);
+                    int cost = Blocks.LIGHT_COST[ids[i]];
+                    if (cost >= 15) l = 0;
+                    else if (cost > 0) l = Math.max(0, l - cost);
+                    if (fullRun) {
+                        if (l == 15) f = y;
+                        else fullRun = false;
+                    }
+                    sky[i] = (byte) l;
+                }
+                full[z * R + x] = f;
+            }
+        // luz de bloco
+        propagate(blk, qh, qt);
+        // semeia so onde a luz do ceu pode entrar de lado
+        qh = 0;
+        qt = 0;
+        for (int z = 0; z < R; z++)
+            for (int x = 0; x < R; x++) {
+                int mx = 0;
+                if (x > 0) mx = Math.max(mx, full[z * R + x - 1]);
+                if (x < R - 1) mx = Math.max(mx, full[z * R + x + 1]);
+                if (z > 0) mx = Math.max(mx, full[(z - 1) * R + x]);
+                if (z < R - 1) mx = Math.max(mx, full[(z + 1) * R + x]);
+                mx = Math.min(mx, y1 + 1);
+                for (int y = 0; y < mx; y++) {
+                    int i = ri(x, y, z);
+                    if (sky[i] > 1) queue[qt++ & QM] = i;
+                }
+            }
+        propagate(sky, qh, qt);
+        // guarda a luz do proprio chunk (para criaturas e itens)
+        for (int y = 0; y < H; y++)
+            for (int z = 0; z < 16; z++)
+                for (int x = 0; x < 16; x++) {
+                    int ci = Chunk.idx(x, y, z);
+                    if (y > y1) {
+                        c.light[ci] = (byte) 0xF0;
+                    } else {
+                        int i = ri(x + M, y, z + M);
+                        c.light[ci] = (byte) ((sky[i] << 4) | blk[i]);
+                    }
+                }
+        c.lit = true;
+        yTop = y1;
+    }
+
+    private int yTop;
+
+    private void propagate(byte[] L, int qh, int qt) {
+        while (qh != qt) {
+            int i = queue[qh++ & QM];
+            int l = L[i];
+            if (l <= 1) continue;
+            int x = i % R, z = (i / R) % R, y = i / RR;
+            for (int f = 0; f < 6; f++) {
+                int nx = x + DIR[f][0], ny = y + DIR[f][1], nz = z + DIR[f][2];
+                if (nx < 0 || nz < 0 || nx >= R || nz >= R || ny < 0 || ny > yTopTmp) continue;
+                int n = ri(nx, ny, nz);
+                int cost = Blocks.LIGHT_COST[ids[n]];
+                if (cost >= 15) continue;
+                int nl = l - 1 - cost;
+                if (nl > L[n]) {
+                    L[n] = (byte) nl;
+                    queue[qt++ & QM] = n;
+                }
+            }
+        }
+    }
+
+    private int yTopTmp;
+
+    /** Luz empacotada (ceu*16+bloco) numa celula da regiao, em coordenadas do chunk. */
+    private float lightAt(int x, int y, int z) {
+        if (y > yTop) return 15 * 16;
+        if (y < 0) return 0;
+        int i = ri(x + M, y, z + M);
+        return sky[i] * 16 + blk[i];
+    }
 
     private int at(int x, int y, int z) {
         if (y < 0) return Blocks.BEDROCK;
-        if (y >= Chunk.H) return Blocks.AIR;
-        if (x < 0) return xm == null ? Blocks.STONE : xm.get(x + 16, y, z);
-        if (x > 15) return xp == null ? Blocks.STONE : xp.get(x - 16, y, z);
-        if (z < 0) return zm == null ? Blocks.STONE : zm.get(x, y, z + 16);
-        if (z > 15) return zp == null ? Blocks.STONE : zp.get(x, y, z - 16);
-        return c.get(x, y, z);
+        if (y >= H) return Blocks.AIR;
+        return ids[ri(x + M, y, z + M)];
     }
 
+    // ---------------------------------------------------------------- malha
     public void build(World w, Chunk chunk) {
         c = chunk;
-        xm = w.chunk(c.cx - 1, c.cz);
-        xp = w.chunk(c.cx + 1, c.cz);
-        zm = w.chunk(c.cx, c.cz - 1);
-        zp = w.chunk(c.cx, c.cz + 1);
         opN = 0;
         waN = 0;
-        int maxY = Math.min(Chunk.H - 1, c.maxY);
+        int top = 0;
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++) {
+                Chunk n = w.chunk(c.cx + dx, c.cz + dz);
+                if (n != null && n.maxY > top) top = n.maxY;
+            }
+        yTopTmp = Math.min(H - 1, top + 15);
+        computeLight(w);
+        int maxY = Math.min(H - 1, c.maxY);
         for (int y = 0; y <= maxY; y++)
             for (int z = 0; z < 16; z++)
                 for (int x = 0; x < 16; x++) {
@@ -51,66 +193,145 @@ public final class Mesher {
                     if (b == Blocks.WATER) {
                         boolean waterAbove = at(x, y + 1, z) == Blocks.WATER;
                         float topH = waterAbove ? 1f : 0.88f;
+                        float lt = lightAt(x, y, z);
                         for (int f = 0; f < 6; f++) {
                             int n = at(x + DIR[f][0], y + DIR[f][1], z + DIR[f][2]);
                             if (n == Blocks.WATER || Blocks.OPAQUE[n]) continue;
-                            emitWater(f, x, y, z, topH);
+                            emitWater(f, x, y, z, topH, f == 0 && !waterAbove ? lightAt(x, y + 1, z) : lt);
                         }
                         continue;
                     }
-                    boolean emis = Blocks.emissive(b);
-                    for (int f = 0; f < 6; f++) {
-                        int n = at(x + DIR[f][0], y + DIR[f][1], z + DIR[f][2]);
-                        if (Blocks.OPAQUE[n]) continue;
-                        if (n == b) continue; // vidro com vidro
-                        int tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
-                        float sh = emis ? 2f : SHADE[f];
-                        // sombra simples: faces laterais e topo perto do fundo ficam mais escuras
-                        if (!emis && y < WorldGen.SEA - 4) sh *= 0.8f;
-                        emit(f, x, y, z, tile, sh);
-                    }
+                    int meta = c.meta(x, y, z);
+                    int shape = Blocks.SHAPE[b];
+                    if (shape == Blocks.S_CUBE) cube(b, meta, x, y, z);
+                    else if (shape == Blocks.S_CROSS) cross(b, meta, x, y, z);
+                    else shaped(b, meta, x, y, z, shape);
                 }
     }
 
-    private void emit(int f, int x, int y, int z, int tile, float shade) {
+    private void cube(int b, int meta, int x, int y, int z) {
+        boolean emis = Blocks.emissive(b);
+        int frontFace = Blocks.FRONT[b] >= 0 ? FRONT_FACE[meta & 3] : -1;
+        for (int f = 0; f < 6; f++) {
+            int nx = x + DIR[f][0], ny = y + DIR[f][1], nz = z + DIR[f][2];
+            int n = at(nx, ny, nz);
+            if (Blocks.OPAQUE[n]) continue;
+            if (n == b) continue; // vidro com vidro
+            int tile;
+            if (f == frontFace) tile = (b == Blocks.FURNACE && (meta & 4) != 0) ? Tex.FURNACE_LIT : Blocks.FRONT[b];
+            else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
+            float sh = emis ? 2f : SHADE[f];
+            ensureOp();
+            opN = quad(op, opN, f, x, y, z, 0, 0, 0, 1, 1, 1, tile, sh, lightAt(nx, ny, nz));
+        }
+    }
+
+    private void cross(int b, int meta, int x, int y, int z) {
+        int tile = Blocks.TOP[b];
+        if (b == Blocks.WHEAT) tile = Tex.WHEAT0 + Math.min(3, (meta & 7) / 2);
+        float lt = lightAt(x, y, z);
+        float u0 = (tile % Tex.PER_ROW) / 16f + EPS, v0 = (tile / Tex.PER_ROW) / 16f + EPS;
+        float u1 = u0 + 1 / 16f - 2 * EPS, v1 = v0 + 1 / 16f - 2 * EPS;
+        float a = 0.15f, bb = 0.85f;
+        float[][] diag = {{a, a, bb, bb}, {a, bb, bb, a}};
+        for (int d = 0; d < 2; d++) {
+            float x0 = x + diag[d][0], z0 = z + diag[d][1], x1 = x + diag[d][2], z1 = z + diag[d][3];
+            for (int side = 0; side < 2; side++) {
+                ensureOp();
+                float ax = side == 0 ? x0 : x1, az = side == 0 ? z0 : z1;
+                float cx = side == 0 ? x1 : x0, cz = side == 0 ? z1 : z0;
+                opN = vtx(op, opN, ax, y, az, u0, v1, 0.85f, lt);
+                opN = vtx(op, opN, ax, y + 1, az, u0, v0, 0.85f, lt);
+                opN = vtx(op, opN, cx, y + 1, cz, u1, v0, 0.85f, lt);
+                opN = vtx(op, opN, cx, y, cz, u1, v1, 0.85f, lt);
+            }
+        }
+    }
+
+    private void shaped(int b, int meta, int x, int y, int z, int shape) {
+        int n = shape == Blocks.S_TORCH ? torchBox() : Shapes.boxes(b, meta, bx);
+        float own = lightAt(x, y, z);
+        boolean emis = b == Blocks.TORCH;
+        for (int i = 0; i < n; i += 6) {
+            float x0 = bx[i], y0 = bx[i + 1], z0 = bx[i + 2], x1 = bx[i + 3], y1 = bx[i + 4], z1 = bx[i + 5];
+            for (int f = 0; f < 6; f++) {
+                boolean onEdge = (f == 0 && y1 >= 1) || (f == 1 && y0 <= 0) || (f == 2 && x1 >= 1)
+                        || (f == 3 && x0 <= 0) || (f == 4 && z1 >= 1) || (f == 5 && z0 <= 0);
+                float lt = own;
+                if (onEdge) {
+                    int nx = x + DIR[f][0], ny = y + DIR[f][1], nz = z + DIR[f][2];
+                    if (Blocks.OPAQUE[at(nx, ny, nz)]) continue;
+                    lt = lightAt(nx, ny, nz);
+                }
+                int tile;
+                if (b == Blocks.DOOR) tile = (meta & 8) != 0 ? Tex.DOOR_TOP : Tex.DOOR_BOTTOM;
+                else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
+                ensureOp();
+                opN = quad(op, opN, f, x, y, z, x0, y0, z0, x1, y1, z1, tile, emis ? 2f : SHADE[f], lt);
+            }
+        }
+    }
+
+    private int torchBox() {
+        bx[0] = 0.4375f; bx[1] = 0; bx[2] = 0.4375f;
+        bx[3] = 0.5625f; bx[4] = 0.625f; bx[5] = 0.5625f;
+        return 6;
+    }
+
+    private void ensureOp() {
         if (opN + 4 * FLOATS > op.length) {
             float[] n = new float[op.length * 2];
             System.arraycopy(op, 0, n, 0, opN);
             op = n;
         }
-        opN = put(op, opN, f, x, y, z, tile, shade, 1f);
     }
 
-    private void emitWater(int f, int x, int y, int z, float topH) {
+    private void emitWater(int f, int x, int y, int z, float topH, float lt) {
         if (waN + 4 * FLOATS > wa.length) {
             float[] n = new float[wa.length * 2];
             System.arraycopy(wa, 0, n, 0, waN);
             wa = n;
         }
-        waN = put(wa, waN, f, x, y, z, Tex.WATER, SHADE[f], topH);
+        waN = quad(wa, waN, f, x, y, z, 0, 0, 0, 1, topH, 1, Tex.WATER, SHADE[f], lt);
     }
 
     static final float EPS = 1f / 2048f;
 
-    static int put(float[] a, int n, int f, float x, float y, float z, int tile, float shade, float topH) {
-        float u0 = (tile % Tex.PER_ROW) / 16f + EPS, v0 = (tile / Tex.PER_ROW) / 16f + EPS;
-        float u1 = u0 + 1 / 16f - 2 * EPS, v1 = v0 + 1 / 16f - 2 * EPS;
+    private static int vtx(float[] a, int n, float x, float y, float z, float u, float v, float sh, float lt) {
+        a[n++] = x;
+        a[n++] = y;
+        a[n++] = z;
+        a[n++] = u;
+        a[n++] = v;
+        a[n++] = sh;
+        a[n++] = lt;
+        return n;
+    }
+
+    /** Uma face de uma caixa (0..1 dentro do bloco) com UV recortado pela propria caixa. */
+    static int quad(float[] a, int n, int f, float bxx, float by, float bz,
+                    float x0, float y0, float z0, float x1, float y1, float z1, int tile, float shade, float lt) {
+        float tu = (tile % Tex.PER_ROW) / 16f, tv = (tile / Tex.PER_ROW) / 16f;
         int[] cs = CORNERS[f];
         for (int i = 0; i < 4; i++) {
-            a[n++] = x + cs[i * 3];
-            a[n++] = y + (cs[i * 3 + 1] == 1 ? topH : 0);
-            a[n++] = z + cs[i * 3 + 2];
-            a[n++] = UVU[i] == 0 ? u0 : u1;
-            a[n++] = UVV[i] == 0 ? v0 : v1;
-            a[n++] = shade;
+            float px = cs[i * 3] == 1 ? x1 : x0;
+            float py = cs[i * 3 + 1] == 1 ? y1 : y0;
+            float pz = cs[i * 3 + 2] == 1 ? z1 : z0;
+            float u, v;
+            if (f <= 1) { u = px; v = pz; }
+            else if (f <= 3) { u = pz; v = 1 - py; }
+            else { u = px; v = 1 - py; }
+            u = Math.max(EPS * 16, Math.min(1 - EPS * 16, u));
+            v = Math.max(EPS * 16, Math.min(1 - EPS * 16, v));
+            n = vtx(a, n, bxx + px, by + py, bz + pz, tu + u / 16f, tv + v / 16f, shade, lt);
         }
         return n;
     }
 
-    /** Caixa girada (para criaturas). (cx,cz) = centro; yaw gira em torno do eixo Y. */
+    /** Caixa girada (para criaturas e itens). yaw gira em torno do eixo Y; light = ceu*16+bloco. */
     public static int box(float[] a, int n, double ox, double oy, double oz, float yaw,
                           float x0, float y0, float z0, float x1, float y1, float z1,
-                          int tile, int frontTile, float light) {
+                          int tile, int frontTile, float bright, float light) {
         float cy = (float) Math.cos(yaw), sy = (float) Math.sin(yaw);
         for (int f = 0; f < 6; f++) {
             int tl = f == 5 ? frontTile : tile;
@@ -123,13 +344,26 @@ public final class Mesher {
                 float lz = cs[i * 3 + 2] == 1 ? z1 : z0;
                 float wx = lx * cy + lz * sy;
                 float wz = -lx * sy + lz * cy;
-                a[n++] = (float) (ox + wx);
-                a[n++] = (float) (oy + ly);
-                a[n++] = (float) (oz + wz);
-                a[n++] = UVU[i] == 0 ? u0 : u1;
-                a[n++] = UVV[i] == 0 ? v0 : v1;
-                a[n++] = light > 1.5f ? light : SHADE[f] * light;
+                n = vtx(a, n, (float) (ox + wx), (float) (oy + ly), (float) (oz + wz),
+                        UVU[i] == 0 ? u0 : u1, UVV[i] == 0 ? v0 : v1,
+                        bright > 1.5f ? bright : SHADE[f] * bright, light);
             }
+        }
+        return n;
+    }
+
+    /** Quad vertical de dois lados virado para a camera (itens no chao). */
+    public static int sprite(float[] a, int n, double ox, double oy, double oz, float yaw, float s, int tile, float light) {
+        float u0 = (tile % Tex.PER_ROW) / 16f + EPS, v0 = (tile / Tex.PER_ROW) / 16f + EPS;
+        float u1 = u0 + 1 / 16f - 2 * EPS, v1 = v0 + 1 / 16f - 2 * EPS;
+        float cx = (float) Math.cos(yaw) * s / 2, cz = (float) -Math.sin(yaw) * s / 2;
+        for (int side = 0; side < 2; side++) {
+            float dx = side == 0 ? cx : -cx, dz = side == 0 ? cz : -cz;
+            float uA = side == 0 ? u0 : u1, uB = side == 0 ? u1 : u0;
+            n = vtx(a, n, (float) (ox - dx), (float) oy, (float) (oz - dz), uA, v1, 1f, light);
+            n = vtx(a, n, (float) (ox - dx), (float) (oy + s), (float) (oz - dz), uA, v0, 1f, light);
+            n = vtx(a, n, (float) (ox + dx), (float) (oy + s), (float) (oz + dz), uB, v0, 1f, light);
+            n = vtx(a, n, (float) (ox + dx), (float) oy, (float) (oz + dz), uB, v1, 1f, light);
         }
         return n;
     }

@@ -1,12 +1,14 @@
 package br.terra.core;
 
-/** Receitas de criacao (modo Sobrevivencia). Nao precisa de bancada. */
+/** Receitas de criacao (Sobrevivencia). A maioria exige estar perto de uma bancada. */
 public final class Recipes {
     public static final class Recipe {
         public final int out, outCount;
         public final int[] in, inCount;
+        public final boolean needsTable;
 
-        Recipe(int out, int outCount, int... pairs) {
+        Recipe(boolean table, int out, int outCount, int... pairs) {
+            this.needsTable = table;
             this.out = out;
             this.outCount = outCount;
             in = new int[pairs.length / 2];
@@ -32,36 +34,61 @@ public final class Recipes {
         }
     }
 
-    public static final Recipe[] ALL = {
-            new Recipe(Blocks.PLANKS, 4, Blocks.LOG, 1),
-            new Recipe(Items.STICK, 4, Blocks.PLANKS, 2),
-            new Recipe(Items.PICK_WOOD, 1, Blocks.PLANKS, 3, Items.STICK, 2),
-            new Recipe(Items.AXE_WOOD, 1, Blocks.PLANKS, 3, Items.STICK, 2),
-            new Recipe(Items.SWORD_WOOD, 1, Blocks.PLANKS, 2, Items.STICK, 1),
-            new Recipe(Items.PICK_STONE, 1, Blocks.COBBLE, 3, Items.STICK, 2),
-            new Recipe(Items.AXE_STONE, 1, Blocks.COBBLE, 3, Items.STICK, 2),
-            new Recipe(Items.SWORD_STONE, 1, Blocks.COBBLE, 2, Items.STICK, 1),
-            new Recipe(Items.IRON_BAR, 1, Blocks.IRON_ORE, 1, Items.COAL, 1),
-            new Recipe(Items.PICK_IRON, 1, Items.IRON_BAR, 3, Items.STICK, 2),
-            new Recipe(Items.AXE_IRON, 1, Items.IRON_BAR, 3, Items.STICK, 2),
-            new Recipe(Items.SWORD_IRON, 1, Items.IRON_BAR, 2, Items.STICK, 1),
-            new Recipe(Items.MEAT_COOKED, 2, Items.MEAT_RAW, 2, Items.COAL, 1),
-            new Recipe(Blocks.GLASS, 4, Blocks.SAND, 4, Items.COAL, 1),
-            new Recipe(Blocks.STONE_BRICK, 4, Blocks.COBBLE, 4),
-            new Recipe(Blocks.BRICK, 4, Blocks.DIRT, 2, Blocks.SAND, 2, Items.COAL, 1),
-            new Recipe(Blocks.LAMP, 2, Blocks.GLASS, 1, Items.COAL, 1),
-    };
+    public static final Recipe[] ALL = build();
+
+    private static Recipe[] build() {
+        java.util.ArrayList<Recipe> l = new java.util.ArrayList<Recipe>();
+        // sem bancada
+        l.add(new Recipe(false, Blocks.PLANKS, 4, Blocks.LOG, 1));
+        l.add(new Recipe(false, Items.STICK, 4, Blocks.PLANKS, 2));
+        l.add(new Recipe(false, Blocks.TABLE, 1, Blocks.PLANKS, 4));
+        l.add(new Recipe(false, Blocks.TORCH, 4, Items.COAL, 1, Items.STICK, 1));
+        // blocos uteis
+        l.add(new Recipe(true, Blocks.FURNACE, 1, Blocks.COBBLE, 8));
+        l.add(new Recipe(true, Blocks.CHEST, 1, Blocks.PLANKS, 8));
+        l.add(new Recipe(true, Blocks.BED, 1, Blocks.PLANKS, 3, Items.LEATHER, 2));
+        l.add(new Recipe(true, Blocks.DOOR, 2, Blocks.PLANKS, 6));
+        l.add(new Recipe(true, Blocks.LADDER, 3, Items.STICK, 5));
+        l.add(new Recipe(true, Blocks.STAIRS_WOOD, 4, Blocks.PLANKS, 6));
+        l.add(new Recipe(true, Blocks.STAIRS_STONE, 4, Blocks.COBBLE, 6));
+        l.add(new Recipe(true, Blocks.SLAB_WOOD, 6, Blocks.PLANKS, 3));
+        l.add(new Recipe(true, Blocks.SLAB_STONE, 6, Blocks.STONE_BRICK, 3));
+        // ferramentas: picareta, machado, espada, pa x madeira, pedra, ferro, diamante
+        int[] mats = {Blocks.PLANKS, Blocks.COBBLE, Items.IRON_BAR, Items.DIAMOND};
+        int[][] cost = {{3, 2}, {3, 2}, {2, 1}, {1, 2}};
+        for (int tier = 1; tier <= 4; tier++)
+            for (int t = 0; t < 4; t++)
+                l.add(new Recipe(true, Items.tool(t, tier), 1, mats[tier - 1], cost[t][0], Items.STICK, cost[t][1]));
+        l.add(new Recipe(true, Items.HOE, 1, Blocks.PLANKS, 2, Items.STICK, 2));
+        l.add(new Recipe(true, Items.BOW, 1, Items.STICK, 3, Items.LEATHER, 2));
+        l.add(new Recipe(true, Items.ARROW, 4, Items.STICK, 1, Items.FLINT, 1));
+        // armaduras
+        int[] amats = {Items.LEATHER, Items.IRON_BAR, Items.DIAMOND};
+        int[] acost = {5, 8, 7, 4};
+        for (int m = 0; m < 3; m++)
+            for (int pc = 0; pc < 4; pc++) l.add(new Recipe(true, Items.armor(m, pc), 1, amats[m], acost[pc]));
+        // comida
+        l.add(new Recipe(true, Items.BREAD, 1, Items.WHEAT_ITEM, 3));
+        l.add(new Recipe(true, Items.GOLDEN_APPLE, 1, Items.APPLE, 1, Items.GOLD_BAR, 4));
+        // construcao
+        l.add(new Recipe(true, Blocks.STONE_BRICK, 4, Blocks.COBBLE, 4));
+        l.add(new Recipe(true, Blocks.BRICK, 4, Blocks.DIRT, 2, Blocks.SAND, 2, Items.COAL, 1));
+        l.add(new Recipe(true, Blocks.LAMP, 2, Blocks.GLASS, 1, Items.COAL, 1));
+        l.add(new Recipe(true, Blocks.GOLD_BLOCK, 1, Items.GOLD_BAR, 9));
+        l.add(new Recipe(true, Blocks.DIAMOND_BLOCK, 1, Items.DIAMOND, 9));
+        l.add(new Recipe(true, Items.GOLD_BAR, 9, Blocks.GOLD_BLOCK, 1));
+        l.add(new Recipe(true, Items.DIAMOND, 9, Blocks.DIAMOND_BLOCK, 1));
+        return l.toArray(new Recipe[0]);
+    }
 
     public static boolean craft(Recipe r, Inventory inv) {
         if (!r.can(inv)) return false;
         // garante espaco antes de consumir
         Inventory test = new Inventory();
-        System.arraycopy(inv.id, 0, test.id, 0, Inventory.SIZE);
-        System.arraycopy(inv.count, 0, test.count, 0, Inventory.SIZE);
+        test.copyFrom(inv);
         for (int i = 0; i < r.in.length; i++) test.remove(r.in[i], r.inCount[i]);
         if (test.add(r.out, r.outCount) > 0) return false;
-        System.arraycopy(test.id, 0, inv.id, 0, Inventory.SIZE);
-        System.arraycopy(test.count, 0, inv.count, 0, Inventory.SIZE);
+        inv.copyFrom(test);
         return true;
     }
 

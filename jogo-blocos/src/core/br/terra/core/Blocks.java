@@ -1,63 +1,85 @@
 package br.terra.core;
 
-import java.util.Random;
-
 /** Tipos de bloco e suas propriedades. IDs de bloco tambem sao IDs de item. */
 public final class Blocks {
     public static final int AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, COBBLE = 4, SAND = 5, GRAVEL = 6,
             LOG = 7, LEAVES = 8, PLANKS = 9, GLASS = 10, WATER = 11, COAL_ORE = 12, IRON_ORE = 13,
             BEDROCK = 14, BRICK = 15, SNOW = 16, STONE_BRICK = 17, RED = 18, BLUE = 19, YELLOW = 20,
-            WHITE = 21, BLACK = 22, GREEN = 23, LAMP = 24;
-    public static final int COUNT = 25;
+            WHITE = 21, BLACK = 22, GREEN = 23, LAMP = 24, GOLD_ORE = 25, DIAMOND_ORE = 26, GOLD_BLOCK = 27,
+            DIAMOND_BLOCK = 28, TORCH = 29, TABLE = 30, FURNACE = 31, CHEST = 32, BED = 33, DOOR = 34,
+            LADDER = 35, STAIRS_WOOD = 36, STAIRS_STONE = 37, SLAB_WOOD = 38, SLAB_STONE = 39, FARMLAND = 40,
+            WHEAT = 41, TALL_GRASS = 42, FLOWER_RED = 43, FLOWER_YELLOW = 44, CHECKPOINT = 45, GOAL = 46;
+    public static final int COUNT = 47;
 
-    public static final int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_AXE = 2, TOOL_SWORD = 3;
+    public static final int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_AXE = 2, TOOL_SWORD = 3, TOOL_SHOVEL = 4;
+    public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
+            S_LADDER = 6, S_BED = 7, S_FARMLAND = 8;
 
     public static final String[] NAME = new String[COUNT];
-    public static final int[] TOP = new int[COUNT], SIDE = new int[COUNT], BOTTOM = new int[COUNT];
+    public static final int[] TOP = new int[COUNT], SIDE = new int[COUNT], BOTTOM = new int[COUNT], FRONT = new int[COUNT];
     public static final float[] HARD = new float[COUNT];
     public static final int[] TOOL = new int[COUNT];
-    /** 0 = qualquer coisa coleta; 1 = picareta de madeira ou melhor; 2 = pedra ou melhor; -1 = inquebravel. */
+    /** 0 = qualquer coisa coleta; 1 picareta de madeira+; 2 pedra+; 3 ferro+; -1 inquebravel. */
     public static final int[] MIN_TIER = new int[COUNT];
     public static final boolean[] OPAQUE = new boolean[COUNT];
     public static final boolean[] SOLID = new boolean[COUNT];
+    public static final int[] SHAPE = new int[COUNT];
+    /** Custo para a luz atravessar: 0 transparente, 15 bloqueia. */
+    public static final int[] LIGHT_COST = new int[COUNT];
+    public static final int[] EMIT = new int[COUNT];
 
     private static void def(int id, String name, int top, int side, int bottom, float hard, int tool, int tier) {
         NAME[id] = name;
         TOP[id] = top;
         SIDE[id] = side;
         BOTTOM[id] = bottom;
+        FRONT[id] = -1;
         HARD[id] = hard;
         TOOL[id] = tool;
         MIN_TIER[id] = tier;
         OPAQUE[id] = true;
         SOLID[id] = true;
+        SHAPE[id] = S_CUBE;
+        LIGHT_COST[id] = 15;
     }
 
     private static void def(int id, String name, int tile, float hard, int tool, int tier) {
         def(id, name, tile, tile, tile, hard, tool, tier);
     }
 
+    /** Forma nao-cubica: nao esconde vizinhos e deixa a luz passar. */
+    private static void shape(int id, int shape, boolean solid) {
+        SHAPE[id] = shape;
+        OPAQUE[id] = false;
+        SOLID[id] = solid;
+        LIGHT_COST[id] = 0;
+    }
+
     static {
         NAME[AIR] = "Ar";
-        def(GRASS, "Grama", Tex.GRASS_TOP, Tex.GRASS_SIDE, Tex.DIRT, 0.6f, TOOL_NONE, 0);
-        def(DIRT, "Terra", Tex.DIRT, 0.5f, TOOL_NONE, 0);
+        FRONT[AIR] = -1;
+        def(GRASS, "Grama", Tex.GRASS_TOP, Tex.GRASS_SIDE, Tex.DIRT, 0.6f, TOOL_SHOVEL, 0);
+        def(DIRT, "Terra", Tex.DIRT, 0.5f, TOOL_SHOVEL, 0);
         def(STONE, "Pedra", Tex.STONE, 1.5f, TOOL_PICK, 1);
         def(COBBLE, "Pedregulho", Tex.COBBLE, 2f, TOOL_PICK, 1);
-        def(SAND, "Areia", Tex.SAND, 0.5f, TOOL_NONE, 0);
-        def(GRAVEL, "Cascalho", Tex.GRAVEL, 0.6f, TOOL_NONE, 0);
+        def(SAND, "Areia", Tex.SAND, 0.5f, TOOL_SHOVEL, 0);
+        def(GRAVEL, "Cascalho", Tex.GRAVEL, 0.6f, TOOL_SHOVEL, 0);
         def(LOG, "Tronco", Tex.LOG_TOP, Tex.LOG_SIDE, Tex.LOG_TOP, 2f, TOOL_AXE, 0);
         def(LEAVES, "Folhas", Tex.LEAVES, 0.2f, TOOL_NONE, 0);
+        LIGHT_COST[LEAVES] = 1;
         def(PLANKS, "Tábuas", Tex.PLANKS, 2f, TOOL_AXE, 0);
         def(GLASS, "Vidro", Tex.GLASS, 0.3f, TOOL_NONE, 0);
         OPAQUE[GLASS] = false;
+        LIGHT_COST[GLASS] = 0;
         def(WATER, "Água", Tex.WATER, -1f, TOOL_NONE, -1);
         OPAQUE[WATER] = false;
         SOLID[WATER] = false;
+        LIGHT_COST[WATER] = 2;
         def(COAL_ORE, "Minério de carvão", Tex.COAL_ORE, 3f, TOOL_PICK, 1);
         def(IRON_ORE, "Minério de ferro", Tex.IRON_ORE, 3f, TOOL_PICK, 2);
         def(BEDROCK, "Rocha-mãe", Tex.BEDROCK, -1f, TOOL_PICK, -1);
         def(BRICK, "Tijolos", Tex.BRICK, 2f, TOOL_PICK, 1);
-        def(SNOW, "Neve", Tex.SNOW, 0.3f, TOOL_NONE, 0);
+        def(SNOW, "Neve", Tex.SNOW, 0.3f, TOOL_SHOVEL, 0);
         def(STONE_BRICK, "Tijolos de pedra", Tex.STONE_BRICK, 1.5f, TOOL_PICK, 1);
         def(RED, "Bloco vermelho", Tex.C_RED, 0.8f, TOOL_NONE, 0);
         def(BLUE, "Bloco azul", Tex.C_BLUE, 0.8f, TOOL_NONE, 0);
@@ -66,23 +88,69 @@ public final class Blocks {
         def(BLACK, "Bloco preto", Tex.C_BLACK, 0.8f, TOOL_NONE, 0);
         def(GREEN, "Bloco verde", Tex.C_GREEN, 0.8f, TOOL_NONE, 0);
         def(LAMP, "Lampião", Tex.LAMP, 0.4f, TOOL_NONE, 0);
+        EMIT[LAMP] = 15;
+        def(GOLD_ORE, "Minério de ouro", Tex.GOLD_ORE, 3f, TOOL_PICK, 3);
+        def(DIAMOND_ORE, "Minério de diamante", Tex.DIAMOND_ORE, 3f, TOOL_PICK, 3);
+        def(GOLD_BLOCK, "Bloco de ouro", Tex.GOLD_BLOCK, 3f, TOOL_PICK, 3);
+        def(DIAMOND_BLOCK, "Bloco de diamante", Tex.DIAMOND_BLOCK, 5f, TOOL_PICK, 3);
+        def(TORCH, "Tocha", Tex.TORCH, 0f, TOOL_NONE, 0);
+        shape(TORCH, S_TORCH, false);
+        EMIT[TORCH] = 14;
+        def(TABLE, "Bancada de trabalho", Tex.TABLE_TOP, Tex.TABLE_SIDE, Tex.PLANKS, 2.5f, TOOL_AXE, 0);
+        FRONT[TABLE] = Tex.TABLE_FRONT;
+        def(FURNACE, "Fornalha", Tex.FURNACE_TOP, Tex.FURNACE_SIDE, Tex.FURNACE_TOP, 3.5f, TOOL_PICK, 1);
+        FRONT[FURNACE] = Tex.FURNACE_FRONT;
+        def(CHEST, "Baú", Tex.CHEST_TOP, Tex.CHEST_SIDE, Tex.CHEST_TOP, 2.5f, TOOL_AXE, 0);
+        FRONT[CHEST] = Tex.CHEST_FRONT;
+        def(BED, "Cama", Tex.BED_TOP, Tex.BED_SIDE, Tex.PLANKS, 0.4f, TOOL_NONE, 0);
+        shape(BED, S_BED, true);
+        def(DOOR, "Porta", Tex.DOOR_BOTTOM, 3f, TOOL_AXE, 0);
+        shape(DOOR, S_DOOR, true);
+        def(LADDER, "Escada de mão", Tex.LADDER, 0.4f, TOOL_AXE, 0);
+        shape(LADDER, S_LADDER, false);
+        def(STAIRS_WOOD, "Degrau de madeira", Tex.PLANKS, 2f, TOOL_AXE, 0);
+        shape(STAIRS_WOOD, S_STAIRS, true);
+        def(STAIRS_STONE, "Degrau de pedra", Tex.COBBLE, 2f, TOOL_PICK, 1);
+        shape(STAIRS_STONE, S_STAIRS, true);
+        def(SLAB_WOOD, "Laje de madeira", Tex.PLANKS, 2f, TOOL_AXE, 0);
+        shape(SLAB_WOOD, S_SLAB, true);
+        def(SLAB_STONE, "Laje de pedra", Tex.STONE_BRICK, 2f, TOOL_PICK, 1);
+        shape(SLAB_STONE, S_SLAB, true);
+        def(FARMLAND, "Terra arada", Tex.FARMLAND, Tex.DIRT, Tex.DIRT, 0.5f, TOOL_SHOVEL, 0);
+        shape(FARMLAND, S_FARMLAND, true);
+        def(WHEAT, "Trigo plantado", Tex.WHEAT0, 0f, TOOL_NONE, 0);
+        shape(WHEAT, S_CROSS, false);
+        def(TALL_GRASS, "Capim", Tex.TALL_GRASS, 0f, TOOL_NONE, 0);
+        shape(TALL_GRASS, S_CROSS, false);
+        def(FLOWER_RED, "Flor vermelha", Tex.FLOWER_RED, 0f, TOOL_NONE, 0);
+        shape(FLOWER_RED, S_CROSS, false);
+        def(FLOWER_YELLOW, "Flor amarela", Tex.FLOWER_YELLOW, 0f, TOOL_NONE, 0);
+        shape(FLOWER_YELLOW, S_CROSS, false);
+        def(CHECKPOINT, "Checkpoint", Tex.CHECKPOINT, -1f, TOOL_NONE, -1);
+        EMIT[CHECKPOINT] = 10;
+        def(GOAL, "Chegada", Tex.GOAL, -1f, TOOL_NONE, -1);
+        EMIT[GOAL] = 13;
     }
 
-    public static boolean emissive(int id) { return id == LAMP; }
-
-    /** O que o bloco deixa ao ser quebrado (0 = nada). */
-    public static int drop(int b, Random r) {
-        switch (b) {
-            case GRASS: return DIRT;
-            case STONE: return COBBLE;
-            case COAL_ORE: return Items.COAL;
-            case LEAVES: return r.nextFloat() < 0.10f ? Items.APPLE : (r.nextFloat() < 0.15f ? Items.STICK : 0);
-            case GLASS: return 0;
-            case BEDROCK: return 0;
-            case WATER: return 0;
-            default: return b;
-        }
+    public static int emit(int b, int meta) {
+        if (b == FURNACE && (meta & 4) != 0) return 12;
+        return EMIT[b];
     }
+
+    public static boolean emissive(int b) { return b == LAMP || b == CHECKPOINT || b == GOAL; }
+
+    /** Plantas, tochas e escadas de mao: caem quando o bloco de baixo some. */
+    public static boolean needsSupport(int b) {
+        int s = SHAPE[b];
+        return s == S_CROSS || s == S_TORCH || b == DOOR;
+    }
+
+    public static boolean falls(int b) { return b == SAND || b == GRAVEL; }
+
+    public static boolean usable(int b) { return b == TABLE || b == FURNACE || b == CHEST || b == BED || b == DOOR; }
+
+    /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */
+    public static boolean replaceable(int b) { return b == AIR || b == WATER || b == TALL_GRASS; }
 
     private Blocks() {}
 }

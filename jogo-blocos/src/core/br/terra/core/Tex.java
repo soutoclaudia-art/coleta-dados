@@ -8,13 +8,26 @@ public final class Tex {
 
     public static final int GRASS_TOP = 0, GRASS_SIDE = 1, DIRT = 2, STONE = 3, COBBLE = 4, SAND = 5,
             GRAVEL = 6, LOG_SIDE = 7, LOG_TOP = 8, LEAVES = 9, PLANKS = 10, GLASS = 11, WATER = 12,
-            COAL_ORE = 13, IRON_ORE = 14, BEDROCK = 15, BRICK = 16, SNOW = 17, STONE_BRICK = 18,
-            C_RED = 19, C_BLUE = 20, C_YELLOW = 21, C_WHITE = 22, C_BLACK = 23, C_GREEN = 24, LAMP = 25;
-    public static final int I_STICK = 32, I_PICK = 33, I_AXE = 36, I_SWORD = 39, I_COAL = 42, I_IRON_BAR = 43,
-            I_MEAT_RAW = 44, I_MEAT_COOKED = 45, I_APPLE = 46;
-    public static final int CAPY_FUR = 48, CAPY_FACE = 49, SHADOW_BODY = 50, SHADOW_FACE = 51;
-    public static final int HEART_FULL = 56, HEART_HALF = 57, HEART_EMPTY = 58, FOOD_FULL = 59, FOOD_HALF = 60,
-            FOOD_EMPTY = 61, WHITE = 63;
+            COAL_ORE = 13, IRON_ORE = 14, BEDROCK = 15;
+    public static final int BRICK = 16, SNOW = 17, STONE_BRICK = 18, C_RED = 19, C_BLUE = 20, C_YELLOW = 21,
+            C_WHITE = 22, C_BLACK = 23, C_GREEN = 24, LAMP = 25, GOLD_ORE = 26, DIAMOND_ORE = 27,
+            GOLD_BLOCK = 28, DIAMOND_BLOCK = 29, TORCH = 30, LADDER = 31;
+    public static final int TABLE_TOP = 32, TABLE_SIDE = 33, TABLE_FRONT = 34, FURNACE_SIDE = 35,
+            FURNACE_FRONT = 36, FURNACE_LIT = 37, FURNACE_TOP = 38, CHEST_TOP = 39, CHEST_SIDE = 40,
+            CHEST_FRONT = 41, BED_TOP = 42, BED_SIDE = 43, DOOR_BOTTOM = 44, DOOR_TOP = 45, FARMLAND = 46,
+            TALL_GRASS = 47;
+    public static final int WHEAT0 = 48, FLOWER_RED = 52, FLOWER_YELLOW = 53, CHECKPOINT = 54, GOAL = 55,
+            CAPY_FUR = 56, CAPY_FACE = 57, SHADOW_BODY = 58, SHADOW_FACE = 59, HEART_FULL = 60,
+            HEART_HALF = 61, HEART_EMPTY = 62, WHITE = 63;
+    public static final int FOOD_FULL = 64, FOOD_HALF = 65, FOOD_EMPTY = 66, ARMOR_ICON = 67, I_STICK = 68,
+            I_COAL = 69, I_IRON_BAR = 70, I_GOLD_BAR = 71, I_DIAMOND = 72, I_FLINT = 73, I_LEATHER = 74,
+            I_SEEDS = 75, I_WHEAT = 76, I_BREAD = 77, I_MEAT_RAW = 78, I_MEAT_COOKED = 79;
+    public static final int I_APPLE = 80, I_GOLDEN_APPLE = 81, I_BOW = 82, I_ARROW = 83, I_HOE = 84,
+            I_DOOR = 85, I_BED = 86, BREAK0 = 88;
+    /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
+    public static final int I_TOOLS = 96;
+    /** Armaduras: I_ARMOR + material*4 + peca. */
+    public static final int I_ARMOR = 112;
 
     private final int[] px = new int[SIZE * SIZE];
     private final Random rnd = new Random(1234);
@@ -223,27 +236,206 @@ public final class Tex {
                 set(LAMP, x, y, frame ? rgb(90, 62, 40) : glow);
             }
 
+        // minerios e blocos nobres -------------------------------------
+        copy(STONE, GOLD_ORE);
+        specks(GOLD_ORE, rgb(250, 215, 60), 6, 5);
+        copy(STONE, DIAMOND_ORE);
+        specks(DIAMOND_ORE, rgb(90, 235, 230), 6, 4);
+        metalBlock(GOLD_BLOCK, rgb(250, 205, 50));
+        metalBlock(DIAMOND_BLOCK, rgb(95, 225, 220));
+
+        // tocha: cabo nas colunas 7-8, chama nas linhas 6-8 (o mesher usa UV pelo recorte da caixa)
+        clear(TORCH);
+        for (int y = 9; y < 16; y++) {
+            set(TORCH, 7, y, rgb(140, 95, 50));
+            set(TORCH, 8, y, rgb(110, 72, 38));
+        }
+        set(TORCH, 7, 6, rgb(255, 250, 200));
+        set(TORCH, 8, 6, rgb(255, 230, 120));
+        set(TORCH, 7, 7, rgb(255, 210, 80));
+        set(TORCH, 8, 7, rgb(255, 180, 40));
+        set(TORCH, 7, 8, rgb(240, 130, 30));
+        set(TORCH, 8, 8, rgb(220, 110, 20));
+
+        // escada de mao: transparente com trilhos e degraus
+        clear(LADDER);
+        int lw = rgb(170, 125, 70), ld = rgb(115, 80, 42);
+        for (int y = 0; y < 16; y++) {
+            set(LADDER, 2, y, ld);
+            set(LADDER, 3, y, lw);
+            set(LADDER, 12, y, lw);
+            set(LADDER, 13, y, ld);
+        }
+        for (int y = 1; y < 16; y += 4)
+            for (int x = 4; x < 12; x++) {
+                set(LADDER, x, y, lw);
+                set(LADDER, x, y + 1, ld);
+            }
+
+        // bancada
+        copy(PLANKS, TABLE_SIDE);
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 3; y++) set(TABLE_SIDE, x, y, shade(rgb(150, 105, 60), 0.9f + rnd.nextFloat() * 0.15f));
+        copy(TABLE_SIDE, TABLE_FRONT);
+        for (int y = 5; y < 14; y++) {
+            set(TABLE_FRONT, 3, y, rgb(90, 90, 98));
+            set(TABLE_FRONT, 4, y, rgb(150, 150, 160));
+            set(TABLE_FRONT, 11, y, rgb(110, 70, 38));
+        }
+        for (int x = 9; x < 14; x++) set(TABLE_FRONT, x, 5, rgb(150, 150, 160));
+        noise(TABLE_TOP, rgb(170, 120, 70), 0.06f);
+        for (int i = 0; i < 16; i++) {
+            set(TABLE_TOP, i, 0, rgb(95, 62, 32));
+            set(TABLE_TOP, i, 15, rgb(95, 62, 32));
+            set(TABLE_TOP, 0, i, rgb(95, 62, 32));
+            set(TABLE_TOP, 15, i, rgb(95, 62, 32));
+            set(TABLE_TOP, 5, i, rgb(120, 80, 45));
+            set(TABLE_TOP, 10, i, rgb(120, 80, 45));
+            set(TABLE_TOP, i, 5, rgb(120, 80, 45));
+            set(TABLE_TOP, i, 10, rgb(120, 80, 45));
+        }
+
+        // fornalha
+        noise(FURNACE_SIDE, rgb(118, 120, 126), 0.08f);
+        specks(FURNACE_SIDE, rgb(90, 92, 98), 8, 3);
+        copy(FURNACE_SIDE, FURNACE_TOP);
+        for (int i = 2; i < 14; i++) {
+            set(FURNACE_TOP, i, 2, rgb(80, 80, 86));
+            set(FURNACE_TOP, i, 13, rgb(80, 80, 86));
+            set(FURNACE_TOP, 2, i, rgb(80, 80, 86));
+            set(FURNACE_TOP, 13, i, rgb(80, 80, 86));
+        }
+        copy(FURNACE_SIDE, FURNACE_FRONT);
+        for (int y = 8; y < 14; y++) for (int x = 3; x < 13; x++) set(FURNACE_FRONT, x, y, rgb(30, 28, 28));
+        for (int x = 3; x < 13; x++) set(FURNACE_FRONT, x, 7, rgb(75, 75, 80));
+        copy(FURNACE_FRONT, FURNACE_LIT);
+        for (int y = 9; y < 14; y++)
+            for (int x = 4; x < 12; x++)
+                if (rnd.nextFloat() < 0.75f) set(FURNACE_LIT, x, y, y > 11 ? rgb(255, 200, 60) : rgb(255, 120, 30));
+
+        // bau
+        int cw = rgb(170, 115, 55), cd = rgb(100, 65, 30);
+        noise(CHEST_SIDE, cw, 0.08f);
+        for (int i = 0; i < 16; i++) {
+            set(CHEST_SIDE, i, 0, cd);
+            set(CHEST_SIDE, i, 15, cd);
+            set(CHEST_SIDE, 0, i, cd);
+            set(CHEST_SIDE, 15, i, cd);
+            set(CHEST_SIDE, i, 5, cd);
+        }
+        copy(CHEST_SIDE, CHEST_FRONT);
+        for (int y = 4; y < 8; y++) for (int x = 7; x < 9; x++) set(CHEST_FRONT, x, y, rgb(210, 210, 220));
+        noise(CHEST_TOP, cw, 0.08f);
+        for (int i = 0; i < 16; i++) {
+            set(CHEST_TOP, i, 0, cd);
+            set(CHEST_TOP, i, 15, cd);
+            set(CHEST_TOP, 0, i, cd);
+            set(CHEST_TOP, 15, i, cd);
+        }
+
+        // cama
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) {
+                int c = y < 5 ? rgb(240, 240, 245) : rgb(200, 45, 55);
+                if (y == 5) c = rgb(150, 30, 40);
+                set(BED_TOP, x, y, shade(c, 0.94f + rnd.nextFloat() * 0.08f));
+            }
+        copy(PLANKS, BED_SIDE);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+                if (y >= 7 && y < 11) set(BED_SIDE, x, y, shade(rgb(200, 45, 55), 0.9f + rnd.nextFloat() * 0.1f));
+                else if (y < 7) set(BED_SIDE, x, y, 0);
+
+        // porta
+        for (int t = 0; t < 2; t++) {
+            int tile = t == 0 ? DOOR_BOTTOM : DOOR_TOP;
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++) {
+                    int c = shade(rgb(180, 130, 75), 0.92f + rnd.nextFloat() * 0.12f);
+                    if (x == 0 || x == 15 || y == 0 || y == 15 || x == 7) c = rgb(120, 82, 45);
+                    set(tile, x, y, c);
+                }
+        }
+        for (int y = 3; y < 12; y++)
+            for (int x = 2; x < 14; x++)
+                if (x != 7) set(DOOR_TOP, x, y, 0); // janela
+        set(DOOR_BOTTOM, 12, 2, rgb(60, 60, 66));
+        set(DOOR_BOTTOM, 12, 3, rgb(60, 60, 66));
+
+        // terra arada
+        noise(FARMLAND, rgb(105, 66, 38), 0.1f);
+        for (int y = 1; y < 16; y += 4) for (int x = 0; x < 16; x++) set(FARMLAND, x, y, rgb(75, 46, 26));
+
+        // capim, trigo, flores (pixels transparentes sao descartados)
+        clear(TALL_GRASS);
+        for (int i = 0; i < 9; i++) {
+            float x0 = 1.5f + i * 1.6f, h = 6 + rnd.nextInt(8);
+            line(TALL_GRASS, x0, 15, x0 + rnd.nextFloat() * 2 - 1, 15 - h, 0.5f, shade(rgb(90, 185, 70), 0.8f + rnd.nextFloat() * 0.35f));
+        }
+        for (int st = 0; st < 4; st++) {
+            int tile = WHEAT0 + st;
+            clear(tile);
+            int h = 4 + st * 3;
+            int stem = st == 3 ? rgb(200, 170, 70) : rgb(90, 170 - st * 15, 60);
+            for (int i = 0; i < 5; i++) {
+                float x0 = 2.5f + i * 2.7f;
+                line(tile, x0, 15, x0, 15 - h, 0.5f, stem);
+                if (st >= 2) {
+                    int head = st == 3 ? rgb(230, 195, 80) : rgb(150, 185, 75);
+                    for (int k = 0; k < 3; k++) set(tile, Math.round(x0), 15 - h + k, head);
+                    set(tile, Math.round(x0) + 1, 16 - h, head);
+                }
+            }
+        }
+        flower(FLOWER_RED, rgb(230, 45, 50));
+        flower(FLOWER_YELLOW, rgb(250, 215, 50));
+
+        // parkour
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) {
+                boolean edge = x <= 1 || y <= 1 || x >= 14 || y >= 14;
+                set(CHECKPOINT, x, y, edge ? rgb(30, 170, 120) : shade(rgb(90, 250, 190), 0.92f + rnd.nextFloat() * 0.1f));
+                boolean ch = ((x / 4) + (y / 4)) % 2 == 0;
+                set(GOAL, x, y, ch ? rgb(255, 215, 60) : rgb(255, 250, 235));
+            }
+        line(CHECKPOINT, 4, 8, 7, 11, 1, rgb(255, 255, 255));
+        line(CHECKPOINT, 7, 11, 12, 4, 1, rgb(255, 255, 255));
+
+        // rachaduras ao quebrar
+        for (int st = 0; st < 4; st++) {
+            int tile = BREAK0 + st;
+            clear(tile);
+            Random cr = new Random(77);
+            int cracks = 2 + st * 2;
+            for (int i = 0; i < cracks; i++) {
+                float x = 8, y = 8, a = cr.nextFloat() * 6.283f;
+                int len = 3 + st * 2 + cr.nextInt(3);
+                for (int k = 0; k < len; k++) {
+                    set(tile, Math.round(x), Math.round(y), 0xB0000000);
+                    a += cr.nextFloat() - 0.5f;
+                    x += (float) Math.cos(a);
+                    y += (float) Math.sin(a);
+                }
+            }
+        }
+
         // itens ----------------------------------------------------------
         int handle = rgb(140, 95, 50);
-        int[] mat = {rgb(196, 150, 90), rgb(150, 150, 158), rgb(225, 228, 235)};
         clear(I_STICK);
         line(I_STICK, 3, 13, 12, 3, 1.5f, handle);
         outline(I_STICK, rgb(50, 32, 18));
-        for (int t = 0; t < 3; t++) {
-            int p = I_PICK + t;
+        int[] mat = {rgb(196, 150, 90), rgb(150, 150, 158), rgb(225, 228, 235), rgb(90, 230, 225)};
+        for (int t = 0; t < 4; t++) {
+            int p = I_TOOLS + t; // picareta
             clear(p);
             line(p, 2, 14, 10, 5, 1.5f, handle);
             for (float s = -1f; s <= 1f; s += 0.05f) {
-                float hx = 9.5f + s * 5.2f, hy = 5.5f + s * 5.2f;
-                hx -= s * s * 2.2f;
-                hy += s * s * 2.2f;
-                hx -= 0; // curva para tras
+                float hx = 9.5f + s * 5.2f - s * s * 2.2f, hy = 5.5f + s * 5.2f + s * s * 2.2f;
                 set(p, Math.round(hx), Math.round(hy - 1), mat[t]);
                 set(p, Math.round(hx + 0.6f), Math.round(hy - 1.6f), mat[t]);
             }
             outline(p, rgb(40, 40, 45));
 
-            int a = I_AXE + t;
+            int a = I_TOOLS + 4 + t; // machado
             clear(a);
             line(a, 3, 14, 11, 4, 1.5f, handle);
             for (int y = 0; y < TILE; y++)
@@ -253,21 +445,63 @@ public final class Tex {
                 }
             outline(a, rgb(40, 40, 45));
 
-            int sw = I_SWORD + t;
+            int sw = I_TOOLS + 8 + t; // espada
             clear(sw);
             line(sw, 5.5f, 10.5f, 13, 3, 1.5f, mat[t]);
             line(sw, 3, 8, 8, 13, 1f, rgb(90, 60, 35));
             line(sw, 2, 14, 5, 11, 1f, handle);
             outline(sw, rgb(40, 40, 45));
+
+            int sh = I_TOOLS + 12 + t; // pa
+            clear(sh);
+            line(sh, 3, 13, 9, 7, 1.2f, handle);
+            disc(sh, 11, 5, 3f, 3f, mat[t], 0.05f);
+            outline(sh, rgb(40, 40, 45));
         }
+        clear(I_HOE);
+        line(I_HOE, 3, 14, 11, 4, 1.2f, handle);
+        line(I_HOE, 8, 3, 13, 3, 1.2f, mat[1]);
+        line(I_HOE, 13, 3, 13, 6, 1.2f, mat[1]);
+        outline(I_HOE, rgb(40, 40, 45));
+
         clear(I_COAL);
         disc(I_COAL, 8, 8.5f, 5.5f, 4.5f, rgb(45, 45, 50), 0.25f);
         outline(I_COAL, rgb(15, 15, 15));
-        clear(I_IRON_BAR);
-        for (int y = 6; y <= 11; y++)
-            for (int x = 2 + (11 - y) / 2; x <= 13 - (11 - y) / 2; x++)
-                set(I_IRON_BAR, x, y, y == 6 ? rgb(245, 245, 250) : rgb(200, 202, 210));
-        outline(I_IRON_BAR, rgb(70, 70, 80));
+        bar(I_IRON_BAR, rgb(200, 202, 210), rgb(245, 245, 250), rgb(70, 70, 80));
+        bar(I_GOLD_BAR, rgb(240, 195, 50), rgb(255, 240, 150), rgb(120, 85, 15));
+        clear(I_DIAMOND);
+        for (int y = 3; y < 14; y++)
+            for (int x = 2; x < 14; x++) {
+                float w = y < 6 ? 6 : 6 - (y - 6) * 0.8f;
+                if (Math.abs(x + 0.5f - 8) <= w) set(I_DIAMOND, x, y, y < 6 ? rgb(170, 250, 245) : rgb(80, 220, 215));
+            }
+        outline(I_DIAMOND, rgb(20, 90, 95));
+        clear(I_FLINT);
+        disc(I_FLINT, 8, 9, 4.5f, 5.5f, rgb(60, 60, 66), 0.2f);
+        outline(I_FLINT, rgb(20, 20, 24));
+        clear(I_LEATHER);
+        disc(I_LEATHER, 8, 8, 6, 5.5f, rgb(160, 95, 50), 0.08f);
+        outline(I_LEATHER, rgb(70, 40, 20));
+        clear(I_SEEDS);
+        for (int i = 0; i < 7; i++) {
+            int x = 4 + rnd.nextInt(8), y = 4 + rnd.nextInt(8);
+            set(I_SEEDS, x, y, rgb(120, 175, 70));
+            set(I_SEEDS, x + 1, y, rgb(90, 140, 50));
+        }
+        outline(I_SEEDS, rgb(40, 60, 20));
+        clear(I_WHEAT);
+        for (int i = 0; i < 4; i++) {
+            float tx = 4.5f + i * 2.3f;
+            line(I_WHEAT, 8, 15, tx, 6, 0.4f, rgb(190, 160, 60));
+            disc(I_WHEAT, tx, 4.5f, 1.3f, 2.8f, rgb(235, 200, 85), 0.08f);
+        }
+        line(I_WHEAT, 5, 11, 11, 11, 0.5f, rgb(150, 110, 40));
+        outline(I_WHEAT, rgb(110, 80, 20));
+        clear(I_BREAD);
+        disc(I_BREAD, 8, 9, 6.5f, 3.8f, rgb(200, 135, 60), 0.06f);
+        line(I_BREAD, 5, 8, 6, 10, 0.5f, rgb(240, 200, 120));
+        line(I_BREAD, 9, 8, 10, 10, 0.5f, rgb(240, 200, 120));
+        outline(I_BREAD, rgb(90, 50, 20));
         clear(I_MEAT_RAW);
         disc(I_MEAT_RAW, 8, 8, 6, 4.2f, rgb(225, 85, 95), 0.08f);
         line(I_MEAT_RAW, 5, 7, 11, 9, 0.5f, rgb(250, 190, 190));
@@ -276,13 +510,54 @@ public final class Tex {
         disc(I_MEAT_COOKED, 8, 8, 6, 4.2f, rgb(160, 92, 45), 0.1f);
         line(I_MEAT_COOKED, 5, 7, 11, 9, 0.5f, rgb(110, 60, 30));
         outline(I_MEAT_COOKED, rgb(70, 35, 15));
-        clear(I_APPLE);
-        disc(I_APPLE, 8, 9.5f, 5.2f, 5f, rgb(225, 40, 50), 0.08f);
-        set(I_APPLE, 6, 7, rgb(255, 150, 150));
-        line(I_APPLE, 8, 4, 8.5f, 2, 0.5f, rgb(110, 70, 30));
-        set(I_APPLE, 9, 3, rgb(70, 180, 60));
-        set(I_APPLE, 10, 3, rgb(70, 180, 60));
-        outline(I_APPLE, rgb(90, 15, 20));
+        apple(I_APPLE, rgb(225, 40, 50), rgb(255, 150, 150));
+        apple(I_GOLDEN_APPLE, rgb(245, 200, 40), rgb(255, 250, 190));
+        clear(I_BOW);
+        for (float a = -1.2f; a <= 1.2f; a += 0.04f)
+            set(I_BOW, Math.round(5 + (float) Math.cos(a) * 7), Math.round(8 + (float) Math.sin(a) * 6.5f), rgb(150, 100, 50));
+        line(I_BOW, 7.5f, 1.5f, 7.5f, 14.5f, 0.2f, rgb(230, 230, 230));
+        outline(I_BOW, rgb(60, 38, 18));
+        clear(I_ARROW);
+        line(I_ARROW, 3, 13, 12, 4, 0.6f, rgb(150, 110, 70));
+        line(I_ARROW, 12, 4, 13, 3, 1f, rgb(90, 90, 96));
+        line(I_ARROW, 2, 12, 4, 14, 0.6f, rgb(240, 240, 240));
+        outline(I_ARROW, rgb(40, 40, 45));
+        clear(I_DOOR);
+        for (int y = 1; y < 15; y++)
+            for (int x = 4; x < 12; x++) set(I_DOOR, x, y, (x == 4 || x == 11 || y == 1 || y == 14 || y == 8) ? rgb(120, 82, 45) : rgb(180, 130, 75));
+        for (int y = 3; y < 7; y++) for (int x = 6; x < 10; x++) set(I_DOOR, x, y, rgb(150, 210, 240));
+        outline(I_DOOR, rgb(60, 40, 20));
+        clear(I_BED);
+        for (int y = 6; y < 12; y++)
+            for (int x = 1; x < 15; x++) set(I_BED, x, y, y < 9 ? (x < 5 ? rgb(240, 240, 245) : rgb(200, 45, 55)) : rgb(170, 120, 70));
+        set(I_BED, 1, 12, rgb(120, 80, 45));
+        set(I_BED, 14, 12, rgb(120, 80, 45));
+        outline(I_BED, rgb(60, 30, 25));
+
+        // armaduras: 3 materiais x 4 pecas
+        int[] am = {rgb(165, 100, 55), rgb(205, 208, 215), rgb(90, 230, 225)};
+        for (int m = 0; m < 3; m++) {
+            for (int p = 0; p < 4; p++) {
+                int tile = I_ARMOR + m * 4 + p;
+                clear(tile);
+                for (int y = 0; y < 16; y++)
+                    for (int x = 0; x < 16; x++) {
+                        boolean in;
+                        if (p == 0) in = y >= 3 && y <= 10 && x >= 3 && x <= 12 && !(y >= 7 && x >= 5 && x <= 10);
+                        else if (p == 1) in = y >= 2 && y <= 14 && x >= 2 && x <= 13 && !(y <= 4 && x >= 6 && x <= 9) && !(y >= 6 && (x <= 3 || x >= 12));
+                        else if (p == 2) in = y >= 2 && y <= 14 && x >= 3 && x <= 12 && !(y >= 6 && x >= 7 && x <= 8);
+                        else in = y >= 7 && y <= 13 && ((x >= 2 && x <= 6) || (x >= 9 && x <= 13)) && !(y <= 9 && (x == 2 || x == 13));
+                        if (in) set(tile, x, y, shade(am[m], 0.9f + rnd.nextFloat() * 0.15f));
+                    }
+                outline(tile, shade(am[m], 0.4f));
+            }
+        }
+        // icone de armadura do HUD
+        clear(ARMOR_ICON);
+        for (int y = 2; y <= 14; y++)
+            for (int x = 2; x <= 13; x++)
+                if (!(y <= 4 && x >= 6 && x <= 9) && !(y >= 6 && (x <= 3 || x >= 12))) set(ARMOR_ICON, x, y, rgb(205, 208, 215));
+        outline(ARMOR_ICON, rgb(40, 40, 45));
 
         // criaturas ------------------------------------------------------
         int fur = rgb(160, 112, 70);
@@ -312,6 +587,42 @@ public final class Tex {
         drumstick(FOOD_EMPTY, 0);
 
         for (int y = 0; y < TILE; y++) for (int x = 0; x < TILE; x++) set(WHITE, x, y, 0xFFFFFFFF);
+    }
+
+    private void metalBlock(int tile, int c) {
+        for (int y = 0; y < TILE; y++)
+            for (int x = 0; x < TILE; x++) {
+                boolean edge = x == 0 || y == 0 || x == 15 || y == 15;
+                set(tile, x, y, edge ? shade(c, 0.7f) : shade(c, 0.95f + rnd.nextFloat() * 0.1f));
+            }
+        line(tile, 3, 5, 5, 3, 0.5f, shade(c, 1.25f));
+        line(tile, 3, 9, 9, 3, 0.5f, shade(c, 1.2f));
+    }
+
+    private void flower(int tile, int c) {
+        clear(tile);
+        line(tile, 8, 15, 8, 7, 0.5f, rgb(60, 150, 50));
+        set(tile, 7, 11, rgb(80, 175, 60));
+        set(tile, 9, 12, rgb(80, 175, 60));
+        disc(tile, 8, 5.5f, 3f, 3f, c, 0.08f);
+        set(tile, 8, 5, rgb(255, 240, 160));
+    }
+
+    private void bar(int tile, int body, int top, int edge) {
+        clear(tile);
+        for (int y = 6; y <= 11; y++)
+            for (int x = 2 + (11 - y) / 2; x <= 13 - (11 - y) / 2; x++) set(tile, x, y, y == 6 ? top : body);
+        outline(tile, edge);
+    }
+
+    private void apple(int tile, int c, int hi) {
+        clear(tile);
+        disc(tile, 8, 9.5f, 5.2f, 5f, c, 0.08f);
+        set(tile, 6, 7, hi);
+        line(tile, 8, 4, 8.5f, 2, 0.5f, rgb(110, 70, 30));
+        set(tile, 9, 3, rgb(70, 180, 60));
+        set(tile, 10, 3, rgb(70, 180, 60));
+        outline(tile, shade(c, 0.4f));
     }
 
     private void clear(int tile) {

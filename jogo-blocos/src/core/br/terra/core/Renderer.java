@@ -17,14 +17,21 @@ public final class Renderer {
             "attribute vec3 aPos;\n" +
             "attribute vec2 aUv;\n" +
             "attribute float aShade;\n" +
+            "attribute float aLight;\n" +
             "varying vec2 vUv;\n" +
-            "varying float vLight;\n" +
+            "varying vec3 vLight;\n" +
             "varying float vFog;\n" +
             "void main() {\n" +
             "  vec3 p = aPos + uOffset;\n" +
             "  gl_Position = uVP * vec4(p, 1.0);\n" +
             "  vUv = aUv;\n" +
-            "  vLight = aShade > 1.5 ? 1.0 : aShade * uDay;\n" +
+            "  float sky = floor(aLight / 16.0 + 0.01);\n" +
+            "  float bl = aLight - sky * 16.0;\n" +
+            "  float bs = pow(0.8, 15.0 - sky) * uDay;\n" +
+            "  float bb = pow(0.86, 15.0 - bl);\n" +
+            "  vec3 l = max(vec3(bs), vec3(bb) * vec3(1.0, 0.86, 0.66));\n" +
+            "  l = max(l, vec3(0.05));\n" +
+            "  vLight = aShade > 1.5 ? vec3(1.0) : l * aShade;\n" +
             "  float d = length(p.xz);\n" +
             "  vFog = clamp((d - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);\n" +
             "}\n";
@@ -38,7 +45,7 @@ public final class Renderer {
             "uniform vec3 uFogColor;\n" +
             "uniform float uAlpha;\n" +
             "varying vec2 vUv;\n" +
-            "varying float vLight;\n" +
+            "varying vec3 vLight;\n" +
             "varying float vFog;\n" +
             "void main() {\n" +
             "  vec4 t = texture2D(uTex, vUv);\n" +
@@ -59,7 +66,7 @@ public final class Renderer {
     private Game last;
     private int[][] offsets;
     private int offsetsFor = -1;
-    private float[] dyn = new float[16384];
+    private float[] dyn = new float[65536];
     private final float[] proj = new float[16], rx = new float[16], ry = new float[16], view = new float[16], vp = new float[16];
     private int frameNo;
 
@@ -75,7 +82,7 @@ public final class Renderer {
     public void initGL(int[] atlasArgb) {
         int vs = gl.createShader(GL.VERTEX_SHADER, VS);
         int fs = gl.createShader(GL.FRAGMENT_SHADER, FS);
-        prog = gl.createProgram(vs, fs, new String[]{"aPos", "aUv", "aShade"});
+        prog = gl.createProgram(vs, fs, new String[]{"aPos", "aUv", "aShade", "aLight"});
         uVP = gl.getUniformLocation(prog, "uVP");
         uOffset = gl.getUniformLocation(prog, "uOffset");
         uDay = gl.getUniformLocation(prog, "uDay");
@@ -214,8 +221,13 @@ public final class Renderer {
             if (near) need++;
             if (c == null) continue;
             if (c.meshDirty) {
-                boolean neighbors = w.chunk(cx - 1, cz) != null && w.chunk(cx + 1, cz) != null
-                        && w.chunk(cx, cz - 1) != null && w.chunk(cx, cz + 1) != null;
+                boolean neighbors = true;
+                for (int nz = -1; nz <= 1 && neighbors; nz++)
+                    for (int nx = -1; nx <= 1; nx++)
+                        if (w.chunk(cx + nx, cz + nz) == null) {
+                            neighbors = false;
+                            break;
+                        }
                 // chunks proximos sempre; os demais so se ainda houver tempo
                 if (neighbors && (!didWork || near || System.nanoTime() - t0 < budgetNs)) {
                     upload(c);
@@ -242,6 +254,7 @@ public final class Renderer {
         gl.vertexAttribPointer(0, 3, GL.FLOAT, false, STRIDE, byteOffset);
         gl.vertexAttribPointer(1, 2, GL.FLOAT, false, STRIDE, byteOffset + 12);
         gl.vertexAttribPointer(2, 1, GL.FLOAT, false, STRIDE, byteOffset + 20);
+        gl.vertexAttribPointer(3, 1, GL.FLOAT, false, STRIDE, byteOffset + 24);
     }
 
     private void drawQuads(int vbo, int quads) {
@@ -309,6 +322,7 @@ public final class Renderer {
         gl.enableVertexAttribArray(0);
         gl.enableVertexAttribArray(1);
         gl.enableVertexAttribArray(2);
+        gl.enableVertexAttribArray(3);
         gl.bindBuffer(GL.ELEMENT_ARRAY_BUFFER, ibo);
 
         double cx = g.p.x, cy = g.eyeY(), cz = g.p.z;
@@ -329,13 +343,35 @@ public final class Renderer {
 
         // criaturas
         int n = 0;
+        int per = 6 * 4 * Mesher.FLOATS;
         for (int i = 0; i < g.mobs.size(); i++) {
-            if (n + 6 * 4 * Mesher.FLOATS * 8 > dyn.length) break;
-            n = mobMesh(g.mobs.get(i), n, cx, cy, cz);
+            n = ensureDyn(n, per * 8);
+            n = mobMesh(g, g.mobs.get(i), n, cx, cy, cz);
+        }
+        for (int i = 0; i < g.drops.size(); i++) {
+            n = ensureDyn(n, per);
+            n = dropMesh(g, g.drops.get(i), n, cx, cy, cz);
+        }
+        for (int i = 0; i < g.arrows.size(); i++) {
+            n = ensureDyn(n, per);
+            Arrow a = g.arrows.get(i);
+            float lt = lightAt(g, a.x, a.y, a.z);
+            n = Mesher.box(dyn, n, a.x - cx, a.y - cy, a.z - cz, a.yaw, -0.03f, -0.03f, -0.4f, 0.03f, 0.03f, 0.4f,
+                    Tex.LOG_SIDE, Tex.C_WHITE, 1f, lt);
+        }
+        if (g.hasHit && g.breakProgress > 0) {
+            n = ensureDyn(n, per);
+            int st = Math.min(3, (int) (g.breakProgress * 4));
+            float e = 0.003f;
+            n = Mesher.box(dyn, n, g.hit.x - cx + 0.5, g.hit.y - cy, g.hit.z - cz + 0.5, 0, -0.5f - e, -e, -0.5f - e,
+                    0.5f + e, 1 + e, 0.5f + e, Tex.BREAK0 + st, Tex.BREAK0 + st, 0.6f, 15 * 16);
         }
         // contorno do bloco mirado
         int lineStart = n;
-        if (g.hasHit) n = outline(g, n, cx, cy, cz);
+        if (g.hasHit) {
+            n = ensureDyn(n, 24 * 4 * Mesher.FLOATS);
+            n = outline(g, n, cx, cy, cz);
+        }
         if (n > 0) {
             gl.uniform3f(uOffset, 0, 0, 0);
             gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
@@ -372,45 +408,80 @@ public final class Renderer {
         gl.disable(GL.BLEND);
     }
 
-    private int mobMesh(Mob m, int n, double cx, double cy, double cz) {
-        double ox = m.x - cx, oy = m.y - cy, oz = m.z - cz;
-        float light = m.hurtTime > 0 ? 2f : 1f;
-        float leg = (float) Math.sin(m.walkAnim) * 0.08f;
-        if (m.type == Mob.CAPY) {
-            int fur = Tex.CAPY_FUR;
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.32f, 0.22f, -0.42f, 0.32f, 0.72f, 0.42f, fur, fur, light);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.22f, 0.42f, -0.78f, 0.22f, 0.82f, -0.36f, fur, Tex.CAPY_FACE, light);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.28f, 0f, -0.34f + leg, -0.12f, 0.24f, -0.18f + leg, fur, fur, light);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.12f, 0f, -0.34f - leg, 0.28f, 0.24f, -0.18f - leg, fur, fur, light);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.28f, 0f, 0.18f - leg, -0.12f, 0.24f, 0.34f - leg, fur, fur, light);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.12f, 0f, 0.18f + leg, 0.28f, 0.24f, 0.34f + leg, fur, fur, light);
-        } else {
-            int b = Tex.SHADOW_BODY;
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.28f, 0.75f, -0.17f, 0.28f, 1.45f, 0.17f, b, b, light);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.26f, 1.45f, -0.26f, 0.26f, 1.95f, 0.26f, b, Tex.SHADOW_FACE, 2f);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.25f, 0f, -0.1f + leg, -0.03f, 0.75f, 0.1f + leg, b, b, light);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.03f, 0f, -0.1f - leg, 0.25f, 0.75f, 0.1f - leg, b, b, light);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.42f, 0.8f, -0.1f, -0.28f, 1.4f, 0.1f, b, b, light);
-            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.28f, 0.8f, -0.1f, 0.42f, 1.4f, 0.1f, b, b, light);
+    private int ensureDyn(int n, int more) {
+        if (n + more > dyn.length) {
+            float[] nd = new float[(n + more) * 2];
+            System.arraycopy(dyn, 0, nd, 0, n);
+            dyn = nd;
         }
         return n;
     }
 
+    private static float lightAt(Game g, double x, double y, double z) {
+        return g.world.light((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+    }
+
+    private int dropMesh(Game g, Drop d, int n, double cx, double cy, double cz) {
+        float lt = lightAt(g, d.x, d.y + 0.2, d.z);
+        double bob = Math.sin(d.age * 2.5) * 0.05 + 0.08;
+        double ox = d.x - cx, oy = d.y - cy + bob, oz = d.z - cz;
+        int it = d.item;
+        if (Items.isBlock(it) && Blocks.SHAPE[it] == Blocks.S_CUBE) {
+            float s = 0.14f;
+            return Mesher.box(dyn, n, ox, oy, oz, d.spin, -s, 0, -s, s, 2 * s, s, Blocks.SIDE[it],
+                    Blocks.FRONT[it] >= 0 ? Blocks.FRONT[it] : Blocks.SIDE[it], 1f, lt);
+        }
+        return Mesher.sprite(dyn, n, ox, oy, oz, g.p.yaw, 0.38f, Items.icon(it), lt);
+    }
+
+    private int mobMesh(Game g, Mob m, int n, double cx, double cy, double cz) {
+        double ox = m.x - cx, oy = m.y - cy, oz = m.z - cz;
+        float lt = lightAt(g, m.x, m.y + m.h * 0.6, m.z);
+        float light = m.hurtTime > 0 ? 2f : 1f;
+        float leg = (float) Math.sin(m.walkAnim) * 0.08f;
+        if (m.type == Mob.CAPY) {
+            int fur = Tex.CAPY_FUR;
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.32f, 0.22f, -0.42f, 0.32f, 0.72f, 0.42f, fur, fur, light, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.22f, 0.42f, -0.78f, 0.22f, 0.82f, -0.36f, fur, Tex.CAPY_FACE, light, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.28f, 0f, -0.34f + leg, -0.12f, 0.24f, -0.18f + leg, fur, fur, light, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.12f, 0f, -0.34f - leg, 0.28f, 0.24f, -0.18f - leg, fur, fur, light, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.28f, 0f, 0.18f - leg, -0.12f, 0.24f, 0.34f - leg, fur, fur, light, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.12f, 0f, 0.18f + leg, 0.28f, 0.24f, 0.34f + leg, fur, fur, light, lt);
+        } else {
+            int b = Tex.SHADOW_BODY;
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.28f, 0.75f, -0.17f, 0.28f, 1.45f, 0.17f, b, b, light, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.26f, 1.45f, -0.26f, 0.26f, 1.95f, 0.26f, b, Tex.SHADOW_FACE, 2f, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.25f, 0f, -0.1f + leg, -0.03f, 0.75f, 0.1f + leg, b, b, light, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.03f, 0f, -0.1f - leg, 0.25f, 0.75f, 0.1f - leg, b, b, light, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, -0.42f, 0.8f, -0.1f, -0.28f, 1.4f, 0.1f, b, b, light, lt);
+            n = Mesher.box(dyn, n, ox, oy, oz, m.yaw, 0.28f, 0.8f, -0.1f, 0.42f, 1.4f, 0.1f, b, b, light, lt);
+        }
+        return n;
+    }
+
+    private final float[] obox = new float[24];
+
     private int outline(Game g, int n, double cx, double cy, double cz) {
         float e = 0.004f;
-        float x0 = (float) (g.hit.x - cx) - e, y0 = (float) (g.hit.y - cy) - e, z0 = (float) (g.hit.z - cz) - e;
-        float x1 = x0 + 1 + 2 * e, y1 = y0 + 1 + 2 * e, z1 = z0 + 1 + 2 * e;
-        float[][] p = {{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}};
-        int[] edges = {0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7};
+        int nb = Shapes.boxes(g.hit.block, g.hit.meta, obox);
         float u = (Tex.WHITE % 16) / 16f + 0.03f, v = (Tex.WHITE / 16) / 16f + 0.03f;
-        for (int i = 0; i < edges.length; i++) {
-            float[] q = p[edges[i]];
-            dyn[n++] = q[0];
-            dyn[n++] = q[1];
-            dyn[n++] = q[2];
-            dyn[n++] = u;
-            dyn[n++] = v;
-            dyn[n++] = 0f;
+        int[] edges = {0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7};
+        for (int b = 0; b < nb; b += 6) {
+            float x0 = (float) (g.hit.x - cx) + obox[b] - e, y0 = (float) (g.hit.y - cy) + obox[b + 1] - e;
+            float z0 = (float) (g.hit.z - cz) + obox[b + 2] - e;
+            float x1 = (float) (g.hit.x - cx) + obox[b + 3] + e, y1 = (float) (g.hit.y - cy) + obox[b + 4] + e;
+            float z1 = (float) (g.hit.z - cz) + obox[b + 5] + e;
+            float[][] p = {{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}};
+            for (int i = 0; i < edges.length; i++) {
+                float[] q = p[edges[i]];
+                dyn[n++] = q[0];
+                dyn[n++] = q[1];
+                dyn[n++] = q[2];
+                dyn[n++] = u;
+                dyn[n++] = v;
+                dyn[n++] = 0f;
+                dyn[n++] = 0f;
+            }
         }
         return n;
     }

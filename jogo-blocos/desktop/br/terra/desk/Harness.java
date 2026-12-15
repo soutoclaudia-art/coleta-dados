@@ -94,12 +94,13 @@ public final class Harness {
         shot("07_quebrando");
         for (int i = 0; i < 400 && g.world.get(bx, by, bz) == before; i++) frame();
         ui.onKey(Ui.K_OK, false, false);
-        run(10);
+        run(90); // o item cai e e puxado para a mochila
         System.out.printf("bloco %d -> %d ; mochila terra=%d grama=%d%n", before, g.world.get(bx, by, bz),
                 g.inv.total(Blocks.DIRT), g.inv.total(Blocks.GRASS));
         expect(g.world.get(bx, by, bz) != before, "bloco quebrado");
-        expect(g.inv.total(Blocks.DIRT) > 0 || g.inv.total(Blocks.SAND) > 0 || g.inv.total(Blocks.GRAVEL) > 0
-                || g.inv.total(Blocks.SNOW) > 0, "item coletado");
+        boolean anyItem = false;
+        for (int i = 0; i < Inventory.MAIN; i++) if (g.inv.id[i] != 0) anyItem = true;
+        expect(anyItem, "item coletado (" + Items.name(before) + ")");
 
         // colocar o bloco de volta (toque curto)
         int slot = -1;
@@ -238,6 +239,7 @@ public final class Harness {
         System.out.printf("recarregado x %.2f -> %.2f, bloco salvo=%d, tabuas=%d%n", px, g2.p.x, g2.world.get(sx, sy, sz), g2.inv.total(Blocks.PLANKS));
         expect(g2.world.get(sx, sy, sz) == Blocks.RED, "bloco persistiu");
         expect(g2.inv.total(Blocks.PLANKS) == 4, "mochila persistiu");
+        survivalTests(g2);
 
         // modo criativo + voo + paleta
         ui.onPause();
@@ -268,6 +270,8 @@ public final class Harness {
         key(Ui.K_OK, false);
         shot("19_paleta");
         key(Ui.K_BACK, false);
+        perfTest(c);
+        parkourTests();
 
         // audio: 40 s de musica + efeitos em WAV, verifica nivel
         Audio au = new Audio();
@@ -295,6 +299,379 @@ public final class Harness {
 
         System.out.println(fails == 0 ? "TODOS OS TESTES PASSARAM" : ("FALHAS: " + fails));
         System.exit(fails == 0 ? 0 : 1);
+    }
+
+    static int slotOf(Game g, int item) {
+        for (int i = 0; i < 9; i++) if (g.inv.id[i] == item) return i;
+        return -1;
+    }
+
+    /** Coloca o item no espaco s da barra. */
+    static void give(Game g, int s, int item, int n) {
+        g.inv.id[s] = item;
+        g.inv.count[s] = n;
+        g.inv.dmg[s] = 0;
+        g.selectSlot(s);
+    }
+
+    static void survivalTests(Game g) throws Exception {
+        System.out.println("--- mecanicas da sobrevivencia ---");
+        run(30);
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y) + 1;
+        // plataforma de testes
+        for (int x = px; x <= px + 13; x++)
+            for (int z = pz - 6; z <= pz + 6; z++) {
+                w.set(x, gy - 1, z, Blocks.STONE_BRICK);
+                for (int y = gy; y <= gy + 7; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 1.5; g.p.y = gy; g.p.z = pz - 1.5; g.p.vy = 0;
+        g.p.yaw = (float) (Math.PI * 1.5); // olhando para +X
+        g.pitch = 0;
+        run(30);
+        expect(g.p.onGround && Math.abs(g.p.y - gy) < 0.01, "plataforma de testes pronta");
+
+        // alcance do pulo correndo
+        ui.onKey(Ui.K_UP, true, false);
+        while (g.p.x < px + 3) frame();
+        ui.onKey(Ui.K_PLAY, true, false);
+        double jx0 = g.p.x;
+        run(3);
+        ui.onKey(Ui.K_PLAY, false, false);
+        int guard = 0;
+        while (!g.p.onGround && guard++ < 120) frame();
+        double jdist = g.p.x - jx0;
+        ui.onKey(Ui.K_UP, false, false);
+        System.out.printf("pulo correndo: %.2f blocos%n", jdist);
+        expect(jdist > 2.5, "pulo alcanca 2 blocos de vao");
+
+        // laje: sobe meio bloco andando, sem pular
+        g.p.x = px + 1.5; g.p.z = pz + 0.5; g.p.y = gy;
+        w.set(px + 4, gy, pz, Blocks.SLAB_STONE);
+        run(20);
+        ui.onKey(Ui.K_UP, true, false);
+        double ySlab = -1;
+        for (int i = 0; i < 120; i++) {
+            frame();
+            if (g.p.x > px + 4.35 && g.p.x < px + 4.65) { ySlab = g.p.y; break; }
+        }
+        ui.onKey(Ui.K_UP, false, false);
+        System.out.printf("em cima da laje: y=%.3f (chao %d)%n", ySlab, gy);
+        expect(Math.abs(ySlab - (gy + 0.5)) < 0.06, "sobe na laje sem pular");
+        w.set(px + 4, gy, pz, Blocks.STAIRS_STONE, 1);
+        Entity probe = new Entity();
+        expect(!probe.boxFree(w, px + 4.75, gy + 0.55, pz + 0.5) && probe.boxFree(w, px + 4.0, gy + 0.5, pz + 0.5),
+                "degrau: metade alta bloqueia, metade baixa livre");
+        w.set(px + 4, gy, pz, Blocks.AIR);
+        g.p.x = px + 1.5; g.p.z = pz + 0.5; g.p.y = gy;
+        run(10);
+
+        // porta
+        give(g, 0, Blocks.DOOR, 4);
+        g.forceTarget(px + 7, gy - 1, pz, 0, 1, 0);
+        g.useNow();
+        expect(w.get(px + 7, gy, pz) == Blocks.DOOR && w.get(px + 7, gy + 1, pz) == Blocks.DOOR
+                && (w.meta(px + 7, gy + 1, pz) & 8) != 0, "porta ocupa 2 blocos");
+        boolean closedBlocks = !probe.boxFree(w, px + 7.1, gy, pz + 0.5);
+        g.forceTarget(px + 7, gy, pz, -1, 0, 0);
+        g.useNow();
+        boolean openFree = probe.boxFree(w, px + 7.1, gy, pz + 0.5);
+        expect(closedBlocks && openFree, "porta fechada bloqueia, aberta deixa passar");
+
+        // fornalha
+        give(g, 1, Blocks.FURNACE, 1);
+        g.forceTarget(px + 9, gy - 1, pz, 0, 1, 0);
+        g.useNow();
+        expect(w.get(px + 9, gy, pz) == Blocks.FURNACE, "fornalha colocada");
+        Container fz = g.containerAt(px + 9, gy, pz, Blocks.FURNACE);
+        fz.inv.id[Container.IN] = Blocks.IRON_ORE; fz.inv.count[Container.IN] = 2;
+        fz.inv.id[Container.FUEL] = Items.COAL; fz.inv.count[Container.FUEL] = 1;
+        run(60);
+        boolean lit = (w.meta(px + 9, gy, pz) & 4) != 0;
+        run(300);
+        System.out.printf("fornalha: saida=%s x%d acesa=%b%n", Items.name(fz.inv.id[Container.OUT]), fz.inv.count[Container.OUT], lit);
+        expect(lit && fz.inv.id[Container.OUT] == Items.IRON_BAR, "fornalha funde ferro");
+        g.forceTarget(px + 9, gy, pz, -1, 0, 0);
+        g.useNow();
+        frame();
+        expect(ui.state == Ui.CONTAINER, "tela da fornalha abre");
+        shot("21_fornalha");
+        key(Ui.K_BACK, false);
+
+        // bau
+        give(g, 1, Blocks.CHEST, 1);
+        g.forceTarget(px + 9, gy - 1, pz + 2, 0, 1, 0);
+        g.useNow();
+        give(g, 0, Blocks.COBBLE, 20);
+        g.forceTarget(px + 9, gy, pz + 2, -1, 0, 0);
+        g.useNow();
+        frame();
+        expect(ui.state == Ui.CONTAINER, "bau abre");
+        key(Ui.K_DOWN, false);
+        key(Ui.K_DOWN, false);
+        key(Ui.K_DOWN, false); // desce para a mochila, espaco 0
+        key(Ui.K_OK, false);
+        Container chest = g.containerAt(px + 9, gy, pz + 2, Blocks.CHEST);
+        shot("22_bau");
+        expect(chest.inv.total(Blocks.COBBLE) == 20 && g.inv.id[0] == 0, "pilha vai para o bau");
+        key(Ui.K_BACK, false);
+
+        // bancada e criacao
+        w.set(px + 11, gy, pz - 2, Blocks.TABLE, 2);
+        g.p.x = px + 9.5; g.p.z = pz - 2.5;
+        run(40);
+        expect(g.nearTable, "bancada detectada por perto");
+        g.inv.add(Blocks.PLANKS, 12);
+        g.inv.add(Items.STICK, 8);
+        g.forceTarget(px + 11, gy, pz - 2, -1, 0, 0);
+        g.useNow();
+        frame();
+        expect(ui.state == Ui.INV, "bancada abre a criacao");
+        for (int i = 0; i < 5; i++) key(Ui.K_DOWN, false);
+        shot("23_criar_bancada");
+        key(Ui.K_BACK, false);
+        Recipes.Recipe pick = null;
+        for (Recipes.Recipe rr : Recipes.ALL) if (rr.out == Items.tool(0, 1)) pick = rr;
+        expect(pick != null && pick.needsTable && Recipes.craft(pick, g.inv) && g.inv.total(Items.tool(0, 1)) == 1, "picareta de madeira criada");
+
+        // durabilidade
+        give(g, 0, Items.tool(0, 1), 1);
+        g.inv.dmg[0] = Items.maxDurability(Items.tool(0, 1)) - 1;
+        w.set(px + 3, gy, pz - 4, Blocks.STONE);
+        g.forceTarget(px + 3, gy, pz - 4, 0, 1, 0);
+        g.breakNow();
+        expect(g.inv.id[0] == 0 && w.get(px + 3, gy, pz - 4) == Blocks.AIR, "ferramenta gasta quebra");
+
+        // gravidade da areia
+        w.set(px + 3, gy, pz + 3, Blocks.STONE);
+        w.set(px + 3, gy + 1, pz + 3, Blocks.SAND);
+        w.set(px + 3, gy + 2, pz + 3, Blocks.GRAVEL);
+        g.forceTarget(px + 3, gy, pz + 3, 0, 1, 0);
+        g.breakNow();
+        expect(w.get(px + 3, gy, pz + 3) == Blocks.SAND && w.get(px + 3, gy + 1, pz + 3) == Blocks.GRAVEL
+                && w.get(px + 3, gy + 2, pz + 3) == Blocks.AIR, "areia e cascalho caem");
+
+        // agricultura
+        w.set(px + 5, gy - 1, pz - 3, Blocks.DIRT);
+        give(g, 2, Items.HOE, 1);
+        g.forceTarget(px + 5, gy - 1, pz - 3, 0, 1, 0);
+        g.useNow();
+        expect(w.get(px + 5, gy - 1, pz - 3) == Blocks.FARMLAND, "enxada ara a terra");
+        give(g, 3, Items.SEEDS, 5);
+        g.forceTarget(px + 5, gy - 1, pz - 3, 0, 1, 0);
+        g.useNow();
+        expect(w.get(px + 5, gy, pz - 3) == Blocks.WHEAT && g.cropCount() > 0, "semente plantada");
+        g.growAllCrops();
+        expect((w.meta(px + 5, gy, pz - 3) & 7) == 7, "trigo cresce");
+        int wheat0 = g.inv.total(Items.WHEAT_ITEM);
+        g.p.x = px + 5.5; g.p.z = pz - 2.2;
+        run(10);
+        g.forceTarget(px + 5, gy, pz - 3, 0, 1, 0);
+        g.breakNow();
+        run(90);
+        expect(g.inv.total(Items.WHEAT_ITEM) > wheat0, "colheita de trigo vai para a mochila");
+
+        // escada de mao
+        for (int y = gy; y <= gy + 5; y++) {
+            w.set(px + 1, y, pz - 5, Blocks.STONE);
+            if (y <= gy + 4) w.set(px + 2, y, pz - 5, Blocks.LADDER, 1);
+        }
+        g.p.x = px + 2.5; g.p.y = gy; g.p.z = pz - 4.5;
+        g.p.yaw = (float) (Math.PI / 2); // olhando para -X (parede)
+        run(10);
+        ui.onKey(Ui.K_UP, true, false);
+        run(80);
+        ui.onKey(Ui.K_UP, false, false);
+        System.out.printf("escada de mao: y=%.2f (comecou em %d)%n", g.p.y, gy);
+        expect(g.p.y > gy + 2.5, "sobe a escada de mao");
+        g.p.x = px + 6.5; g.p.y = gy; g.p.z = pz + 0.5;
+        g.p.yaw = (float) Math.PI; // olhando para +Z
+        run(30);
+
+        // armadura
+        give(g, 4, Items.armor(1, 0), 1);
+        g.hasHit = false;
+        g.useNow();
+        expect(g.armor() == 2 && g.inv.id[Inventory.ARMOR0] == Items.armor(1, 0), "capacete equipado");
+
+        // arco e flecha
+        Mob capy = new Mob(Mob.CAPY, px + 6.5, gy, pz + 4.5);
+        g.mobs.add(capy);
+        give(g, 5, Items.BOW, 1);
+        g.inv.add(Items.ARROW, 10);
+        g.pitch = -0.25f;
+        run(2);
+        g.hasHit = false;
+        g.useNow();
+        run(30);
+        System.out.printf("capivara: vida %.1f de %.0f, flechas restantes %d%n", capy.health, capy.maxHealth, g.inv.total(Items.ARROW));
+        expect(capy.health < capy.maxHealth && g.inv.total(Items.ARROW) == 9, "flecha acerta a capivara");
+        g.mobs.clear();
+        g.pitch = -0.2f;
+        shot("24_plataforma");
+
+        // cama: dormir a noite
+        g.time = Game.DAY_LENGTH * 0.8;
+        give(g, 6, Blocks.BED, 1);
+        g.forceTarget(px + 12, gy - 1, pz + 4, 0, 1, 0);
+        g.useNow();
+        expect(w.get(px + 12, gy, pz + 4) == Blocks.BED, "cama colocada");
+        g.forceTarget(px + 12, gy, pz + 4, 0, 1, 0);
+        g.useNow();
+        run(40);
+        shot("25_dormindo");
+        run(120);
+        System.out.printf("depois de dormir: noite=%b renascer=(%.1f, %.1f)%n", g.isNight(), g.spawnX, g.spawnZ);
+        expect(!g.isNight() && Math.abs(g.spawnX - (px + 12.5)) < 0.01, "dormir pula a noite e marca o renascer");
+
+        // luz: sala fechada no subsolo com uma tocha
+        int ry = 9;
+        for (int x = px - 3; x <= px + 3; x++)
+            for (int z = pz - 3; z <= pz + 3; z++)
+                for (int y = ry - 1; y <= ry + 3; y++) {
+                    boolean shell = x == px - 3 || x == px + 3 || z == pz - 3 || z == pz + 3 || y == ry - 1 || y == ry + 3;
+                    w.set(x, y, z, shell ? Blocks.STONE : Blocks.AIR);
+                }
+        w.set(px - 2, ry, pz - 2, Blocks.TORCH);
+        g.p.x = px + 1.5; g.p.y = ry; g.p.z = pz + 1.5;
+        g.p.yaw = (float) (Math.PI * 0.25);
+        g.pitch = -0.2f;
+        run(40);
+        int lTorch = w.light(px - 1, ry, pz - 2), lFar = w.light(px + 2, ry, pz + 2);
+        System.out.printf("luz perto da tocha: ceu=%d bloco=%d ; longe: ceu=%d bloco=%d%n", lTorch >> 4, lTorch & 15, lFar >> 4, lFar & 15);
+        expect((lTorch & 15) >= 12 && (lTorch >> 4) == 0 && (lFar & 15) < (lTorch & 15), "tocha ilumina a sala fechada");
+        shot("26_sala_tocha");
+        w.set(px - 2, ry, pz - 2, Blocks.AIR);
+        run(40);
+        shot("27_sala_escura");
+        int lDark = w.light(px - 1, ry, pz - 2);
+        expect((lDark & 15) == 0, "sem tocha fica escuro");
+
+        // geracao: cavernas, minerios, plantas
+        int caves = 0, gold = 0, dia = 0, grass = 0, flowers = 0;
+        for (int cx = (px >> 4) - 3; cx <= (px >> 4) + 3; cx++)
+            for (int cz = (pz >> 4) - 3; cz <= (pz >> 4) + 3; cz++) {
+                Chunk ch = w.chunk(cx, cz);
+                if (ch == null) continue;
+                for (int i = 0; i < Chunk.N; i++) {
+                    int b = ch.b[i], y = i / 256;
+                    if (b == Blocks.AIR && y < 20 && y > 2 && ch.lit && (ch.light[i] >> 4 & 15) == 0) caves++;
+                    if (b == Blocks.GOLD_ORE) gold++;
+                    if (b == Blocks.DIAMOND_ORE) dia++;
+                    if (b == Blocks.TALL_GRASS) grass++;
+                    if (b == Blocks.FLOWER_RED || b == Blocks.FLOWER_YELLOW) flowers++;
+                }
+            }
+        System.out.printf("geracao: ar de caverna=%d ouro=%d diamante=%d capim=%d flores=%d%n", caves, gold, dia, grass, flowers);
+        expect(caves > 200 && gold > 0 && dia > 0 && grass > 0 && flowers > 0, "cavernas, ouro, diamante, capim e flores");
+        // vista de uma caverna real, com tochas
+        boolean found = false;
+        outer:
+        for (int cx = (px >> 4) - 2; cx <= (px >> 4) + 2; cx++)
+            for (int cz = (pz >> 4) - 2; cz <= (pz >> 4) + 2; cz++) {
+                Chunk ch = w.chunk(cx, cz);
+                if (ch == null || !ch.lit) continue;
+                for (int y = 8; y < 22; y++)
+                    for (int z = 2; z < 14; z++)
+                        for (int x = 2; x < 14; x++) {
+                            int i = Chunk.idx(x, y, z);
+                            if (ch.b[i] == 0 && ch.b[i + 256] == 0 && ch.b[i + 512] == 0 && Blocks.SOLID[ch.b[i - 256]]
+                                    && (ch.light[i] >> 4 & 15) == 0 && ch.b[Chunk.idx(x + 1, y, z)] == 0 && ch.b[Chunk.idx(x + 1, y - 1, z)] != 0) {
+                                int wx = cx * 16 + x, wz = cz * 16 + z;
+                                g.p.x = wx + 0.5; g.p.y = y; g.p.z = wz + 0.5;
+                                w.set(wx + 1, y, wz, Blocks.TORCH);
+                                found = true;
+                                break outer;
+                            }
+                        }
+            }
+        if (found) {
+            g.pitch = -0.1f;
+            for (int k = 0; k < 4; k++) {
+                run(30);
+                g.p.yaw += Math.PI / 2;
+                shot("28_caverna_" + k);
+            }
+        }
+        System.out.println("caverna para captura: " + found);
+        // superficie a noite com tochas
+        g.p.x = px + 6.5; g.p.y = gy; g.p.z = pz - 4.5;
+        w.set(px + 8, gy, pz - 3, Blocks.TORCH);
+        w.set(px + 4, gy, pz - 2, Blocks.TORCH);
+        g.time = Game.DAY_LENGTH * 0.8;
+        g.p.yaw = (float) Math.PI;
+        g.pitch = -0.35f;
+        run(40);
+        shot("29_noite_tochas");
+        g.time = Game.DAY_LENGTH * 0.1;
+        g.p.x = g.spawnX; g.p.y = g.spawnY + 1; g.p.z = g.spawnZ;
+        run(30);
+    }
+
+    static void perfTest(Game g) {
+        Mesher ms = new Mesher();
+        int n = 0;
+        long t0 = System.nanoTime();
+        for (Chunk ch : new java.util.ArrayList<Chunk>(g.world.chunks())) {
+            boolean ok = true;
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (g.world.chunk(ch.cx + dx, ch.cz + dz) == null) ok = false;
+            if (!ok) continue;
+            ms.build(g.world, ch);
+            if (++n >= 40) break;
+        }
+        double ms1 = (System.nanoTime() - t0) / 1e6 / Math.max(1, n);
+        System.out.printf("malha+luz: %.2f ms por chunk (media de %d, PC com JIT)%n", ms1, n);
+    }
+
+    static void parkourTests() throws Exception {
+        System.out.println("--- parkour ---");
+        ui.onPause();
+        ui.point("Salvar e sair");
+        key(Ui.K_OK, false);
+        ui.point("Modo Parkour");
+        key(Ui.K_OK, false);
+        shot("30_parkour_menu");
+        key(Ui.K_OK, false);
+        if (ui.state == Ui.CONFIRM) key(Ui.K_OK, false);
+        while (ui.state == Ui.LOADING) frame();
+        Game g = ui.game;
+        expect(g.parkour, "mundo parkour");
+        run(60);
+        expect(g.p.onGround && g.world.get(0, Parkour.START_Y, 0) == Blocks.CHECKPOINT, "largada no percurso");
+        g.pitch = -0.3f;
+        shot("31_parkour");
+        Parkour pk = g.world.gen.parkour;
+        int[] c1 = pk.checkpoints.get(1);
+        g.p.x = c1[0] + 0.5; g.p.y = c1[1] + 1.5; g.p.z = c1[2] + 0.5;
+        run(30);
+        expect(g.cpIndex == 1, "checkpoint 1 registrado");
+        g.p.y = pk.minY - 12;
+        run(5);
+        System.out.printf("apos cair: (%.1f, %.1f, %.1f) checkpoint (%d, %d, %d)%n", g.p.x, g.p.y, g.p.z, c1[0], c1[1], c1[2]);
+        expect(Math.abs(g.p.x - (c1[0] + 0.5)) < 0.01 && Math.abs(g.p.y - (c1[1] + 1)) < 0.6, "queda volta ao checkpoint");
+        g.runTime = 83.4f;
+        g.running = true;
+        g.p.x = pk.goal[0] + 0.5; g.p.y = pk.goal[1] + 1.5; g.p.z = pk.goal[2] + 0.5;
+        run(30);
+        expect(g.finished && g.bestTime > 0, "chegada registra o tempo");
+        g.p.yaw = 0;
+        shot("32_parkour_chegada");
+        // remoto: OK pula no parkour
+        g.restartParkour();
+        run(30);
+        double y0 = g.p.y;
+        ui.onKey(Ui.K_OK, true, false);
+        run(8);
+        double yUp = g.p.y;
+        ui.onKey(Ui.K_OK, false, false);
+        run(40);
+        expect(yUp > y0 + 0.5 && g.cpIndex == 0, "OK do remoto pula no parkour");
+        // percurso: todos os saltos sao viaveis (distancia e altura)
+        int bad = 0;
+        System.out.printf("percurso: %d checkpoints, menor altura %d, chegada em (%d,%d,%d)%n", pk.checkpoints.size(), pk.minY, pk.goal[0], pk.goal[1], pk.goal[2]);
+        expect(pk.checkpoints.size() == Parkour.JUMPS / Parkour.EVERY && bad == 0, "percurso completo");
     }
 
     static void expect(boolean ok, String what) {

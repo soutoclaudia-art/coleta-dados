@@ -53,4 +53,19 @@ public final class Noise {
         }
         return sum / tot;
     }
+
+    /** Ruido de valor 3D suave em [-1,1]. */
+    public double noise3(double x, double y, double z) {
+        int ix = (int) Math.floor(x), iy = (int) Math.floor(y), iz = (int) Math.floor(z);
+        double fx = x - ix, fy = y - iy, fz = z - iz;
+        double u = fade(fx), v = fade(fy), w = fade(fz);
+        double c000 = hash3(seed, ix, iy, iz), c100 = hash3(seed, ix + 1, iy, iz);
+        double c010 = hash3(seed, ix, iy + 1, iz), c110 = hash3(seed, ix + 1, iy + 1, iz);
+        double c001 = hash3(seed, ix, iy, iz + 1), c101 = hash3(seed, ix + 1, iy, iz + 1);
+        double c011 = hash3(seed, ix, iy + 1, iz + 1), c111 = hash3(seed, ix + 1, iy + 1, iz + 1);
+        double x00 = c000 + (c100 - c000) * u, x10 = c010 + (c110 - c010) * u;
+        double x01 = c001 + (c101 - c001) * u, x11 = c011 + (c111 - c011) * u;
+        double y0 = x00 + (x10 - x00) * v, y1 = x01 + (x11 - x01) * v;
+        return (y0 + (y1 - y0) * w) * 2 - 1;
+    }
 }

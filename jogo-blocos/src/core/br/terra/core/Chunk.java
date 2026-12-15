@@ -1,10 +1,14 @@
 package br.terra.core;
 
-/** Coluna de 16x64x16 blocos. */
+/** Coluna de 16x64x16 blocos, com metadado (orientacao, estagio...) e luz calculada. */
 public final class Chunk {
-    public static final int W = 16, H = 64;
+    public static final int W = 16, H = 64, N = W * W * H;
     public final int cx, cz;
-    public final byte[] b = new byte[W * W * H];
+    public final byte[] b = new byte[N];
+    public final byte[] m = new byte[N];
+    /** Luz (ceu<<4 | bloco) calculada no ultimo meshing; usada por criaturas e itens. */
+    public final byte[] light = new byte[N];
+    public boolean lit;
     public int maxY;
     public boolean modified;
     public boolean meshDirty = true;
@@ -22,8 +26,14 @@ public final class Chunk {
 
     public int get(int x, int y, int z) { return b[(y * W + z) * W + x]; }
 
-    public void set(int x, int y, int z, int id) {
-        b[(y * W + z) * W + x] = (byte) id;
+    public int meta(int x, int y, int z) { return m[(y * W + z) * W + x] & 255; }
+
+    public void set(int x, int y, int z, int id) { set(x, y, z, id, 0); }
+
+    public void set(int x, int y, int z, int id, int meta) {
+        int i = (y * W + z) * W + x;
+        b[i] = (byte) id;
+        m[i] = (byte) meta;
         if (id != 0 && y > maxY) maxY = y;
     }
 
