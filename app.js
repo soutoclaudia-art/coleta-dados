@@ -51,7 +51,7 @@ const SVG = { cam: '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5
   mic: '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/>', imp: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', pes: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6"/>', pin: '<path d="M12 21s-7-6.4-7-11a7 7 0 0 1 14 0c0 4.6-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>' };
 function ico(n) { const sp = document.createElement('span'); sp.className = 'ic'; sp.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SVG[n]}</svg>`; return sp; }
 function comIco(el, n, txt) { el.textContent = ''; el.append(ico(n), document.createTextNode(txt)); return el; }
-function toast(t, ms = 2500) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms); }
+function toast(t, ms = 1800) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms); }
 function confirma(txt, sim, nao) { return new Promise(r => { $('#confTxt').textContent = txt; $('#confSim').textContent = sim || 'Confirmar'; $('#confNao').textContent = nao || 'Cancelar'; $('#mConf').classList.add('show');
   $('#confSim').onclick = () => { $('#mConf').classList.remove('show'); r(true); };
   $('#confNao').onclick = () => { $('#mConf').classList.remove('show'); r(false); }; }); }
@@ -187,11 +187,13 @@ async function atualizaBarra() {
   const AV = $('#alerta'); AV.textContent = '';
   if (n && horas >= 6) { const por = {}; its.filter(i => !i.enviado).forEach(i => { por[i.ocId] = (por[i.ocId] || 0) + 1; });
     const onde = Object.entries(por).map(([id, k]) => { const o = ocs.find(x => x.id === id); return `${o ? nomePasta(o) : id}: ${k}`; }).join('; ');
-    AV.textContent = `Atenção: ${its.filter(i => !i.enviado).length} foto(s)/áudio(s) no celular há ${horas} h sem ir para o Drive${onde ? ' (' + onde + ')' : ''}. Se o celular for limpo, eles se perdem. Toque em "Enviar ao Drive" quando tiver sinal.`; }
-  else if (n && n === nLixo && syncEstado === 'falhou') AV.textContent = `Só falta apagar ${nLixo} arquivo(s) no Drive (você excluiu "do Drive também"). Toque em "Entrar e enviar" quando tiver sinal.`;
-  else if (n && syncEstado === 'falhou') AV.textContent = 'Tudo salvo no celular. Para mandar ao Drive, toque em "Entrar e enviar" quando tiver sinal.';
-  AV.classList.toggle('hide', !AV.textContent);
-  if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Enviar ao Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && (syncEstado === 'falhou' || horas >= 6)); }
+    AV.textContent = `Atenção: ${its.filter(i => !i.enviado).length} foto(s)/áudio(s) no celular há ${horas} h sem ir para o Drive${onde ? ' (' + onde + ')' : ''}. Se o celular for limpo, eles se perdem. Toque em "Enviar" quando tiver sinal.`; }
+  else if (n && n === nLixo && syncEstado === 'falhou') AV.textContent = `Falta apagar ${nLixo} arquivo(s) no Drive.`;
+  else if (n && syncEstado === 'falhou') AV.textContent = 'Salvo no celular. Falta enviar ao Drive.';
+  AV.classList.toggle('fino', !(n && horas >= 6)); AV.classList.toggle('hide', !AV.textContent);
+  { const ts = $('#tSync'); if (ts) { const N = $('#tSyncN'); N.textContent = n; N.classList.toggle('v', n > 0); ts.classList.toggle('alerta', !!n && horas >= 6);
+    if (!sincronizando) $('#tSyncL').textContent = !n ? 'Enviado' : syncEstado === 'falhou' ? 'Entrar' : 'Enviar'; } }
+  if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Enviar ao Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && horas >= 6); }
 }
 
 // versão nova do app: só recarrega na tela inicial e sem nada em andamento (câmera, áudio, envio, foto salvando)
@@ -200,7 +202,7 @@ function tentaReload() { if (pendeReload && !gravando && !sincronizando && !cs &
 async function telaHome() {
   ocAtual = null; limpaUrls(); gpsStop(); fix = null; try { localStorage.removeItem('ocAberta'); } catch (e) {}
   tentaReload();
-  $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide'); $('#bInicio').classList.add('hide'); $('#abas').classList.add('hide'); $('#uenv').classList.remove('hide');
+  $('#vHome').classList.remove('hide'); $('#vOc').classList.add('hide'); $('#bBack').classList.add('hide'); $('#bInicio').classList.add('hide'); $('#abas').classList.add('hide'); $('.foot').classList.remove('emoc'); $('#uenv').classList.remove('hide');
   $('#ttl').textContent = 'COLETA DADOS';
   const ocs = (await all('ocorrencias')).sort((a, b) => b.criada.localeCompare(a.criada));
   const its = await all('itens'); const L = $('#lista'); L.textContent = '';
@@ -244,7 +246,7 @@ async function telaOc(id) {
   if (ocAtual && ocAtual.id === id) { try { await salvaCampos(); } catch (e) {} }
   limpaUrls();
   const o = await get('ocorrencias', id); if (!o) return telaHome(); ocAtual = o; if (!fix) { $('#gps').textContent = 'GPS só no toque'; $('#gps').className = 'pill'; } try { localStorage.setItem('ocAberta', id); } catch (e) {}
-  $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide'); $('#bInicio').classList.remove('hide'); $('#abas').classList.remove('hide'); $('#uenv').classList.add('hide');
+  $('#vHome').classList.add('hide'); $('#vOc').classList.remove('hide'); $('#bBack').classList.remove('hide'); $('#bInicio').classList.remove('hide'); $('#abas').classList.remove('hide'); $('.foot').classList.add('emoc'); $('#uenv').classList.add('hide');
   $('#iRot').value = o.rotulo || ''; $('#iObs').value = o.obs || ''; $('#iBr').value = o.br || ''; $('#iKm').value = o.km || ''; $('#iSent').value = o.sentido || ''; $('#iApoio').value = o.apoio || ''; $('#iCom').value = o.com || ''; $('#iHora').value = o.hora_fato || ''; $('#iMun').value = o.municipio || ''; mostraSugMun(o); if (o.gps_local && o.municipio_gps === undefined) municipioGps(o.gps_local.lat, o.gps_local.lon).then(async mu => { const x = await patchOc(o.id, { municipio_gps: mu }); const aqui = ocAtual && ocAtual.id === o.id; if (x && mu && !x.municipio && !(aqui && $('#iMun').value.trim())) { x.municipio = mu.nome; if (aqui) $('#iMun').value = mu.nome; x.dadosSujos = true; await put('ocorrencias', x); } if (ocAtual && ocAtual.id === o.id) { ocAtual = await get('ocorrencias', o.id); $('#iMun').value = ocAtual.municipio || ''; mostraSugMun(ocAtual); } }).catch(() => {}); $('#wCom').classList.toggle('hide', tipoDe(o) !== 'acidente'); $('#resp').textContent = 'Responsável: ' + (o.responsavel || cfg().responsavel || 'não definido') + ' (muda em Config.)'; chipsApoio(o);
   all('ocorrencias').then(os => { const dl = $('#dlApoio'); dl.textContent = ''; [...new Set(os.map(x => x.apoio).filter(Boolean))].forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); });
   const g = o.gps_local;
@@ -297,7 +299,7 @@ async function telaOc(id) {
   { const dl = $('#dlDest'); dl.textContent = ''; JSON.parse(localStorage.getItem('destinos') || '[]').forEach(v => { const op = document.createElement('option'); op.value = v; dl.append(op); }); }
   const AMR = $('#amarr'); AMR.textContent = ''; if (tipoDe(o) === 'acidente') { AMR.append(cardAmarracao(o, its)); }
   { const ac = tipoDe(o) === 'acidente', fl0 = faltando(o, its), soma = f => fl0.filter(f).reduce((n, x) => n + x.f.length, 0);
-    $('#abas [data-a="amarr"]').classList.toggle('hide', !ac); $('#lPess').textContent = 'Pessoas'; $('#tPess').textContent = ac ? 'Pessoas fora dos veículos' : 'Pessoas'; $('#abas').style.gridTemplateColumns = `repeat(${ac ? 5 : 4},1fr)`;
+    $('#abas [data-a="amarr"]').classList.toggle('hide', !ac); $('#lPess').textContent = 'Pessoas'; $('#tPess').textContent = ac ? 'Pessoas fora dos veículos' : 'Pessoas'; $('#abas').style.gridTemplateColumns = `repeat(${ac ? 6 : 5},auto)`;
     const bd = { local: soma(x => x.id === 'Local'), veic: soma(x => /^V\d/.test(x.id)), pess: soma(x => x.id !== 'Local' && !/^V\d/.test(x.id)) };
     document.querySelectorAll('#abas button').forEach(b => { const i = b.querySelector('i'), v = bd[b.dataset.a] || 0; i.textContent = v; i.classList.toggle('v', v > 0); });
     mostraAba(o.id); }
@@ -305,7 +307,7 @@ async function telaOc(id) {
   const AV = $('#avisos'); AV.textContent = '';
   const fl = faltando(o, its);
   if (fl.length) { const ag = {}; fl.forEach(x => (ag[x.id] = ag[x.id] || []).push(...x.f));
-    const t = document.createElement('summary'); t.textContent = `⚠ Pendências: ${fl.reduce((n, x) => n + x.f.length, 0)} foto(s) faltando (toque para ver; não obrigatório)`; AV.append(t);
+    const t = document.createElement('summary'); t.textContent = `⚠ ${fl.reduce((n, x) => n + x.f.length, 0)} foto(s) faltando (toque para ver)`; AV.append(t);
     for (const [k, v] of Object.entries(ag)) { const d = document.createElement('div'); d.textContent = `${k}: ${v.join(', ')}`; d.style.cursor = 'pointer'; d.style.minHeight = '40px';
       if (k !== 'Local') { d.textContent += '  ›'; d.onclick = () => { abaAtual[o.id] = /^V\d/.test(k) ? 'veic' : 'pess'; vAberto[o.id] = k; telaOc(o.id); scrollTo(0, 0); }; } AV.append(d); }
     AV.classList.remove('hide'); } else AV.classList.add('hide');
@@ -403,7 +405,7 @@ function mostraSugMun(o) {
 function mostraSugKm(o) {
   const el = $('#kmSug'); el.textContent = '';
   const g = o.gps_local || fixAtual(); const sug = g && sugereKm(g.lat, g.lon);
-  if (!baseKm) { el.classList.remove('hide'); const b = document.createElement('button'); b.className = 'lnk'; b.textContent = 'Baixar base de km do DNIT (BR-101 e BR-282/SC) para sugerir o km pelo GPS'; b.onclick = () => baixaBaseKm(false); el.append(b); return; }
+  if (!baseKm) { el.classList.remove('hide'); const b = document.createElement('button'); b.className = 'lnk'; b.className = 'lnk base'; b.textContent = 'Baixar base de km (sugere o km pelo GPS)'; b.onclick = () => baixaBaseKm(false); el.append(b); return; }
   if (!sug || sug.dist > 500) { el.classList.remove('hide'); el.textContent = g ? 'Fora da BR-101/BR-282 em SC (ou a mais de 500 m do eixo): preencha manualmente.' : 'Sem GPS ainda para sugerir o km.'; return; }
   let sent = sentidoPorRumo(sug, fix && fix.velocidade_kmh > 10 ? fix.rumo : null), pelo = 'movimento';
   if (!sent && sug.dist >= Math.max(3, (g && g.precisao_m) || 10)) { sent = sug.lado; pelo = 'lado da pista'; }
@@ -919,7 +921,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v72', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v73', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
@@ -1000,7 +1002,7 @@ let syncEstado = '';
 async function sincroniza(auto) {
   if (sincronizando) return; await salvaCampos();
   if (!navigator.onLine) { if (!auto) toast('Sem sinal. Tudo continua salvo no celular.'); return; }
-  sincronizando = true; const b = $('#bSync'); b.disabled = true;
+  sincronizando = true; const b = $('#bSync'); b.disabled = true; if ($('#tSyncL')) $('#tSyncL').textContent = 'Enviando';
   try {
     b.textContent = 'Entrando no Google…'; await pedeToken(auto);
     const mae = await pastaMae();
@@ -1039,7 +1041,7 @@ async function sincroniza(auto) {
         const g = await get('ocorrencias', o.id); await patchOc(o.id, { dadosId, mdId, dadosSujos: !g || g.rev !== rv });
       } catch (e) { if (/expirou, toque/.test(e.message)) throw e; falhas++; }
     }
-    if (falhas) toast(`${n - falhas} enviado(s); ${falhas} não foi(ram) (sinal fraco?). Toque em "Enviar ao Drive" de novo.`, 6000);
+    if (falhas) toast(`${n - falhas} enviado(s); ${falhas} não foi(ram) (sinal fraco?). Toque em "Enviar" de novo.`, 6000);
     else if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
     { const dl = +(localStorage.getItem('limpaDias') || 0); if (dl > 0) await liberaEspaco(dl); }
   } catch (e) { syncEstado = 'falhou'; if (!auto) toast(e.message || String(e), 5000); }
@@ -1145,7 +1147,7 @@ $('#csDisp').onclick = () => {
 /* ---------- eventos ---------- */
 $('#bZip').onclick = exportaZip;
 $('#bInicio').onclick = () => $('#bBack').click();
-document.querySelectorAll('#abas button').forEach(b => b.onclick = () => { if (!ocAtual) return; abaAtual[ocAtual.id] = b.dataset.a; mostraAba(ocAtual.id); scrollTo(0, 0); });
+document.querySelectorAll('#abas button').forEach(b => b.onclick = () => { if (b.dataset.a === 'enviar') { if (!sincronizando) sincroniza(false); return; } if (!ocAtual) return; $('#toast').style.display = 'none'; abaAtual[ocAtual.id] = b.dataset.a; mostraAba(ocAtual.id); scrollTo(0, 0); });
 $('#bFotosCel').onclick = async () => { if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id);
   const fs = (await itensDe(o.id)).filter(i => i.mime.startsWith('image/') && !i.limpo && !i.importado);
   if (!fs.length) return toast('Nenhuma foto tirada pelo app nesta ocorrência');

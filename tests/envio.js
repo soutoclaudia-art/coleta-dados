@@ -23,15 +23,15 @@ const ok=(c,m)=>console.log((c?'OK   ':'FALHA ')+m);
  await p.click('.veic .slotw >> nth=0 >> .slot'); await p.setInputFiles('#fCam',F); await p.waitForTimeout(900);
  await p.click('.veic .slotw >> nth=1 >> .slot'); await p.setInputFiles('#fCam',F); await p.waitForTimeout(900);
  await p.click('.veic .slotw >> nth=2 >> .slot'); await p.setInputFiles('#fCam',F); await p.waitForTimeout(900);
- await p.evaluate(()=>localStorage.setItem('jaEntrou','1')); await p.click('#bSync'); await p.waitForTimeout(4000);
+ await p.evaluate(()=>localStorage.setItem('jaEntrou','1')); await p.click(await p.isVisible('#bSync') ? '#bSync' : '#tSync'); await p.waitForTimeout(4000);
  const t1=await p.textContent('#toast');
  ok(enviados.some(x=>x.startsWith('V1_frente'))&&enviados.some(x=>x.startsWith('V1_lateral'))&&enviados.includes('dados.json')&&enviados.includes('resumo.md'),'2 falha da traseira não trava o resto nem o dados.json/resumo.md');
  ok(/não foi/.test(t1),'2 aviso de falha: '+t1);
- falha=null; await p.click('#bSync'); await p.waitForTimeout(3000);
+ falha=null; await p.click(await p.isVisible('#bSync') ? '#bSync' : '#tSync'); await p.waitForTimeout(3000);
  ok(enviados.some(x=>x.startsWith('V1_traseira')),'2 traseira vai na tentativa seguinte');
  // 3. pasta na lixeira
  const antes=enviados.length; lixo=true; await p.click('.veic .slotw >> nth=3 >> .slot'); await p.setInputFiles('#fCam',F); await p.waitForTimeout(900);
- await p.click('#bSync'); await p.waitForTimeout(4000); lixo=false;
+ await p.click(await p.isVisible('#bSync') ? '#bSync' : '#tSync'); await p.waitForTimeout(4000); lixo=false;
  const novos=enviados.slice(antes);
  ok(pastas.filter(x=>x.startsWith('ACIDENTE')).length===2 && novos.filter(x=>/^V1_/.test(x)).length===4,'3 pasta na lixeira: cria outra e reenvia as 4 fotos ('+novos.join(',')+')');
  // 1. girar com miniatura

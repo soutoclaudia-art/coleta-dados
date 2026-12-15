@@ -112,6 +112,9 @@ details.dobra>summary small{font-weight:600;font-size:14px;color:var(--mut)}
 details.avisos>summary{font-weight:800;cursor:pointer;min-height:40px;display:flex;align-items:center}
 details.avisos div{padding:4px 0;border-top:1px solid #e0c766}
 #alerta{background:#ffe1de;border-color:var(--bad);font-weight:700}
+#alerta.fino{background:#eef3fb;border:1px solid #c9d6ea;color:var(--top);font-weight:600;font-size:14px;padding:6px 10px;margin-bottom:8px}
+#avisos:not([open]){padding:4px 10px}#avisos:not([open])>summary{min-height:36px;font-size:14px}
+#kmSug .lnk.base{font-size:14px;padding:4px 0}
 /* amarração */
 .amdica{font-size:15px;color:var(--mut);margin:0 0 6px}
 .amcampo{display:block;margin:6px 0}.amcampo span{display:block;font-size:13px;color:var(--mut);margin-bottom:2px;font-weight:700}
@@ -139,7 +142,7 @@ details.avisos div{padding:4px 0;border-top:1px solid #e0c766}
 .sheet h4{margin:16px 0 4px;color:var(--top);font-size:17px}
 .sheet img,.sheet audio{width:100%;border-radius:10px;margin:8px 0}
 .sheet p{margin:6px 0;font-size:14px;color:var(--mut)}
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 160px);transform:translateX(-50%);background:#000;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;font-weight:600;display:none;z-index:30;max-width:92vw;border:2px solid var(--acc)}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 66px);transform:translateX(-50%);background:#000d;color:#fff;padding:7px 12px;border-radius:10px;font-size:14px;pointer-events:none;text-align:center;font-weight:600;display:none;z-index:30;max-width:92vw;border:2px solid var(--acc)}
 input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-height:50px;letter-spacing:.3em}
 .ck{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--ink);font-weight:600}.ck input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--top)}
 .seqb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:0 0 10px;border-radius:12px;border:2px solid var(--acc2);background:var(--acc);color:#000;font-size:16px;font-weight:800}
@@ -157,8 +160,11 @@ input[type=password]{width:100%;font-size:20px;padding:12px;border:2px solid var
 header{flex-wrap:wrap}
 .fbot{display:flex;gap:10px;max-width:720px;margin:0 auto}.foot .btn{margin:0;min-height:52px}#bInicio{flex:0 0 34%;max-width:200px}
 .foot{padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
-#abas{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;max-width:720px;margin:8px auto 0}
-#abas button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;border:0;border-radius:12px;background:transparent;color:var(--mut);font-size:12.5px;font-weight:800;padding:4px 0}
+#abas{display:grid;grid-template-columns:repeat(6,auto);justify-content:space-between;gap:0;max-width:720px;margin:8px auto 0}
+#abas button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;border:0;border-radius:12px;background:transparent;color:var(--mut);font-size:13px;font-weight:800;padding:4px 5px;letter-spacing:-.3px;white-space:nowrap}
+#abas #tSync{color:var(--top)}#abas #tSync.alerta{background:var(--bad);color:#fff}#abas #tSync .ic{color:inherit}
+#abas #tSync i{background:var(--top)}#abas #tSync.alerta i{background:#fff;color:var(--bad)}
+.foot.emoc .fbot{display:none}.foot.emoc #abas{margin-top:2px}
 #abas button .ic{width:26px;height:26px}
 #abas button.on{background:var(--top);color:#fff}#abas button.on .ic{color:var(--acc)}
 #abas b{font-weight:800;font-size:11.5px;letter-spacing:-.3px}
@@ -244,14 +250,14 @@ main{padding-bottom:calc(env(safe-area-inset-bottom) + 170px)}
   </section>
 </main>
 <div class="foot"><div class="fbot"><button class="btn sec hide" id="bInicio">Início</button><button class="btn dark" id="bSync">Enviar ao Drive</button></div>
-<nav id="abas" class="hide"><button data-a="local"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.4-7-11a7 7 0 0 1 14 0c0 4.6-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>Local<i></i></button><button data-a="veic"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM5 11h14"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg></span>Veículos<i></i></button><button data-a="pess"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6"/></svg></span><b id="lPess">Pessoas</b><i></i></button><button data-a="amarr"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16M4 20l12-10"/><circle cx="16" cy="10" r="2"/></svg></span>Amarração<i></i></button><button data-a="equipe"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.8 3.5-5.5 6.5-5.5s5.7 1.7 6.5 5.5M15.5 14.5c2.8 0 5 1.5 6 4.5"/></svg></span>Equipe<i></i></button></nav></div>
+<nav id="abas" class="hide"><button data-a="local"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.4-7-11a7 7 0 0 1 14 0c0 4.6-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>Local<i></i></button><button data-a="veic"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM5 11h14"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg></span>Veículos<i></i></button><button data-a="pess"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6"/></svg></span><b id="lPess">Pessoas</b><i></i></button><button data-a="amarr"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16M4 20l12-10"/><circle cx="16" cy="10" r="2"/></svg></span>Amarração<i></i></button><button data-a="equipe"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.8 3.5-5.5 6.5-5.5s5.7 1.7 6.5 5.5M15.5 14.5c2.8 0 5 1.5 6 4.5"/></svg></span>Equipe<i></i></button><button data-a="enviar" id="tSync"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5A3.8 3.8 0 0 1 17.5 18"/><path d="M12 12v8M9 15l3-3 3 3"/></svg></span><span id="tSyncL">Enviar</span><i id="tSyncN"></i></button></nav></div>
 
 <input type="file" id="fCam" accept="image/*" capture="environment" class="hide">
 <input type="file" id="fEsc" accept="image/*" multiple class="hide">
 <input type="file" id="fGal" accept="audio/*" multiple class="hide">
 
 <div class="modal" id="mCfg"><div class="sheet">
-  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 72</small></h3>
+  <h3 style="margin:0 0 6px">Configuração <small style="font-weight:400;color:var(--mut)">versão 73</small></h3>
   <p id="cArm" class="nota" style="font-weight:700"></p>
   <h4>Responsável</h4>
   <div class="pesl" style="grid-template-columns:1fr 7.5em"><input id="cRespN" placeholder="Nome" aria-label="Nome do responsável"><input id="cRespM" placeholder="Matrícula" inputmode="numeric" aria-label="Matrícula do responsável"></div>
