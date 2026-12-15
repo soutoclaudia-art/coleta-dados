@@ -60,7 +60,7 @@ public final class Audio {
     public volatile boolean inGame;
 
     private static final int MAXV = 32;
-    private static final int SINE = 0, TRI = 1, SQUARE = 2, NOISE = 3;
+    private static final int SINE = 0, TRI = 1, SQUARE = 2, NOISE = 3, PIANO = 4;
     private final float[] freq = new float[MAXV], phase = new float[MAXV], amp = new float[MAXV], decay = new float[MAXV],
             slide = new float[MAXV], t = new float[MAXV], dur = new float[MAXV], attack = new float[MAXV],
             delay = new float[MAXV], lp = new float[MAXV];
@@ -75,9 +75,6 @@ public final class Audio {
 
     // sequenciador
     private double clock, nextStep;
-    private int step, bar, melodyIdx = 2;
-    private boolean resting;
-    private int progVariant;
 
     private synchronized int voice(int w, float f, float a, float dec, float sl, float d, float att, float del, boolean music) {
         int best = -1;
@@ -261,49 +258,126 @@ public final class Audio {
 
     private static float midi(int m) { return (float) (440 * Math.pow(2, (m - 69) / 12.0)); }
 
-    // progressoes (raiz midi, tipo 0 maior 1 menor)
-    private static final int[][] DAY_PROG = {{48, 0}, {57, 1}, {53, 0}, {55, 0}, {48, 0}, {53, 0}, {57, 1}, {55, 0}};
-    private static final int[][] NIGHT_PROG = {{57, 1}, {53, 0}, {48, 0}, {52, 1}, {57, 1}, {50, 1}, {53, 0}, {52, 1}};
-    private static final int[] PENTA_MAJ = {0, 2, 4, 7, 9}, PENTA_MIN = {0, 3, 5, 7, 10};
+    // ---------------------------------------------------------------- musica: pecas calmas de piano
+    /** Uma peca: andamento, acordes (raiz midi, tipo) e quantas vezes a progressao repete. */
+    private static final class Piece {
+        final int bpm, repeats, seed;
+        final int[][] chords;
+
+        Piece(int bpm, int repeats, int seed, int[][] chords) {
+            this.bpm = bpm;
+            this.repeats = repeats;
+            this.seed = seed;
+            this.chords = chords;
+        }
+    }
+
+    // tipos de acorde: 0 maior, 1 menor, 2 maior com setima, 3 menor com setima
+    private static final int[][] CHORD = {{0, 4, 7, 12}, {0, 3, 7, 12}, {0, 4, 7, 11}, {0, 3, 7, 10}};
+    private static final Piece[] DAY = {
+            new Piece(76, 3, 11, new int[][]{{60, 0}, {55, 0}, {57, 1}, {53, 0}}),
+            new Piece(70, 3, 23, new int[][]{{53, 2}, {50, 3}, {58, 2}, {60, 0}}),
+            new Piece(80, 2, 37, new int[][]{{55, 0}, {52, 1}, {60, 2}, {50, 0}, {55, 0}, {59, 1}, {60, 0}, {62, 0}}),
+            new Piece(66, 3, 41, new int[][]{{62, 2}, {55, 2}, {59, 3}, {57, 0}}),
+    };
+    private static final Piece[] NIGHT = {
+            new Piece(58, 3, 53, new int[][]{{57, 1}, {53, 0}, {60, 0}, {55, 0}}),
+            new Piece(54, 3, 67, new int[][]{{52, 3}, {60, 2}, {55, 0}, {50, 0}}),
+            new Piece(60, 2, 71, new int[][]{{50, 1}, {58, 0}, {53, 0}, {60, 0}, {50, 3}, {55, 1}, {57, 0}, {57, 1}}),
+    };
+    private static final int[] MAJ = {0, 2, 4, 5, 7, 9, 11};
+
+    private Piece piece;
+    private int pieceStep, lastPiece = -1;
+    private double silenceUntil = 3;
+    private final Random mel = new Random();
+    private int melNote = 72;
 
     private void sequencer() {
-        boolean n = night;
-        double stepLen = n ? 0.5 : 0.42;
         if (clock < nextStep) return;
-        nextStep = clock + stepLen;
-        int s = step % 8;
-        if (s == 0) {
-            bar++;
-            // a cada 16 compassos, 6 de silencio para respirar
-            int cyc = bar % 22;
-            resting = cyc >= 16;
-            if (cyc == 0) progVariant = rnd.nextInt(2);
+        if (!musicOn || !inGame) {
+            nextStep = clock + 0.25;
+            piece = null;
+            return;
         }
-        step++;
-        if (!musicOn || !inGame || resting) return;
-        int[][] prog = n ? NIGHT_PROG : DAY_PROG;
-        int[] chord = prog[(bar % 4) + progVariant * 4];
-        int root = chord[0];
-        int third = chord[1] == 0 ? 4 : 3;
-        if (s == 0) {
-            float len = (float) (stepLen * 8);
-            voice(SINE, midi(root), 0.05f, 0.25f, 0, len + 0.6f, 0.7f, 0, true);
-            voice(SINE, midi(root + third), 0.04f, 0.25f, 0, len + 0.6f, 0.8f, 0, true);
-            voice(SINE, midi(root + 7), 0.04f, 0.25f, 0, len + 0.6f, 0.9f, 0, true);
-            voice(SINE, midi(root - 12), 0.08f, 1.2f, 0, len, 0.02f, 0, true);
+        if (piece == null) {
+            if (clock < silenceUntil) {
+                nextStep = clock + 0.25;
+                return;
+            }
+            Piece[] pool = night ? NIGHT : DAY;
+            int k = rnd.nextInt(pool.length);
+            if (pool.length > 1 && k == lastPiece) k = (k + 1) % pool.length;
+            lastPiece = k;
+            piece = pool[k];
+            pieceStep = 0;
         }
-        if (s == 4 && rnd.nextFloat() < 0.5f) voice(SINE, midi(root - 12 + 7), 0.05f, 1.5f, 0, 1.5f, 0.02f, 0, true);
-        float p = (s % 2 == 0) ? 0.55f : 0.25f;
-        if (rnd.nextFloat() < p) {
-            int[] sc = n ? PENTA_MIN : PENTA_MAJ;
-            int base = n ? 69 : 72;
-            melodyIdx += rnd.nextInt(5) - 2;
-            if (melodyIdx < 0) melodyIdx = 1;
-            if (melodyIdx > 9) melodyIdx = 8;
-            int m = base + (melodyIdx / 5) * 12 + sc[melodyIdx % 5] - (n ? 12 : 0);
-            voice(TRI, midi(m), 0.075f, 2.2f, 0, 1.6f, 0.01f, 0, true);
-            if (rnd.nextFloat() < 0.15f) voice(SINE, midi(m + 12), 0.025f, 3f, 0, 1f, 0.01f, 0.03f, true);
+        Piece pc = piece;
+        double eighth = 60.0 / pc.bpm / 2;
+        nextStep = clock + eighth;
+        int bar = pieceStep / 8, s = pieceStep % 8;
+        int total = pc.chords.length * pc.repeats;
+        if (bar >= total) {
+            // fim: acorde final longo e silencio antes da proxima musica (mais longo a noite)
+            int[] c = pc.chords[0];
+            for (int i = 0; i < 3; i++) piano(c[0] + CHORD[c[1]][i], 0.05f, 4f, i * 0.06f);
+            piano(c[0] - 12, 0.07f, 4f, 0);
+            piece = null;
+            silenceUntil = clock + (night ? 45 : 30) + rnd.nextFloat() * 40;
+            return;
         }
+        int[] c = pc.chords[bar % pc.chords.length];
+        int root = c[0];
+        int[] tones = CHORD[c[1]];
+        // mao esquerda: baixo no tempo 1 e quinta no tempo 3
+        if (s == 0) piano(root - 12, 0.075f, 2.6f, 0);
+        if (s == 4) piano(root - 12 + 7, 0.05f, 2f, 0);
+        // arpejo suave (mais esparso a noite)
+        int[] arp = {0, 1, 2, 3, 2, 1, 2, 1};
+        if (!night || s % 2 == 0) piano(root + tones[arp[s]], night ? 0.035f : 0.04f, 1.6f, 0);
+        // melodia: frases de 4 compassos; a 1a e a 3a frase repetem o mesmo desenho (semente fixa)
+        int phrase = (bar / 4) % 4;
+        if (bar % 4 == 0 && s == 0) {
+            mel.setSeed(pc.seed * 31L + (phrase == 2 ? 2 : (phrase == 3 ? 0 : phrase)));
+            melNote = 72;
+        }
+        float pr = s % 2 == 0 ? (s == 0 ? 0.75f : 0.5f) : 0.18f;
+        if (night) pr *= 0.7f;
+        if (mel.nextFloat() < pr) {
+            int step = mel.nextInt(5) - 2;
+            int target = melNote + step * 2;
+            if (target < 67) target = 67 + mel.nextInt(4);
+            if (target > 84) target = 81 - mel.nextInt(4);
+            // nos tempos fortes, puxa para uma nota do acorde
+            melNote = s % 4 == 0 ? nearestChordTone(target, root, tones) : nearestScale(target, pc.chords[0][0]);
+            piano(melNote - (night ? 12 : 0), 0.06f, s == 0 ? 2.4f : 1.6f, 0);
+        }
+        pieceStep++;
+    }
+
+    private static int nearestChordTone(int m, int root, int[] tones) {
+        int best = m, bd = 99;
+        for (int o = -24; o <= 24; o += 12)
+            for (int t : tones) {
+                int c = root + t + o, d = Math.abs(c - m);
+                if (d < bd) { bd = d; best = c; }
+            }
+        return best;
+    }
+
+    private static int nearestScale(int m, int key) {
+        for (int d = 0; d < 3; d++) {
+            for (int sg = -1; sg <= 1; sg += 2) {
+                int c = m + d * sg, rel = ((c - key) % 12 + 12) % 12;
+                for (int x : MAJ) if (x == rel) return c;
+            }
+        }
+        return m;
+    }
+
+    /** Nota de piano (timbre com harmonicos que somem mais rapido que a fundamental). */
+    private void piano(int midiNote, float a, float len, float delay) {
+        voice(PIANO, midi(midiNote), a, 1.1f, 0, len, 0.006f, delay, true);
     }
 
     /** Preenche n amostras de 16 bits. Chamado pela thread de audio. */
@@ -335,6 +409,14 @@ public final class Audio {
                     case SINE: v = SIN[(int) (phase[i] * 1024) & 1023]; break;
                     case TRI: { float ph = phase[i]; v = ph < 0.5f ? 4 * ph - 1 : 3 - 4 * ph; break; }
                     case SQUARE: v = phase[i] < 0.5f ? 0.6f : -0.6f; break;
+                    case PIANO: {
+                        float ph = phase[i];
+                        float h2 = (float) Math.exp(-ti * 3), h3 = (float) Math.exp(-ti * 6);
+                        v = SIN[(int) (ph * 1024) & 1023] + 0.45f * h2 * SIN[(int) (ph * 2048) & 1023]
+                                + 0.22f * h3 * SIN[(int) (ph * 3072) & 1023] + 0.08f * h3 * SIN[(int) (ph * 4096) & 1023];
+                        v *= 0.75f;
+                        break;
+                    }
                     default: {
                         float w = rnd.nextFloat() * 2 - 1;
                         lp[i] += (w - lp[i]) * 0.3f;

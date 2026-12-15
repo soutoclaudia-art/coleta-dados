@@ -1,7 +1,7 @@
 # Terra de Blocos
 
 Jogo de blocos em 3D (construir, minerar, sobreviver) para Fire TV Stick 4K e Mi TV Stick 4K.
-Versão 2.3. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Três modos, cada um com seu mundo salvo:
+Versão 2.4. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Três modos, cada um com seu mundo salvo:
 
 - **Criativo:** blocos infinitos, voo, sem dano, paleta com todos os blocos e itens.
 - **Sobrevivência:** vida, fome, armadura, Capivaras de dia e Sombras à noite e em cavernas escuras.
@@ -14,6 +14,14 @@ e pão, itens que caem no chão e são recolhidos, areia e cascalho com gravidad
 lajes, escadas de mão, armaduras de couro/ferro/diamante, arco e flecha. Música e efeitos
 sonoros (passos, blocos por material, água, criaturas, ambiente) são gerados pelo próprio jogo,
 sem arquivos de áudio.
+
+Na abertura você escolhe **1 Jogador** ou **2 Jogadores**, monta o personagem de cada um
+(menino ou menina, pele, olhos, rosto, cabelo e cor, roupa de cima, calça/bermuda/saia,
+sapatos; fica salvo no aparelho) e depois o modo. Quebrar blocos exige vários golpes (cada
+aperto é um golpe; segurar golpeia ~4 vezes por segundo); ferramenta certa e melhor exige
+menos. Gráficos com texturas 32px, iluminação suave nos cantos, céu com sol, lua, estrelas
+e nuvens, água ondulando e partículas; a opção "Gráficos: leves" na pausa desliga os efeitos
+mais pesados. Música calma de piano, com peças diferentes de dia e de noite e pausas entre elas.
 
 Saves da versão 1.0 são convertidos automaticamente.
 
@@ -37,7 +45,7 @@ o que apaga os mundos salvos.
 **Controle estilo PlayStation:** analógico esquerdo anda, direito olha; X pula; Bola desce
 (no voo e na escada); R2 quebra/ataca (segure); L2 usa: coloca bloco, come, abre bancada,
 fornalha e baú, abre porta, deita na cama, atira com o arco; L1/R1 trocam o item; Quadrado abre a mochila;
-Triângulo liga o voo (Criativo); Options pausa. Se os botões vierem trocados, use
+Triângulo liga o voo (Criativo); R3 ou Share alterna a câmera (primeira pessoa / atrás do personagem); Options pausa. Se os botões vierem trocados, use
 **Configurar controle** no menu.
 
 **Controle remoto da TV:** ▲▼ anda, ◀▶ vira, OK entra no modo mira; na mira, OK coloca
@@ -47,12 +55,12 @@ Triângulo liga o voo (Criativo); Options pausa. Se os botões vierem trocados, 
 **Celular (toque):** lado esquerdo da tela é um analógico para andar; lado direito, arraste
 para olhar, toque rápido usa/coloca e segurar quebra (a ação vale para o bloco na mira, no
 centro). Botões: Pular, Usar, Quebrar, Descer (voando, na escada ou na água), Mochila, Voar
-(Criativo) e Pausa. Toque nos itens da barra para trocar. Menus, mochila, bancada, baú e
+(Criativo), Câmera e Pausa. Toque nos itens da barra para trocar. Menus, mochila, bancada, baú e
 fornalha funcionam por toque. O Voltar do celular abre a pausa. Se o Android bloquear a
 instalação, desligue o "Bloqueio automático" (Samsung) e escolha "Instalar mesmo assim" no
 aviso do Play Protect.
 
-**2 jogadores na mesma TV (tela dividida):** com um mundo aberto, aperte X (ou Options) no
+**2 jogadores na mesma TV (tela dividida):** escolha 2 Jogadores na abertura, ou, com um mundo aberto, aperte X (ou Options) no
 segundo controle. A tela divide: jogador 1 em cima, jogador 2 embaixo. Funciona nos três
 modos; no Parkour vira corrida (quem chegar primeiro vence). Cada um tem mochila, vida e
 ponto de renascer próprios; o mundo é o mesmo. A pausa de qualquer um para o jogo para os
