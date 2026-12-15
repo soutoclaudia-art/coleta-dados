@@ -341,11 +341,11 @@ public final class World {
         if (state == PLAY && goalX >= 0 && p.x >= goalX * TS + 26 && p.y > (goalY - 9) * TS && p.y <= (goalY + 1) * TS + 1) reachGoal(p);
         if (p.invuln > 0) p.invuln -= dt;
         // pose
-        if (!p.ground) p.pose = p.gliding ? Art.P_GLIDE : Art.P_JUMP;
+        if (!p.ground) p.pose = p.gliding ? Art.P_GLIDE : (p.vy > 60 ? Art.P_FALL : Art.P_JUMP);
         else if (p.skid) p.pose = Art.P_SKID;
         else if (Math.abs(p.vx) > 5) {
             p.walkT += dt * (4 + Math.abs(p.vx) / 14f);
-            p.pose = ((int) p.walkT) % 2 == 0 ? Art.P_WALK1 : Art.P_WALK2;
+            p.pose = Art.walkFrame((int) p.walkT);
             if (((int) p.walkT) != p.lastStep) {
                 p.lastStep = (int) p.walkT;
             }

@@ -5,18 +5,19 @@ package br.reino.core;
  * Nada vem de arquivo: personagens, inimigos, blocos, cenario e letras sao gerados aqui.
  */
 public final class Art {
-    public static final int SIZE = 512;
+    public static final int SIZE = 1024;
     public static final int[] px = new int[SIZE * SIZE]; // ARGB
 
     // regioes (x, y, largura, altura) de cada sprite
-    private static final int MAXR = 900;
+    private static final int MAXR = 2000;
     public static final short[] rx = new short[MAXR], ry = new short[MAXR], rw = new short[MAXR], rh = new short[MAXR];
     private static int count, curX, curY, shelfH;
 
     // ------------------------------------------------------------------ ids
     public static final int HERO = 0, PRINCESS = 1;
-    public static final int POSES = 7;
-    public static final int P_STAND = 0, P_WALK1 = 1, P_WALK2 = 2, P_JUMP = 3, P_DIE = 4, P_SKID = 5, P_GLIDE = 6;
+    public static final int POSES = 10;
+    public static final int P_STAND = 0, P_WALK1 = 1, P_WALK2 = 2, P_JUMP = 3, P_DIE = 4, P_SKID = 5, P_GLIDE = 6,
+            P_WALK3 = 7, P_FALL = 8, P_BLINK = 9;
     /** [quem][pose] pequeno; [quem][paleta 0 normal,1 fogo,2 pena][pose] grande. */
     public static final int[][] small = new int[2][POSES];
     public static final int[][][] big = new int[2][3][POSES];
@@ -35,19 +36,45 @@ public final class Art {
     public static int[] snail = new int[2], shell = new int[2];
     public static int[] bee = new int[2], spiky = new int[2], bat = new int[3];
     public static int[] crow = new int[3]; // asas baixas, asas altas, ferido
+    public static final int[] crowWhite = new int[3]; // silhueta branca (piscar ao levar golpe)
     public static int CROW_FEATHER, DEBRIS, PUFF, BUBBLE, SPARKLE;
     public static int HILL, CLOUD_BG, BUSH, MOUNTAIN, TREE, STALACTITE, PILLAR, ICEPEAK, REED;
+    /** Faixas continuas de 256 px que repetem sem costura (cinza: tingidas por tema). Corpo = BODY. */
+    public static int RIDGE_FAR, RIDGE_MID, FORESTLINE, CLOUDBANK, CAVE_TOP, CAVE_BOT, CASTLE_WALL;
+    public static final int BODY = 220;
+    /** Mapa ilustrado: ilha (416x156) com um bioma em volta de cada fase, castelo e ponte. */
+    public static int ISLAND, MAP_CASTLE, BRIDGE;
+    public static final int ISLAND_X = 5, ISLAND_Y = 66;
+    /** Posicoes das fases no mapa (em coordenadas da tela de 426 px). */
+    public static final float[][] MAP_NODES = {
+        {36, 182}, {84, 150}, {132, 176}, {182, 136}, {232, 164}, {280, 124}, {326, 152}, {384, 108}
+    };
     public static int NODE, NODE_DONE, NODE_LOCK, NODE_CASTLE, ICON_COIN, ICON_STAR, ICON_STAR_EMPTY, ICON_HEART, ARROW;
     public static int BTN_CIRCLE;
+    // decoracao do cenario (nao colide)
+    public static final int[] grassTuft = new int[2], flowerDeco = new int[3], crystalDeco = new int[2], torch = new int[3];
+    public static int MUSHROOM, FENCE, SIGN, ROCK, CHAIN, REED_DECO, ICICLE, STALAC_DECO, LILY, SNOWBUSH, BUSH_SMALL,
+            BANNER, WINDOW_GLOW, HOLE, GLOW;
     /** Fonte 5x7 em celulas 6x10 (2 linhas de acento em cima, 1 de cedilha embaixo). */
     public static final int[] glyph = new int[128];
     public static final int GW = 6, GH = 10;
 
     private static boolean built;
 
+    /** Ciclo de caminhada em 4 passos: passada, cruzando, outra passada, cruzando. */
+    public static int walkFrame(int step) {
+        switch (step & 3) {
+            case 0: return P_WALK1;
+            case 2: return P_WALK3;
+            default: return P_WALK2;
+        }
+    }
+
     public static int rgb(int r, int g, int b) { return 0xFF000000 | (r << 16) | (g << 8) | b; }
 
     public static int argb(int a, int r, int g, int b) { return (a << 24) | (r << 16) | (g << 8) | b; }
+
+    public static int shadeColor(int c, float f) { return shade(c, f); }
 
     static int shade(int c, float f) {
         int a = c >>> 24;
@@ -138,19 +165,47 @@ public final class Art {
             }
     }
 
-    /** Contorno escuro de 1 pixel em volta do desenho (estilo pixel art classico). */
+    /** Luz automatica: borda de cima clareia, bordas de baixo/direita escurecem (volume). */
+    private static void lightPass() {
+        int[] copy = new int[ow * oh];
+        for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) copy[y * ow + x] = get(x, y);
+        for (int y = 0; y < oh; y++)
+            for (int x = 0; x < ow; x++) {
+                int c = copy[y * ow + x];
+                if ((c >>> 24) < 200) continue;
+                boolean up = y == 0 || (copy[(y - 1) * ow + x] >>> 24) < 200;
+                boolean down = y == oh - 1 || (copy[(y + 1) * ow + x] >>> 24) < 200;
+                boolean right = x == ow - 1 || (copy[y * ow + x + 1] >>> 24) < 200;
+                boolean left = x == 0 || (copy[y * ow + x - 1] >>> 24) < 200;
+                if (up && !down) p(x, y, shade(c, 1.14f));
+                else if ((down || right) && !up && !left) p(x, y, shade(c, 0.84f));
+            }
+    }
+
+    /** Contorno escuro de 1 pixel em volta do desenho, puxado para a cor vizinha (contorno suave). */
     private static void outline(int c) {
+        lightPass();
         int[] copy = new int[ow * oh];
         for (int y = 0; y < oh; y++) for (int x = 0; x < ow; x++) copy[y * ow + x] = get(x, y);
         for (int y = 0; y < oh; y++)
             for (int x = 0; x < ow; x++) {
                 if ((copy[y * ow + x] >>> 24) != 0) continue;
                 boolean n = false;
-                if (x > 0 && (copy[y * ow + x - 1] >>> 24) > 200) n = true;
-                if (x < ow - 1 && (copy[y * ow + x + 1] >>> 24) > 200) n = true;
-                if (y > 0 && (copy[(y - 1) * ow + x] >>> 24) > 200) n = true;
-                if (y < oh - 1 && (copy[(y + 1) * ow + x] >>> 24) > 200) n = true;
-                if (n) p(x, y, c);
+                int sr = 0, sg = 0, sb = 0, cnt = 0;
+                int[] nb = {x > 0 ? copy[y * ow + x - 1] : 0, x < ow - 1 ? copy[y * ow + x + 1] : 0,
+                        y > 0 ? copy[(y - 1) * ow + x] : 0, y < oh - 1 ? copy[(y + 1) * ow + x] : 0};
+                for (int q : nb)
+                    if ((q >>> 24) > 200) {
+                        n = true;
+                        sr += (q >> 16) & 255; sg += (q >> 8) & 255; sb += q & 255; cnt++;
+                    }
+                if (n) {
+                    // 65% tinta escura + 35% cor vizinha bem escurecida
+                    int r = (int) (((c >> 16) & 255) * 0.65f + sr / cnt * 0.35f * 0.45f);
+                    int g = (int) (((c >> 8) & 255) * 0.65f + sg / cnt * 0.35f * 0.45f);
+                    int b = (int) ((c & 255) * 0.65f + sb / cnt * 0.35f * 0.45f);
+                    p(x, y, rgb(r, g, b));
+                }
             }
     }
 
@@ -166,15 +221,21 @@ public final class Art {
         newShelf();
         buildTiles();
         newShelf();
+        buildDeco();
+        newShelf();
         buildItems();
         newShelf();
         buildEnemies();
+        newShelf();
+        for (int f = 0; f < 3; f++) crowWhite[f] = whiteCopy(crow[f]);
         newShelf();
         buildPlayers();
         newShelf();
         buildBackground();
         newShelf();
         buildUi();
+        newShelf();
+        buildMap();
         return px;
     }
 
@@ -320,6 +381,7 @@ public final class Art {
     private static void buildTiles() {
         for (int t = 0; t < 8; t++) {
             int top = THEME_GROUND[t][0], dirt = THEME_GROUND[t][1], dark = THEME_GROUND[t][2];
+            boolean snow = t == 3 || t == 6, rock = t == 2 || t == 7;
             seed = 100 + t;
             ground[t] = begin(16, 16);
             dirtTile(dirt, dark, t);
@@ -328,16 +390,38 @@ public final class Art {
                 if (v == 0) groundTop[t] = id;
                 else if (v == 1) groundTopL[t] = id;
                 else groundTopR[t] = id;
+                seed = 100 + t + v * 31;
                 dirtTile(dirt, dark, t);
-                // camada de grama/neve no topo com borda irregular
+                // camada do topo: grama com laminas, neve com gotas, pedra com musgo
                 for (int x = 0; x < 16; x++) {
-                    int depth = 4 + ((x * 7 + t) % 3 == 0 ? 1 : 0);
-                    for (int y = 0; y < depth; y++) p(x, y, y == 0 ? shade(top, 1.12f) : (y == depth - 1 ? shade(top, 0.8f) : top));
+                    int depth = snow ? 5 + (int) (1.6 * Math.sin(x * 0.9 + t)) : rock ? 3 + ((x * 5 + t) % 4 == 0 ? 1 : 0)
+                            : 4 + ((x * 7 + t) % 3 == 0 ? 2 : (x % 4 == 1 ? 1 : 0));
+                    int lightT = shade(top, snow ? 1.0f : 1.22f), midT = top, darkT = shade(top, rock ? 0.7f : 0.72f);
+                    for (int y = 0; y < depth; y++) {
+                        int c = y == 0 ? lightT : (y == depth - 1 ? darkT : (y == 1 ? shade(top, 1.08f) : midT));
+                        p(x, y, c);
+                    }
+                    // sombra que a grama faz na terra
+                    p(x, depth, shade(get(x, depth), 0.72f));
+                    if (!snow && !rock && (x * 5 + t) % 4 == 0) p(x, 0, 0); // pontas das laminas
                 }
-                if (t != 2 && t != 7)
-                    for (int x = 1; x < 16; x += 3) p(x, 4 + (x % 2), shade(top, 0.85f));
-                if (v == 1) for (int y = 0; y < 16; y++) { p(0, y, shade(get(0, y), 0.7f)); }
-                if (v == 2) for (int y = 0; y < 16; y++) { p(15, y, shade(get(15, y), 0.7f)); }
+                if (!snow && !rock) {
+                    for (int x = 1; x < 16; x += 3) p(x, 2 + (x % 2), shade(top, 0.86f));
+                    for (int x = 2; x < 16; x += 5) p(x, 1, shade(top, 1.3f));
+                }
+                if (snow) for (int k = 0; k < 4; k++) p((int) (rnd() * 16), 1 + (int) (rnd() * 2), 0xFFFFFFFF);
+                if (rock && t == 2) for (int x = 0; x < 16; x += 4) p(x + 1, 1, rgb(110, 170, 140)); // musgo na caverna
+                // cantos arredondados e lateral com a grama descendo
+                if (v == 1) {
+                    p(0, 0, 0); p(1, 0, 0); p(0, 1, 0);
+                    for (int y = 2; y < 16; y++) p(0, y, shade(get(0, y), 0.65f));
+                    for (int y = 2; y < 8; y++) if (y < 6 || y % 2 == 0) p(1, y, shade(top, 0.85f));
+                }
+                if (v == 2) {
+                    p(15, 0, 0); p(14, 0, 0); p(15, 1, 0);
+                    for (int y = 2; y < 16; y++) p(15, y, shade(get(15, y), 0.6f));
+                    for (int y = 2; y < 8; y++) if (y < 6 || y % 2 == 1) p(14, y, shade(top, 0.8f));
+                }
             }
         }
         seed = 7;
@@ -498,26 +582,184 @@ public final class Art {
         for (int x = 2; x < 16; x += 5) rect(x, 2, x + 1, 5, rgb(255, 240, 120));
     }
 
+    private static void buildDeco() {
+        for (int k = 0; k < 2; k++) {
+            grassTuft[k] = begin(16, 8);
+            int g = rgb(80, 190, 70);
+            for (int b = 0; b < 5; b++) {
+                int x = 2 + b * 3 - k, hgt = 3 + ((b + k) % 3) * 2;
+                for (int y = 0; y < hgt; y++) p(x + (y > hgt / 2 && b % 2 == 0 ? 1 : 0), 7 - y, y == hgt - 1 ? shade(g, 1.3f) : shade(g, 0.85f + y * 0.06f));
+            }
+        }
+        int[] petals = {rgb(240, 70, 80), rgb(255, 214, 60), rgb(150, 160, 255)};
+        for (int k = 0; k < 3; k++) {
+            flowerDeco[k] = begin(8, 12);
+            rect(3, 4, 3, 11, rgb(60, 150, 60));
+            p(2, 8, rgb(80, 180, 70)); p(4, 9, rgb(80, 180, 70)); p(1, 7, rgb(80, 180, 70));
+            int c = petals[k];
+            p(3, 1, c); p(2, 2, c); p(4, 2, c); p(3, 3, c); p(2, 1, shade(c, 1.2f));
+            p(3, 2, rgb(255, 240, 150));
+            outline(INK);
+        }
+        MUSHROOM = begin(16, 16);
+        oval(8, 9, 6, 4.5f, rgb(200, 130, 70));
+        rect(2, 9, 13, 10, rgb(200, 130, 70));
+        rect(6, 10, 9, 15, rgb(250, 236, 210));
+        p(5, 7, rgb(250, 230, 190)); p(10, 7, rgb(250, 230, 190)); p(8, 5, rgb(250, 230, 190));
+        outline(INK);
+        FENCE = begin(16, 16);
+        int wd = rgb(200, 150, 90);
+        rect(2, 4, 4, 15, wd); rect(11, 4, 13, 15, wd);
+        p(3, 3, wd); p(12, 3, wd);
+        rect(0, 7, 15, 8, shade(wd, 0.9f)); rect(0, 12, 15, 13, shade(wd, 0.9f));
+        outline(INK);
+        SIGN = begin(16, 16);
+        rect(7, 8, 8, 15, rgb(150, 100, 60));
+        rect(1, 2, 13, 8, rgb(210, 160, 96));
+        p(14, 5, rgb(210, 160, 96)); p(14, 4, rgb(210, 160, 96)); p(14, 6, rgb(210, 160, 96)); p(15, 5, rgb(210, 160, 96));
+        hline(3, 11, 5, rgb(120, 80, 40)); p(10, 4, rgb(120, 80, 40)); p(10, 6, rgb(120, 80, 40));
+        outline(INK);
+        ROCK = begin(16, 8);
+        ovalShaded(8, 6, 6, 4, rgb(160, 156, 150));
+        outline(INK);
+        for (int k = 0; k < 2; k++) {
+            crystalDeco[k] = begin(16, 16);
+            int c = k == 0 ? rgb(120, 200, 255) : rgb(200, 150, 255);
+            for (int s2 = 0; s2 < 3; s2++) {
+                int cx = 4 + s2 * 4, hgt = 6 + (s2 == 1 ? 5 : 0);
+                for (int y = 0; y < hgt; y++) {
+                    int hw = y < 2 ? y / 2 : 1;
+                    hline(cx - hw, cx + hw, 15 - hgt + y + 1, y < 2 ? 0xFFFFFFFF : (y % 3 == 0 ? shade(c, 1.2f) : c));
+                }
+            }
+            outline(INK);
+        }
+        for (int f = 0; f < 3; f++) {
+            torch[f] = begin(8, 16);
+            rect(3, 8, 4, 15, rgb(120, 80, 50));
+            rect(2, 7, 5, 8, rgb(90, 90, 100));
+            int fh = 4 + (f == 1 ? 1 : 0);
+            for (int y = 0; y < fh; y++) {
+                int hw = y < 1 ? 0 : (y < 3 ? 1 : 2);
+                int sx = f == 2 && y < 2 ? 1 : 0;
+                hline(3 - hw + sx, 4 + hw + sx - (hw == 2 ? 1 : 0), 7 - fh + y, y < 2 ? rgb(255, 240, 150) : rgb(255, 150, 40));
+            }
+            p(3, 5, rgb(255, 255, 220));
+        }
+        CHAIN = begin(8, 32);
+        for (int y = 0; y < 32; y += 4) {
+            int c = rgb(130, 130, 145);
+            if ((y / 4) % 2 == 0) { rect(2, y, 5, y + 3, c); rect(3, y + 1, 4, y + 2, 0); }
+            else { rect(3, y, 4, y + 3, shade(c, 1.2f)); }
+        }
+        REED_DECO = begin(16, 16);
+        for (int k = 0; k < 3; k++) {
+            int x = 4 + k * 4;
+            rect(x, 4 + k, x, 15, rgb(110, 130, 70));
+            rect(x, 1 + k, x + 1, 4 + k, rgb(120, 80, 50));
+        }
+        ICICLE = begin(16, 16);
+        for (int k = 0; k < 3; k++) {
+            int x = 3 + k * 5, len = 6 + (k == 1 ? 6 : 0);
+            for (int y = 0; y < len; y++) {
+                int hw = y < len - 3 ? 1 : 0;
+                hline(x - hw, x + hw, y, y % 3 == 0 ? 0xFFFFFFFF : rgb(190, 230, 255));
+            }
+        }
+        STALAC_DECO = begin(16, 16);
+        for (int k = 0; k < 2; k++) {
+            int x = 5 + k * 6, len = 9 - k * 3;
+            for (int y = 0; y < len; y++) {
+                int hw = (len - y) / 3;
+                hline(x - hw, x + hw, y, shade(rgb(100, 104, 128), 1.1f - y * 0.03f));
+            }
+        }
+        LILY = begin(16, 8);
+        oval(8, 5, 7, 2.5f, rgb(70, 150, 70));
+        p(8, 4, rgb(30, 70, 40)); p(9, 5, rgb(30, 70, 40));
+        p(5, 3, rgb(250, 160, 200)); p(4, 2, rgb(255, 200, 230)); p(6, 2, rgb(255, 200, 230));
+        SNOWBUSH = begin(16, 16);
+        ovalShaded(8, 10, 7, 5.5f, rgb(70, 140, 110));
+        oval(8, 7, 6, 3, rgb(245, 250, 255));
+        p(5, 6, rgb(210, 230, 250)); p(11, 7, rgb(210, 230, 250));
+        outline(INK);
+        BUSH_SMALL = begin(16, 16);
+        ovalShaded(5, 10, 5, 5, rgb(60, 160, 70));
+        ovalShaded(11, 9, 5, 6, rgb(70, 175, 80));
+        p(10, 6, rgb(170, 230, 150)); p(4, 8, rgb(170, 230, 150));
+        outline(INK);
+        BANNER = begin(16, 32);
+        rect(1, 0, 14, 1, rgb(200, 170, 60));
+        for (int y = 2; y < 28; y++) {
+            int inset = y > 22 ? (y - 22) : 0;
+            hline(2 + inset, 13 - inset, y, y % 6 == 0 ? rgb(150, 30, 50) : rgb(180, 40, 60));
+        }
+        // emblema do corvo
+        rect(6, 9, 9, 13, rgb(30, 24, 40)); p(10, 10, rgb(240, 200, 60)); p(5, 8, rgb(30, 24, 40)); p(10, 8, rgb(30, 24, 40));
+        WINDOW_GLOW = begin(16, 32);
+        rect(3, 6, 12, 28, rgb(40, 34, 60));
+        oval(8, 8, 5, 5, rgb(40, 34, 60));
+        rect(4, 8, 11, 27, rgb(255, 190, 90));
+        oval(8, 8, 4, 4, rgb(255, 210, 120));
+        rect(7, 4, 8, 27, rgb(40, 34, 60)); hline(4, 11, 16, rgb(40, 34, 60));
+        // furo redondo (transicao entre telas): preto com circulo transparente
+        HOLE = begin(64, 64);
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++) {
+                float dx = x + 0.5f - 32, dy = y + 0.5f - 32;
+                if (dx * dx + dy * dy > 31.5f * 31.5f) p(x, y, 0xFF000000);
+            }
+        // brilho radial suave (luz de tochas, moedas, poderes)
+        GLOW = begin(32, 32);
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 32; x++) {
+                float dx = (x + 0.5f - 16) / 16, dy = (y + 0.5f - 16) / 16;
+                float d = (float) Math.sqrt(dx * dx + dy * dy);
+                if (d < 1) {
+                    int a = (int) (255 * (1 - d) * (1 - d));
+                    p(x, y, argb(a, 255, 255, 255));
+                }
+            }
+    }
+
     private static void dirtTile(int dirt, int dark, int t) {
         rect(0, 0, 15, 15, dirt);
+        // textura em manchas (ruido suave, repete sem costura de 16 em 16)
         for (int y = 0; y < 16; y++)
             for (int x = 0; x < 16; x++) {
+                double n = Math.sin((x + t) * 0.785) * Math.cos((y * 2 + x) * 0.39) + Math.sin((x * 3 + y) * 0.39 + t);
+                if (n > 1.1) p(x, y, shade(dirt, 1.1f));
+                else if (n < -1.1) p(x, y, shade(dirt, 0.9f));
                 float r = rnd();
-                if (r < 0.12f) p(x, y, dark);
-                else if (r < 0.18f) p(x, y, shade(dirt, 1.12f));
+                if (r < 0.07f) p(x, y, dark);
+                else if (r < 0.11f) p(x, y, shade(dirt, 1.15f));
             }
         if (t == 2 || t == 7) {
-            // pedra: juntas
-            hline(0, 15, 7, dark);
-            rect(5, 0, 5, 7, dark);
-            rect(12, 8, 12, 15, dark);
-        } else {
-            for (int k = 0; k < 3; k++) {
-                int x = (int) (rnd() * 13) + 1, y = (int) (rnd() * 10) + 5;
-                p(x, y, dark);
-                p(x + 1, y, dark);
-                p(x, y - 1, shade(dirt, 1.2f));
+            // pedra: blocos com juntas, luz em cima e sombra embaixo
+            int[][] blk = {{0, 0, 4, 7}, {5, 0, 15, 7}, {0, 8, 11, 15}, {12, 8, 15, 15}};
+            for (int[] k : blk) {
+                hline(k[0], k[2], k[1], shade(dirt, 1.18f));
+                hline(k[0], k[2], k[3], dark);
+                rect(k[2], k[1], k[2], k[3], dark);
             }
+            if (t == 2) { p(8, 4, rgb(130, 200, 255)); p(3, 12, rgb(200, 140, 255)); } // brilhos de cristal
+        } else if (t == 3 || t == 6) {
+            // neve/gelo: veios claros
+            for (int k = 0; k < 3; k++) {
+                int x = (int) (rnd() * 12) + 2, y = (int) (rnd() * 12) + 2;
+                p(x, y, 0xFFFFFFFF); p(x + 1, y - 1, shade(dirt, 1.12f));
+            }
+        } else {
+            // pedrinhas arredondadas com luz e sombra
+            for (int k = 0; k < 1; k++) {
+                int x = (int) (rnd() * 12) + 1, y = (int) (rnd() * 11) + 4;
+                int st = shade(dirt, 1.25f);
+                hline(x, x + 2, y, st); hline(x, x + 2, y + 1, shade(st, 0.8f));
+                p(x, y, shade(st, 1.2f)); p(x + 3, y + 1, dark); hline(x, x + 2, y + 2, dark);
+            }
+            // raizes finas
+            int rx0 = (int) (rnd() * 10) + 2;
+            for (int y = 6; y < 11; y++) p(rx0 + (y % 3 == 0 ? 1 : 0), y, shade(dark, 0.85f));
         }
     }
 
@@ -807,6 +1049,18 @@ public final class Art {
         outline(INK);
     }
 
+    /** Copia um sprite como silhueta branca (efeito de golpe). */
+    private static int whiteCopy(int src) {
+        int w = rw[src], h = rh[src];
+        int id = begin(w, h);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int c = px[(ry[src] + y) * SIZE + rx[src] + x];
+                if ((c >>> 24) > 0) p(x, y, ((c >>> 24) << 24) | 0xFFFFFF);
+            }
+        return id;
+    }
+
     private static void shellArt(float cx, float cy, float r, int c, int f) {
         ovalShaded(cx, cy, r, r * 0.9f, c);
         int d = shade(c, 0.62f);
@@ -865,24 +1119,130 @@ public final class Art {
      * Desenha o heroi (Leo: gorro e tunica) ou a princesa (Aurora: cabelo longo, tiara e vestido),
      * olhando para a direita. Pequeno = 16x16; grande = 16x32.
      */
+    // Moldes das cabecas olhando para a direita. K contorno, S pele, s pele sombra, W branco do olho,
+    // E iris, O pupila, R boca, B bochecha, H cabelo, h cabelo escuro, l cabelo claro, C roupa/gorro,
+    // c roupa escura, L roupa clara, F pena, G ouro, g ouro escuro, P pedra rosa.
+    private static final String[] HEAD_HERO_BIG = {
+        "................",
+        ".......KKKKK....",
+        ".....KKCLLLCK...",
+        "....KcCCLLCCCK..",
+        "...KcCCCCCCCCCK.",
+        "..KFcCCCCCCCCCK.",
+        ".KFFcccccccLLLLK",
+        "..KHHHHSSSSSSSK.",
+        "..KHhHSSSSWEOSK.",
+        "..KHhSSSSSWEOSSK",
+        "..KhSsSSSSSSSSSK",
+        "...KhsSSSBBSRSK.",
+        "....KssSSSSSSK..",
+        ".....KKKKKKKK...",
+    };
+    private static final String[] HEAD_PRINCESS_BIG = {
+        "......G.G.G.....",
+        ".....GgGPGgG....",
+        "....KHHlHHHHK...",
+        "...KHHlHHHHHHK..",
+        "..KHHlHHHHHHHHK.",
+        "..KHhHHHHHHHSHK.",
+        ".KHHhHHSSHHSSSK.",
+        ".KHHhHSSSSSSSSK.",
+        ".KHhHSSSSSWEOSK.",
+        ".KHhHSSSSSWEOSSK",
+        ".KHhHsSSSSSSSSK.",
+        ".KHhHssSSBBSRSK.",
+        ".KHHhKssSSSSSK..",
+        ".KHHHHKKKKKKK...",
+    };
+    private static final String[] HEAD_HERO_SMALL = {
+        "....KKKKK.......",
+        "..KKCLLCCK......",
+        ".KFcCCCCCCK.....",
+        "KFFccccccLLLK...",
+        ".KHHSSSSWOSK....",
+        ".KHhSSSSWOSSK...",
+        ".KhsSSSBSRSK....",
+        "..KKsSSSSSK.....",
+        "....KKKKKK......",
+    };
+    private static final String[] HEAD_PRINCESS_SMALL = {
+        "....G.G.G.......",
+        "...KGgPgGK......",
+        "..KHHlHHHHK.....",
+        ".KHlHHHHHHHK....",
+        ".KHhHSSSSWOK....",
+        ".KHhHSSSSWOSK...",
+        ".KHhHsSSBSRK....",
+        ".KHHhKsSSSK.....",
+        ".KHHHHKKKK......",
+    };
+
+    private static void drawHead(int who, boolean bigSize, boolean blink, int cloth, int clothD, int hair, int hairD) {
+        String[] t = who == HERO ? (bigSize ? HEAD_HERO_BIG : HEAD_HERO_SMALL) : (bigSize ? HEAD_PRINCESS_BIG : HEAD_PRINCESS_SMALL);
+        int y0 = bigSize ? 2 : 0;
+        int eyeRow = -1;
+        for (int r = 0; r < t.length; r++) if (t[r].indexOf('W') >= 0) { eyeRow = r; break; }
+        int iris = who == HERO ? rgb(70, 120, 60) : rgb(60, 110, 220);
+        for (int r = 0; r < t.length; r++)
+            for (int x = 0; x < 16; x++) {
+                char ch = t[r].charAt(x);
+                if (blink && (ch == 'W' || ch == 'E' || ch == 'O')) ch = r == eyeRow ? 'S' : 'K';
+                int c;
+                switch (ch) {
+                    case 'K': c = INK; break;
+                    case 'S': c = SKIN; break;
+                    case 's': c = SKIN_D; break;
+                    case 'W': c = 0xFFFFFFFF; break;
+                    case 'E': c = iris; break;
+                    case 'O': c = rgb(20, 16, 30); break;
+                    case 'R': c = rgb(200, 90, 90); break;
+                    case 'B': c = rgb(250, 160, 150); break;
+                    case 'H': c = hair; break;
+                    case 'h': c = hairD; break;
+                    case 'l': c = shade(hair, 1.18f); break;
+                    case 'C': c = cloth; break;
+                    case 'c': c = clothD; break;
+                    case 'L': c = shade(cloth, 1.25f); break;
+                    case 'F': c = rgb(230, 60, 60); break;
+                    case 'G': c = rgb(255, 214, 60); break;
+                    case 'g': c = rgb(200, 150, 30); break;
+                    case 'P': c = rgb(240, 70, 140); break;
+                    default: continue;
+                }
+                p(x, y0 + r, c);
+            }
+    }
+
     private static void drawPerson(int who, int[] pal, int pose, boolean bigSize) {
         int cloth = pal[0], clothD = pal[1], acc = pal[2], accD = pal[3];
         int H = bigSize ? 32 : 16;
-        int headTop = bigSize ? 5 : 1;
-        int headH = bigSize ? 8 : 7;
+        int headTop = bigSize ? 2 : 0;
+        int headH = bigSize ? 14 : 9;
         int hx0 = 4, hx1 = bigSize ? 11 : 10;
         int torsoTop = headTop + headH;
-        int legTop = bigSize ? 23 : 12;
+        int legTop = bigSize ? 24 : 13;
         int feet = H - 1;
         boolean front = pose == P_DIE;
         int hair = who == HERO ? rgb(120, 70, 40) : rgb(250, 210, 90);
         int hairD = who == HERO ? rgb(80, 46, 26) : rgb(220, 160, 50);
+
+        // cabelo comprido da princesa por tras do corpo
+        if (who == PRINCESS) {
+            int y0 = bigSize ? 15 : 8, y1 = bigSize ? 23 : 11;
+            for (int y = y0; y <= y1; y++) {
+                int w = y > y1 - 2 ? 2 : 4;
+                rect(1, y, w, y, (y % 3 == 0) ? hairD : hair);
+                p(1, y, hairD);
+            }
+        }
 
         // ---- pernas / saia
         int backX, frontX; // posicao do pe de tras e da frente
         switch (pose) {
             case P_WALK1: backX = 3; frontX = 10; break;
             case P_WALK2: backX = 6; frontX = 7; break;
+            case P_WALK3: backX = 10; frontX = 4; break;
+            case P_FALL: backX = 3; frontX = 9; break;
             case P_JUMP: backX = 4; frontX = 10; break;
             case P_SKID: backX = 2; frontX = 9; break;
             case P_GLIDE: backX = 4; frontX = 9; break;
@@ -893,12 +1253,13 @@ public final class Art {
             int pants = acc, boots = rgb(90, 56, 36);
             int legLen = feet - legTop + 1;
             int bootH = bigSize ? 3 : 2;
-            int lift = pose == P_JUMP ? (bigSize ? 2 : 1) : 0;
+            int lift = pose == P_JUMP || pose == P_FALL ? (bigSize ? 2 : 1) : 0;
             // perna de tras
             rect(backX, legTop, backX + 2, feet - bootH, shade(pants, 0.8f));
             rect(backX - (front ? 0 : 0), feet - bootH + 1, backX + 2, feet, shade(boots, 0.85f));
             // perna da frente
             rect(frontX, legTop, frontX + 2, feet - bootH - lift, pants);
+            rect(frontX, legTop, frontX, feet - bootH - lift, shade(pants, 1.15f)); // luz na perna
             rect(frontX, feet - bootH + 1 - lift, frontX + 3 - (front ? 1 : 0), feet - lift, boots);
             if (legLen > 6) hline(frontX, frontX + 2, legTop + legLen / 2, shade(pants, 0.85f));
         } else {
@@ -910,15 +1271,18 @@ public final class Art {
             // saia em trapezio
             int waist = legTop - (bigSize ? 4 : 2);
             int hem = feet - 2;
-            int sway = pose == P_WALK1 ? 1 : (pose == P_WALK2 ? -1 : 0);
-            if (pose == P_JUMP || pose == P_GLIDE) sway = -1;
+            int sway = pose == P_WALK1 ? 1 : (pose == P_WALK3 ? -1 : 0);
+            if (pose == P_JUMP || pose == P_GLIDE || pose == P_FALL) sway = -1;
             for (int y = waist; y <= hem; y++) {
                 float t = (y - waist) / (float) Math.max(1, hem - waist);
                 int l = Math.round(5 - t * 3.2f) + (y == hem ? sway : 0);
                 int r = Math.round(10 + t * 3.2f) + (y == hem ? sway : 0);
                 if (!bigSize) { l = Math.round(5 - t * 2.4f); r = Math.round(10 + t * 2.4f); }
                 hline(l, r, y, cloth);
+                p(l, y, shade(cloth, 1.18f));
+                p(l + 1, y, shade(cloth, 1.08f));
                 p(r, y, clothD);
+                p(r - 1, y, shade(cloth, 0.9f));
                 if (y == hem || y == hem - 1) hline(l, r, y, y == hem ? acc : shade(cloth, 1.15f));
             }
             // dobras do vestido
@@ -929,6 +1293,7 @@ public final class Art {
         int tx0 = 5, tx1 = bigSize ? 10 : 10;
         int torsoBottom = legTop - 1;
         rect(tx0, torsoTop, tx1, torsoBottom, cloth);
+        rect(tx0, torsoTop, tx0, torsoBottom, shade(cloth, 1.18f));
         rect(tx1, torsoTop, tx1, torsoBottom, clothD);
         if (who == HERO) {
             // cinto
@@ -963,11 +1328,17 @@ public final class Art {
         } else if (pose == P_JUMP) {
             rect(11, torsoTop - armLen + 1, 12, torsoTop + 1, sleeve);
             rect(11, torsoTop - armLen - 1, 12, torsoTop - armLen, SKIN);
+        } else if (pose == P_FALL) {
+            // bracos para cima e para os lados, caindo
+            rect(11, torsoTop - 1, 13, torsoTop, sleeve);
+            rect(13, torsoTop - 3, 13, torsoTop - 2, SKIN);
+            rect(3, torsoTop - 1, 4, torsoTop, shade(sleeve, 0.8f));
+            p(2, torsoTop - 2, SKIN);
         } else if (pose == P_SKID) {
             rect(11, torsoTop + 1, 13, torsoTop + 2, sleeve);
             rect(14, torsoTop + 1, 14, torsoTop + 2, SKIN);
         } else {
-            int swing = pose == P_WALK1 ? 1 : (pose == P_WALK2 ? -1 : 0);
+            int swing = pose == P_WALK1 ? 1 : (pose == P_WALK3 ? -1 : 0);
             rect(10 + Math.max(0, swing), torsoTop + 1, 11 + Math.max(0, swing), torsoTop + armLen - 1, sleeve);
             rect(10 + Math.max(0, swing), torsoTop + armLen, 11 + Math.max(0, swing), torsoTop + armLen, SKIN);
         }
@@ -977,76 +1348,8 @@ public final class Art {
             p(9, torsoTop, shade(acc, 1.2f));
         }
 
-        // ---- cabeca
-        if (who == PRINCESS) {
-            // cabelo longo atras (desenhado antes do rosto)
-            int hairBottom = bigSize ? torsoTop + 6 : torsoTop + 3;
-            if (front) {
-                rect(hx0 - 1, headTop + 1, hx0, hairBottom, hair);
-                rect(hx1, headTop + 1, hx1 + 1, hairBottom, hair);
-            } else {
-                rect(hx0 - 1, headTop + 1, hx0 + 2, hairBottom, hair);
-                for (int y = headTop + 3; y <= hairBottom; y += 2) p(hx0, y, hairD);
-                p(hx0 - 1, hairBottom, hairD);
-            }
-        }
-        rect(hx0, headTop + 1, hx1, headTop + headH - 1, SKIN);
-        p(hx0, headTop + headH - 1, 0);
-        p(hx1, headTop + headH - 1, SKIN_D);
-        // bochecha / queixo sombra
-        hline(hx0 + 1, hx1 - 1, headTop + headH - 1, SKIN_D);
-        if (front) {
-            int ey = headTop + (bigSize ? 4 : 3);
-            rect(hx0 + 1, ey, hx0 + 1, ey + 1, INK);
-            rect(hx1 - 1, ey, hx1 - 1, ey + 1, INK);
-            p(hx0 + (hx1 - hx0) / 2, ey + 2, rgb(180, 60, 60));
-            p(hx0 + (hx1 - hx0) / 2 + 1, ey + 2, rgb(180, 60, 60));
-        } else {
-            int ey = headTop + (bigSize ? 3 : 3);
-            rect(hx1 - 1, ey, hx1 - 1, ey + 1, INK);
-            if (bigSize) p(hx1 - 2, ey, 0xFFFFFFFF);
-            p(hx1 + 1, ey + 1, SKIN); // nariz
-            p(hx1 - 2, ey + 2, rgb(250, 160, 150)); // bochecha
-            if (bigSize) hline(hx1 - 1, hx1, ey + 3, rgb(190, 100, 90));
-            p(hx0 + 2, ey + 1, SKIN_D); // orelha
-        }
-        if (who == HERO) {
-            // cabelo e gorro com aba
-            if (!front) {
-                rect(hx0, headTop + 1, hx0 + 1, headTop + 3, hair);
-                p(hx0 + 2, headTop + 1, hair);
-            } else {
-                hline(hx0, hx1, headTop + 1, hair);
-            }
-            rect(hx0, headTop - 1 + 1, hx1, headTop + 1, cloth);
-            hline(hx0 + 1, hx1 - 1, headTop - 1, cloth);
-            hline(hx0 + 1, hx1 - 1, headTop - 1, shade(cloth, 1.15f));
-            if (!front) {
-                hline(hx1 - 1, hx1 + 2, headTop + 1, clothD); // aba
-                p(hx0 - 1, headTop, shade(cloth, 0.9f));
-                p(hx0 + 1, headTop - 2, rgb(230, 60, 60)); // peninha no gorro
-                p(hx0, headTop - 2, rgb(230, 60, 60));
-            } else {
-                hline(hx0, hx1, headTop + 1, clothD);
-            }
-        } else {
-            // franja e topo do cabelo
-            hline(hx0, hx1, headTop, hair);
-            hline(hx0, hx1, headTop + 1, hair);
-            if (!front) {
-                hline(hx0, hx0 + 3, headTop + 2, hair);
-                p(hx1, headTop + 2, hair);
-            } else {
-                p(hx0, headTop + 2, hair); p(hx1, headTop + 2, hair);
-            }
-            // tiara
-            int gold = rgb(255, 214, 60);
-            hline(hx0 + 2, hx1 - 1, headTop - 1, gold);
-            p(hx0 + 4, headTop - 2, gold);
-            p(hx0 + 2, headTop - 2, gold);
-            p(hx1 - 1, headTop - 2, gold);
-            p(hx0 + 4, headTop - 1, rgb(240, 70, 140));
-        }
+        // ---- cabeca (desenhada a mao, pixel por pixel)
+        drawHead(who, bigSize, pose == P_BLINK, cloth, clothD, hair, hairD);
         if (pose == P_GLIDE) {
             // asinhas de pena nas costas
             int wing = rgb(255, 255, 255);
@@ -1059,7 +1362,78 @@ public final class Art {
     }
 
     // ------------------------------------------------------------------ cenario (em cinza: e tingido por tema)
+    /** Altura periodica (periodo 256) para silhuetas que emendam. */
+    private static float ridge(int x, float[][] waves) {
+        float h = 0;
+        for (float[] w : waves) h += w[0] * (float) Math.sin(x * 2 * Math.PI * w[1] / 256 + w[2]);
+        return h;
+    }
+
+    private static void silhouette(int w, int h, float base, float[][] waves, boolean snowCaps, boolean texture) {
+        int body = rgb(BODY, BODY, BODY);
+        for (int x = 0; x < w; x++) {
+            float top = base - ridge(x, waves);
+            float slope = ridge(x + 1, waves) - ridge(x - 1, waves);
+            for (int y = Math.max(0, (int) top); y < h; y++) {
+                int c = body;
+                // lado iluminado x lado na sombra (pela inclinacao)
+                if (slope > 0.4f) c = rgb(240, 240, 240);
+                else if (slope < -0.4f) c = rgb(196, 196, 196);
+                if (snowCaps && y < top + 6 && top < base - 4) c = 0xFFFFFFFF;
+                if (y < top + 1) c = 0xFFFFFFFF;
+                if (texture && ((x * 13 + y * 7) % 23 == 0)) c = shade(c, 0.9f);
+                p(x, y, c);
+            }
+        }
+    }
+
     private static void buildBackground() {
+        RIDGE_FAR = begin(256, 64);
+        silhouette(256, 64, 40, new float[][]{{14, 2, 0.3f}, {7, 5, 1.1f}, {3, 11, 2f}}, true, false);
+        RIDGE_MID = begin(256, 48);
+        silhouette(256, 48, 26, new float[][]{{9, 3, 0.7f}, {4, 7, 2.2f}, {1.5f, 17, 0.4f}}, false, true);
+        FORESTLINE = begin(256, 64);
+        {
+            int body = rgb(BODY, BODY, BODY);
+            for (int x = 0; x < 256; x++) {
+                float top = 30 - ridge(x, new float[][]{{6, 3, 0.2f}, {3, 9, 1}});
+                // copas redondas: arcos a cada 16 px
+                float cx = (x % 16) - 8;
+                top += cx * cx / 10f - 4 + ((x / 16) % 3) * 3;
+                for (int y = Math.max(0, (int) top); y < 64; y++) {
+                    int c = body;
+                    if (y < top + 2) c = rgb(245, 245, 245);
+                    else if (cx > 3) c = rgb(196, 196, 196);
+                    p(x, y, c);
+                }
+            }
+        }
+        CLOUDBANK = begin(256, 32);
+        for (int x = 0; x < 256; x++) {
+            float cx = (x % 32) - 16;
+            float top = 14 - ridge(x, new float[][]{{3, 4, 0.5f}, {2, 8, 1.7f}}) + cx * cx / 40f;
+            for (int y = Math.max(0, (int) top); y < 32; y++)
+                p(x, y, y < top + 2 ? 0xFFFFFFFF : (y > 26 ? rgb(214, 214, 224) : rgb(238, 238, 244)));
+        }
+        CAVE_TOP = begin(256, 48);
+        for (int x = 0; x < 256; x++) {
+            float bot = 16 + ridge(x, new float[][]{{6, 4, 0.1f}, {4, 11, 0.9f}}) + ((x * 7) % 32 < 3 ? 14 : 0);
+            for (int y = 0; y < Math.min(48, bot); y++) p(x, y, y > bot - 2 ? 0xFFFFFFFF : rgb(BODY, BODY, BODY));
+        }
+        CAVE_BOT = begin(256, 48);
+        silhouette(256, 48, 24, new float[][]{{8, 3, 1.3f}, {5, 8, 0.2f}, {2, 19, 2}}, false, true);
+        CASTLE_WALL = begin(64, 64);
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++) {
+                int row = y / 16, off = (row % 2) * 16;
+                int bx = (x + off) % 32, by = y % 16;
+                int c = rgb(BODY, BODY, BODY);
+                if (by == 0 || bx == 0) c = rgb(170, 170, 170);
+                else if (by == 1 || bx == 1) c = rgb(240, 240, 240);
+                else if (((x / 32 + row) % 3) == 0) c = rgb(208, 208, 208);
+                p(x, y, c);
+            }
+
         HILL = begin(64, 48);
         for (int y = 0; y < 48; y++)
             for (int x = 0; x < 64; x++) {
@@ -1124,6 +1498,84 @@ public final class Art {
             rect(x, top, x, 31, rgb(190, 190, 190));
             rect(x - 1, top - 4, x + 1, top + 2, rgb(140, 140, 140));
         }
+    }
+
+    private static void buildMap() {
+        int W = 416, H = 156;
+        ISLAND = begin(W, H);
+        int[][] biome = {
+            {110, 196, 90}, {176, 200, 96}, {136, 136, 150}, {150, 214, 130},
+            {60, 140, 70}, {104, 124, 82}, {232, 242, 252}, {104, 84, 96}};
+        boolean[] in = new boolean[W * H];
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                float dx = (x - 208) / 206f, dy = (y - 78) / 72f;
+                double ang = Math.atan2(dy, dx);
+                float edge = 1 + 0.07f * (float) Math.sin(ang * 5 + 0.7) + 0.05f * (float) Math.sin(ang * 11 + 2) + 0.03f * (float) Math.sin(ang * 23);
+                in[y * W + x] = dx * dx + dy * dy < edge * edge;
+            }
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                if (!in[y * W + x]) continue;
+                // distancia ate o mar (para praia e falesia)
+                int d = 99;
+                for (int k = 1; k <= 6 && d == 99; k++)
+                    if (!in(in, W, H, x - k, y) || !in(in, W, H, x + k, y) || !in(in, W, H, x, y - k) || !in(in, W, H, x, y + k)) d = k;
+                boolean cliff = !in(in, W, H, x, y + 5) || !in(in, W, H, x, y + 3);
+                // bioma = fase mais proxima (com borda ondulada)
+                int best = 0;
+                float bd = 1e9f;
+                for (int n = 0; n < 8; n++) {
+                    float nx = MAP_NODES[n][0] - ISLAND_X, ny = MAP_NODES[n][1] - ISLAND_Y;
+                    float dd = (x - nx) * (x - nx) + (y - ny) * (y - ny) * 1.6f + 140 * (float) Math.sin(x * 0.21 + y * 0.17 + n);
+                    if (dd < bd) { bd = dd; best = n; }
+                }
+                int[] bc = biome[best];
+                int c = rgb(bc[0], bc[1], bc[2]);
+                int hsh = (x * 73856093) ^ (y * 19349663);
+                hsh = (hsh ^ (hsh >>> 13)) * 1274126177;
+                int nr = (hsh >>> 8) & 255;
+                if (nr < 14) c = shade(c, 1.12f);
+                else if (nr < 28) c = shade(c, 0.88f);
+                if (cliff) {
+                    c = (y + x / 3) % 3 == 0 ? rgb(130, 90, 60) : rgb(160, 112, 72);
+                    if (!in(in, W, H, x, y + 1)) c = rgb(90, 60, 40);
+                } else if (d <= 2) c = rgb(240, 220, 160); // praia
+                else if (d == 3) c = shade(c, 0.85f);
+                p(x, y, c);
+            }
+        // espuma em volta da ilha
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+                if (!in[y * W + x] && (in(in, W, H, x - 1, y) || in(in, W, H, x + 1, y) || in(in, W, H, x, y - 1) || in(in, W, H, x, y + 1)))
+                    p(x, y, argb(200, 240, 250, 255));
+        // castelo do mapa
+        MAP_CASTLE = begin(40, 44);
+        int wall = rgb(90, 84, 104), roof = rgb(190, 40, 60);
+        rect(6, 20, 33, 43, wall);
+        for (int x = 6; x <= 33; x += 4) rect(x, 18, x + 1, 19, wall);
+        int[][] towers = {{2, 12, 8}, {16, 4, 8}, {30, 12, 8}};
+        for (int[] t2 : towers) {
+            rect(t2[0], t2[1] + 6, t2[0] + t2[2] - 1, 43, shade(wall, 1.1f));
+            rect(t2[0] + t2[2] - 2, t2[1] + 6, t2[0] + t2[2] - 1, 43, shade(wall, 0.8f));
+            for (int y = 0; y < 7; y++) hline(t2[0] + 3 - y / 2, t2[0] + t2[2] - 4 + y / 2, t2[1] + y, y == 0 ? shade(roof, 1.3f) : roof);
+            rect(t2[0] + 3, t2[1] + 10, t2[0] + 4, t2[1] + 13, rgb(255, 200, 90));
+        }
+        rect(17, 32, 22, 43, rgb(40, 30, 40));
+        oval(19.5f, 32, 3, 3, rgb(40, 30, 40));
+        rect(19, 0, 19, 4, rgb(60, 50, 60));
+        rect(20, 0, 24, 2, rgb(40, 30, 50));
+        outline(INK);
+        BRIDGE = begin(14, 10);
+        rect(0, 3, 13, 7, rgb(180, 130, 70));
+        for (int x = 1; x < 14; x += 3) rect(x, 3, x, 7, rgb(130, 90, 50));
+        hline(0, 13, 2, rgb(120, 80, 40));
+        hline(0, 13, 8, rgb(120, 80, 40));
+        outline(INK);
+    }
+
+    private static boolean in(boolean[] m, int w, int h, int x, int y) {
+        return x >= 0 && y >= 0 && x < w && y < h && m[y * w + x];
     }
 
     // ------------------------------------------------------------------ interface

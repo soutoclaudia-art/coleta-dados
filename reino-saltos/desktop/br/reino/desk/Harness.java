@@ -209,6 +209,7 @@ public final class Harness {
             e.active = true;
             p.x = e.x;
             p.y = e.y - e.h - 30;
+            p.prevY = p.y;
             p.vy = 120;
             p.invuln = 0;
             run(20);
@@ -227,6 +228,8 @@ public final class Harness {
             p.vy = 0;
             run(3);
             check("dano faz encolher", p.power == 0 && p.invuln > 0);
+            e2.remove = true; // senao a bolota volta a atacar quando a invencibilidade acaba
+            p.invuln = 99; // outras bolotas por perto
             run(150);
         }
         // caracol vira casco, chute
@@ -238,6 +241,7 @@ public final class Harness {
             p.invuln = 0;
             p.x = sn.x;
             p.y = sn.y - sn.h - 30;
+            p.prevY = p.y;
             p.vy = 150;
             run(12);
             check("caracol vira casco", sn.type == World.Enemy.SHELL);
@@ -464,6 +468,7 @@ public final class Harness {
     }
 
     static void shot(String name) throws Exception {
+        for (int k = 0; k < 40 && app.transitioning() && !app.paused; k++) run(1);
         frame();
         ByteBuffer px = ByteBuffer.allocateDirect(W * H * 4).order(ByteOrder.nativeOrder());
         GLES20.glReadPixels(0, 0, W, H, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px);

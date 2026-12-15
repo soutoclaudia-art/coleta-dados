@@ -567,6 +567,9 @@ public final class App {
             case GAMEOVER: drawGameOver(b); break;
             case ENDING: drawEnding(b); break;
         }
+        // transicao em circulo (abre a partir do centro) ao entrar numa tela
+        if ((screen == PLAY || screen == MAP || screen == INTRO || screen == ENDING) && screenT < 0.5f) iris(b, screenT / 0.5f);
+        if (screen == PLAY && world != null && world.bossActive && world.shake > 0.15f) b.rect(0, 0, b.vw, Batch.VH, 0x50FFFFFF);
         if (paused) drawPause(b);
         if (noteT > 0) {
             int a = (int) (255 * Math.min(1, noteT));
@@ -574,6 +577,25 @@ public final class App {
             b.textCenter(note, b.vw / 2, Batch.VH - 30, 1, Art.argb(a, 255, 255, 255));
         }
         b.flush();
+    }
+
+    /** Em transicao de tela (o circulo ainda esta abrindo). */
+    public boolean transitioning() { return (screen == PLAY || screen == MAP || screen == INTRO || screen == ENDING) && screenT < 0.5f; }
+
+    private void iris(Batch b, float k) {
+        float e = k * k * (3 - 2 * k);
+        float cx = b.vw / 2, cy = Batch.VH / 2;
+        float r = e * ((float) Math.hypot(b.vw / 2, Batch.VH / 2) + 8);
+        if (r < 1) {
+            b.rect(0, 0, b.vw, Batch.VH, 0xFF000000);
+            return;
+        }
+        int x0 = Math.round(cx - r), y0 = Math.round(cy - r), d = Math.round(2 * r);
+        b.drawScaled(Art.HOLE, x0, y0, d, d, false, false, 0xFFFFFFFF);
+        b.rect(0, 0, b.vw, Math.max(0, y0), 0xFF000000);
+        b.rect(0, y0 + d, b.vw, Math.max(0, Batch.VH - y0 - d), 0xFF000000);
+        b.rect(0, y0, Math.max(0, x0), d, 0xFF000000);
+        b.rect(x0 + d, y0, Math.max(0, b.vw - x0 - d), d, 0xFF000000);
     }
 
     private void menuList(Batch b, String[] items, float y, float spacing) {
@@ -602,7 +624,7 @@ public final class App {
             b.draw(Art.ground[0], px, 224);
         }
         // os dois personagens correndo
-        int pose = ((int) (time * 8)) % 2 == 0 ? Art.P_WALK1 : Art.P_WALK2;
+        int pose = Art.walkFrame((int) (time * 9));
         b.draw(Art.big[Art.HERO][0][pose], Math.round(b.vw / 2 - 40), 176);
         b.draw(Art.big[Art.PRINCESS][0][pose], Math.round(b.vw / 2 + 24), 176);
         b.draw(Art.acorn[((int) (time * 6)) % 2], Math.round(b.vw - 60 - (time * 20) % (b.vw + 60)), 192);
@@ -667,7 +689,7 @@ public final class App {
             float cx = b.vw / 2 + (i == 0 ? -70 : 70);
             boolean on = charSel == i;
             boolean p2 = chosenPlayers == 2 && charSel != i;
-            int pose = on ? (((int) (time * 6)) % 2 == 0 ? Art.P_WALK1 : Art.P_WALK2) : Art.P_STAND;
+            int pose = on ? Art.walkFrame((int) (time * 8)) : (((time + i) % 3f) < 0.15f ? Art.P_BLINK : Art.P_STAND);
             if (on && p1Chosen) pose = Art.P_JUMP;
             if (on) b.rect(cx - 44, 34, 88, 120, 0x60FFFFFF);
             int id = Art.big[i][0][pose];
@@ -705,30 +727,49 @@ public final class App {
             b.rect(0, Math.round(wy), b.vw, 1, 0x40FFFFFF);
         }
         float ox = (b.vw - 426.67f) / 2;
-        b.rect(ox + 8, 70, 412, 160, Art.rgb(232, 210, 140));
-        b.rect(ox + 12, 74, 404, 152, Art.rgb(110, 190, 90));
-        b.grad(ox + 12, 74, 404, 40, Art.rgb(140, 210, 110), Art.rgb(110, 190, 90));
-        // regioes: caverna, nuvens, pantano, gelo, castelo
-        b.draw(Art.HILL, ox + 100, 170, false, Art.rgb(140, 220, 130));
-        b.draw(Art.MOUNTAIN, ox + 115, 100, false, Art.rgb(150, 140, 150));
-        b.draw(Art.CLOUD_BG, ox + 168, 86, false, 0xFFFFFFFF);
-        b.draw(Art.TREE, ox + 200, 110, false, Art.rgb(60, 140, 70));
-        b.draw(Art.TREE, ox + 222, 116, false, Art.rgb(50, 120, 60));
-        b.draw(Art.REED, ox + 262, 150, false, Art.rgb(80, 100, 60));
-        b.draw(Art.ICEPEAK, ox + 296, 80, false, Art.rgb(230, 240, 255));
-        b.draw(Art.PILLAR, ox + 380, 78, false, Art.rgb(90, 70, 100));
-        // caminho
+        // sombra da ilha na agua e a ilha
+        b.draw(Art.ISLAND, Math.round(ox + Art.ISLAND_X + 3), Art.ISLAND_Y + 5, false, 0x50002040);
+        b.draw(Art.ISLAND, Math.round(ox + Art.ISLAND_X), Art.ISLAND_Y);
+        // rio sinuoso do norte ate o mar, com ponte no caminho
+        for (int y = Art.ISLAND_Y + 4; y < Art.ISLAND_Y + 150; y++) {
+            float rx = ox + 108 + 6 * (float) Math.sin(y * 0.09f) + (y - 140) * 0.08f;
+            b.rect(Math.round(rx - 2), y, 5, 1, Art.rgb(70, 140, 230));
+            b.rect(Math.round(rx - 1), y, 2, 1, ((y + (int) (time * 12)) % 7 == 0) ? 0xFFFFFFFF : Art.rgb(110, 180, 250));
+        }
+        // marcos de cada regiao
+        b.draw(Art.MOUNTAIN, Math.round(ox + 112), 128, false, Art.rgb(150, 140, 156));
+        b.rect(Math.round(ox + 141), 166, 6, 8, Art.rgb(30, 24, 36)); // boca da caverna
+        b.draw(Art.CLOUD_BG, Math.round(ox + 166 + (float) Math.sin(time * 0.6f) * 3), 104, false, 0xF0FFFFFF);
+        b.draw(Art.CLOUD_BG, Math.round(ox + 190 - (float) Math.sin(time * 0.5f) * 3), 112, false, 0xE0FFFFFF);
+        for (int k = 0; k < 4; k++) b.drawScaled(Art.TREE, ox + 206 + k * 13, 130 + (k % 2) * 6, 16, 24, false, false, Art.rgb(50 + k * 8, 120 + k * 6, 60));
+        b.draw(Art.REED, Math.round(ox + 262), 120, false, Art.rgb(80, 100, 60));
+        b.draw(Art.REED, Math.round(ox + 292), 126, false, Art.rgb(70, 90, 54));
+        b.draw(Art.ICEPEAK, Math.round(ox + 300), 100, false, Art.rgb(236, 244, 255));
+        b.draw(Art.MAP_CASTLE, Math.round(ox + 364), 64);
+        // caminhos em curva: so aparecem ate onde ja foi liberado
         for (int i = 0; i + 1 < Session.LEVELS; i++) {
-            float ax = nodeX(b, i), ay = NODES[i][1], bx = nodeX(b, i + 1), by = NODES[i + 1][1];
             boolean open = i + 1 < ses.unlocked;
-            for (int k = 1; k < 6; k++) {
-                float f = k / 6f;
-                b.rect(Math.round(ax + (bx - ax) * f) - 1, Math.round(ay + (by - ay) * f) - 1, 3, 3, open ? Art.rgb(250, 240, 200) : Art.rgb(90, 120, 80));
+            if (!open) continue;
+            float ax = nodeX(b, i), ay = NODES[i][1], bx = nodeX(b, i + 1), by = NODES[i + 1][1];
+            float mx = (ax + bx) / 2 + (by - ay) * 0.25f, my = (ay + by) / 2 - (bx - ax) * 0.25f * (i % 2 == 0 ? 1 : -1);
+            for (int k = 1; k < 8; k++) {
+                float f = k / 8f, u = 1 - f;
+                float x = u * u * ax + 2 * u * f * mx + f * f * bx, y = u * u * ay + 2 * u * f * my + f * f * by;
+                b.rect(Math.round(x) - 2, Math.round(y) - 1, 4, 3, 0x80402810);
+                b.rect(Math.round(x) - 1, Math.round(y) - 1, 3, 2, Art.rgb(250, 236, 190));
             }
+            if (i == 1) b.draw(Art.BRIDGE, Math.round(0.25f * ax + 0.5f * mx + 0.25f * bx - 7), Math.round(0.25f * ay + 0.5f * my + 0.25f * by - 5));
         }
         for (int i = 0; i < Session.LEVELS; i++) {
             float x = nodeX(b, i), y = NODES[i][1];
-            int id = i == Session.LEVELS - 1 ? Art.NODE_CASTLE : (ses.beaten[i] ? Art.NODE_DONE : (i < ses.unlocked ? Art.NODE : Art.NODE_LOCK));
+            if (i == Session.LEVELS - 1) {
+                if (i < ses.unlocked) Draw.glowAt(b, x, y, 14 + 2 * (float) Math.sin(time * 4), Art.argb(90, 255, 120, 80));
+                if (i < ses.unlocked) hot.add(new float[]{x - 14, y - 16, 28, 28, 2000 + i});
+                b.draw(Art.NODE_CASTLE, Math.round(x - 8), Math.round(y - 8));
+                continue;
+            }
+            int id = ses.beaten[i] ? Art.NODE_DONE : (i < ses.unlocked ? Art.NODE : Art.NODE_LOCK);
+            if (i < ses.unlocked && !ses.beaten[i]) Draw.glowAt(b, x, y, 12 + 2 * (float) Math.sin(time * 4 + i), Art.argb(100, 255, 230, 120));
             b.draw(id, Math.round(x - 8), Math.round(y - 8));
             if (i < ses.unlocked) hot.add(new float[]{x - 14, y - 16, 28, 28, 2000 + i});
         }
