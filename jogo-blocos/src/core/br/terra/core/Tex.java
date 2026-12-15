@@ -29,6 +29,8 @@ public final class Tex {
             I_DOOR = 85, I_BED = 86, PANTS = 87, BREAK0 = 88;
     /** Boneco dos jogadores (tela dividida). */
     public static final int SKIN = 124, FACE = 125, SHIRT1 = 126, SHIRT2 = 127;
+    /** Ceu e efeitos (desenhados em 32px no TexHi). */
+    public static final int SUN = 128, MOON = 129, SMOKE = 130;
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
     public static final int I_TOOLS = 96;
     /** Armaduras: I_ARMOR + material*4 + peca. */

@@ -113,7 +113,50 @@ final class TexHi {
         stoneBricks(Tex.STONE_BRICK);
         snow(Tex.SNOW);
         bedrock(Tex.BEDROCK);
-        snowSideless();
+        sun(Tex.SUN);
+        moon(Tex.MOON);
+        smoke(Tex.SMOKE);
+    }
+
+    private void clearTile(int tile) {
+        for (int y = 0; y < T; y++) for (int x = 0; x < T; x++) set(tile, x, y, 0);
+    }
+
+    private void sun(int tile) {
+        clearTile(tile);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float dx = Math.abs(x + 0.5f - T / 2f), dy = Math.abs(y + 0.5f - T / 2f);
+                float d = Math.max(dx, dy); // sol quadrado, estilo blocos
+                if (d < 9) set(tile, x, y, mix(rgb(255, 252, 220), rgb(255, 236, 140), d / 9f));
+                else if (d < 13 && ((x + y) & 1) == 0) set(tile, x, y, rgb(255, 214, 90));
+            }
+    }
+
+    private void moon(int tile) {
+        clearTile(tile);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float dx = Math.abs(x + 0.5f - T / 2f), dy = Math.abs(y + 0.5f - T / 2f);
+                if (Math.max(dx, dy) >= 8) continue;
+                float v = fbm(x, y, 1400);
+                int c = shade(rgb(226, 230, 240), 0.86f + v * 0.18f);
+                set(tile, x, y, c);
+            }
+        int[][] craters = {{12, 13, 2}, {19, 18, 2}, {15, 20, 1}, {20, 12, 1}};
+        for (int[] cr : craters)
+            for (int y = -cr[2]; y <= cr[2]; y++)
+                for (int x = -cr[2]; x <= cr[2]; x++) set(tile, cr[0] + x, cr[1] + y, rgb(170, 176, 192));
+    }
+
+    private void smoke(int tile) {
+        clearTile(tile);
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                float dx = x + 0.5f - T / 2f, dy = y + 0.5f - T / 2f;
+                float d = (float) Math.sqrt(dx * dx + dy * dy) / (T / 2f) + (fbm(x, y, 1500) - 0.5f) * 0.5f;
+                if (d < 0.8f) set(tile, x, y, shade(rgb(170, 170, 176), 1.05f - d * 0.3f));
+            }
     }
 
     private void dirt(int tile, int seed) {

@@ -28,6 +28,18 @@ public final class Game {
     public final ArrayList<Mob> mobs = new ArrayList<Mob>();
     public final ArrayList<Drop> drops = new ArrayList<Drop>();
     public final ArrayList<Arrow> arrows = new ArrayList<Arrow>();
+    /** Pedacinhos de bloco e fumaca (so visual). */
+    public final ArrayList<Particle> particles = new ArrayList<Particle>();
+    /** Liga/desliga as particulas (opcao de graficos). */
+    public static boolean particlesOn = true;
+
+    public static final class Particle {
+        public double x, y, z;
+        public float vx, vy, vz, life, size;
+        public int tile;
+        public float su, sv;
+        public boolean smoke;
+    }
     public final HashMap<Long, Container> containers = new HashMap<Long, Container>();
     private final HashSet<Long> crops = new HashSet<Long>();
     private final File dir;
@@ -36,6 +48,8 @@ public final class Game {
 
     public float pitch;
     public boolean flying;
+    /** Camera atras do personagem (por jogador). */
+    public boolean thirdPerson;
     public int selected;
     public double time = 60; // comeca de manha
     public int food = 20;
@@ -47,6 +61,10 @@ public final class Game {
     public boolean hasHit;
     public Mob targetMob;
     public float breakProgress;
+    /** Golpes ja dados no bloco mirado; tempo ate o proximo golpe; tempo desde o ultimo golpe (animacao). */
+    public int hitsDone;
+    public float hitCd, swingT = 1;
+    private boolean primaryWas;
     private int bx = Integer.MIN_VALUE, by, bz;
     private float actionCd, attackCd, bowCd;
 
@@ -91,6 +109,9 @@ public final class Game {
         int selected, food, bx, by, bz, openUi, cpIndex;
         float pitch, breakProgress, actionCd, attackCd, bowCd, tableScan, sleepFade, runTime, hurtFlash, invuln, messageTime, selectedNameTime, foodTimer, regenTimer, starveTimer, swimTimer;
         double spawnX, spawnY, spawnZ, fallStartY, kx, kz, stepDist;
+        boolean thirdPerson, primaryWas;
+        int hitsDone;
+        float hitCd, swingT = 1;
         boolean flying, dead, hasHit, nearTable, sleeping, finished, running, wasOnGround, wasInWater;
         Mob targetMob;
         Container openContainer;
@@ -124,6 +145,10 @@ public final class Game {
         t.cpIndex = cpIndex;
         t.pitch = pitch;
         t.breakProgress = breakProgress;
+        t.hitsDone = hitsDone;
+        t.hitCd = hitCd;
+        t.swingT = swingT;
+        t.primaryWas = primaryWas;
         t.actionCd = actionCd;
         t.attackCd = attackCd;
         t.bowCd = bowCd;
@@ -146,6 +171,7 @@ public final class Game {
         t.kz = kz;
         t.stepDist = stepDist;
         t.flying = flying;
+        t.thirdPerson = thirdPerson;
         t.dead = dead;
         t.hasHit = hasHit;
         t.nearTable = nearTable;
@@ -172,6 +198,10 @@ public final class Game {
         cpIndex = t.cpIndex;
         pitch = t.pitch;
         breakProgress = t.breakProgress;
+        hitsDone = t.hitsDone;
+        hitCd = t.hitCd;
+        swingT = t.swingT;
+        primaryWas = t.primaryWas;
         actionCd = t.actionCd;
         attackCd = t.attackCd;
         bowCd = t.bowCd;
@@ -194,6 +224,7 @@ public final class Game {
         kz = t.kz;
         stepDist = t.stepDist;
         flying = t.flying;
+        thirdPerson = t.thirdPerson;
         dead = t.dead;
         hasHit = t.hasHit;
         nearTable = t.nearTable;
@@ -462,6 +493,7 @@ public final class Game {
             updateArrows(dt);
             cropTick(dt);
         }
+        updateParticles(dt);
         bind(0);
 
         saveTimer += dt;
@@ -659,44 +691,55 @@ public final class Game {
         if (bowCd > 0) bowCd -= dt;
         int held = selectedItem();
 
+        hitCd -= dt;
+        if (swingT < 1) swingT += dt;
+        boolean pressed = c.primary && !primaryWas;
+        primaryWas = c.primary;
         if (c.primary) {
             if (targetMob != null) {
                 if (attackCd <= 0) {
                     attack(targetMob, Items.damage(held), 1);
                     attackCd = 0.45f;
+                    swingT = 0;
                     if (!creative && Items.maxDurability(held) > 0)
                         wearHeld(Items.toolType(held) == Blocks.TOOL_SWORD ? 1 : 2);
                 }
                 breakProgress = 0;
+                hitsDone = 0;
             } else if (hasHit) {
                 if (hit.x != bx || hit.y != by || hit.z != bz) {
                     bx = hit.x;
                     by = hit.y;
                     bz = hit.z;
                     breakProgress = 0;
+                    hitsDone = 0;
                 }
-                if (creative) {
-                    if (actionCd <= 0) {
-                        breakBlock(false);
-                        actionCd = 0.22f;
-                    }
-                } else {
-                    float t = breakTime(hit.block, held);
-                    if (t < 0) breakProgress = 0;
-                    else {
-                        float before = breakProgress;
-                        breakProgress += dt / t;
-                        if ((int) (before * 4) != (int) (breakProgress * 4) && breakProgress < 1) sfx(Audio.DIG);
-                        if (breakProgress >= 1) {
-                            breakBlock(true);
-                            breakProgress = 0;
-                            actionCd = 0.15f;
-                        }
+                int need = hitsNeeded(hit.block, held);
+                if (need < 0) {
+                    breakProgress = 0;
+                    hitsDone = 0;
+                } else if (pressed ? hitCd <= 0.12f : hitCd <= 0) {
+                    // um golpe: cada aperto, ou ~3 por segundo segurando
+                    hitCd = HIT_INTERVAL;
+                    swingT = 0;
+                    hitsDone++;
+                    if (hitsDone >= need) {
+                        breakBlock(!creative);
+                        breakProgress = 0;
+                        hitsDone = 0;
+                    } else {
+                        breakProgress = hitsDone / (float) need;
+                        sfx(Audio.DIG);
                     }
                 }
-            } else breakProgress = 0;
-        } else {
+            } else {
+                breakProgress = 0;
+                hitsDone = 0;
+            }
+        } else if (hitCd < -1.5f) {
+            // parou de bater faz tempo: a rachadura some
             breakProgress = 0;
+            hitsDone = 0;
             bx = Integer.MIN_VALUE;
         }
 
@@ -704,6 +747,29 @@ public final class Game {
             c.secondaryPresses--;
             useItem(selectedItem());
         }
+    }
+
+    /** Intervalo minimo entre golpes segurando o botao (s). */
+    public static final float HIT_INTERVAL = 0.25f;
+
+    /** Quantos golpes o bloco precisa com o item na mao (-1 = inquebravel). */
+    public int hitsNeeded(int b, int held) {
+        float hard = Blocks.HARD[b];
+        if (hard < 0) return creative ? 3 : -1;
+        if (hard == 0) return 1;
+        float t = creative ? hard * 1.5f / toolSpeed(b, held) : breakTime(b, held);
+        return Math.max(1, Math.min(12, Math.round(t * 5)));
+    }
+
+    private float toolSpeed(int b, int held) {
+        int tt = Items.toolType(held), tier = Items.toolTier(held);
+        float speed = 1;
+        if (Blocks.TOOL[b] != Blocks.TOOL_NONE && tt == Blocks.TOOL[b]) {
+            float[] sp = {1, 2.5f, 4.5f, 7f, 10f};
+            speed = sp[tier];
+        }
+        if (tt == Blocks.TOOL_SWORD && b == Blocks.LEAVES) speed = 3;
+        return speed;
     }
 
     public float breakTime(int b, int held) {
@@ -837,9 +903,59 @@ public final class Game {
             say(need >= 3 ? "Precisa de picareta de ferro" : (need >= 2 ? "Precisa de picareta de pedra" : "Precisa de picareta"));
         }
         sfx(Audio.breakFor(b));
+        burst(b, hit.x, hit.y, hit.z);
         removeBlock(hit.x, hit.y, hit.z, harvest);
         if (survival && !creative && Items.maxDurability(held) > 0 && Items.toolType(held) != Blocks.TOOL_NONE
                 && Blocks.HARD[b] > 0) wearHeld(Items.toolType(held) == Blocks.TOOL_SWORD ? 2 : 1);
+    }
+
+    /** Pedacinhos do bloco quebrado. */
+    private void burst(int b, int x, int y, int z) {
+        if (!particlesOn || b <= 0 || b >= Blocks.COUNT) return;
+        int tile = Blocks.SHAPE[b] == Blocks.S_CROSS || b == Blocks.TORCH ? Blocks.TOP[b] : Blocks.SIDE[b];
+        if (b == Blocks.GRASS) tile = Tex.DIRT;
+        for (int i = 0; i < 12 && particles.size() < 300; i++) {
+            Particle q = new Particle();
+            q.x = x + 0.2 + rnd.nextFloat() * 0.6;
+            q.y = y + 0.2 + rnd.nextFloat() * 0.6;
+            q.z = z + 0.2 + rnd.nextFloat() * 0.6;
+            q.vx = (rnd.nextFloat() - 0.5f) * 3f;
+            q.vz = (rnd.nextFloat() - 0.5f) * 3f;
+            q.vy = 1.5f + rnd.nextFloat() * 2.5f;
+            q.life = 0.6f + rnd.nextFloat() * 0.5f;
+            q.size = 0.1f + rnd.nextFloat() * 0.06f;
+            q.tile = tile;
+            q.su = rnd.nextInt(3) * 0.25f;
+            q.sv = rnd.nextInt(3) * 0.25f;
+            particles.add(q);
+        }
+    }
+
+    private void updateParticles(float dt) {
+        for (int i = particles.size() - 1; i >= 0; i--) {
+            Particle q = particles.get(i);
+            q.life -= dt;
+            if (q.life <= 0) {
+                particles.remove(i);
+                continue;
+            }
+            if (q.smoke) {
+                q.size += dt * 0.12f;
+            } else {
+                q.vy -= 16 * dt;
+                double ny = q.y + q.vy * dt;
+                if (Blocks.SOLID[world.get((int) Math.floor(q.x), (int) Math.floor(ny), (int) Math.floor(q.z))]) {
+                    q.vy = 0;
+                    q.vx *= 0.6f;
+                    q.vz *= 0.6f;
+                    ny = q.y;
+                }
+                q.y = ny;
+            }
+            if (q.smoke) q.y += q.vy * dt;
+            q.x += q.vx * dt;
+            q.z += q.vz * dt;
+        }
     }
 
     private void wearHeld(int amount) {
@@ -1045,6 +1161,20 @@ public final class Game {
             if (world.get(ct.x, ct.y, ct.z) != Blocks.FURNACE) {
                 it.remove();
                 continue;
+            }
+            if (ct.burn > 0 && particlesOn && particles.size() < 240 && rnd.nextFloat() < dt * 3) {
+                Particle q = new Particle();
+                q.x = ct.x + 0.3 + rnd.nextFloat() * 0.4;
+                q.y = ct.y + 1.02;
+                q.z = ct.z + 0.3 + rnd.nextFloat() * 0.4;
+                q.vx = (rnd.nextFloat() - 0.5f) * 0.2f;
+                q.vz = (rnd.nextFloat() - 0.5f) * 0.2f;
+                q.vy = 0.7f + rnd.nextFloat() * 0.4f;
+                q.life = 2.2f + rnd.nextFloat();
+                q.size = 0.22f;
+                q.tile = Tex.SMOKE;
+                q.smoke = true;
+                particles.add(q);
             }
             if (ct.tick(dt)) {
                 int m = world.meta(ct.x, ct.y, ct.z);

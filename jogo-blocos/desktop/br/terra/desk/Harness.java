@@ -76,6 +76,12 @@ public final class Harness {
         run(90);
         System.out.printf("apos cair: y=%.3f onGround=%b vida=%.0f%n", g.p.y, g.p.onGround, g.p.health);
         expect(g.p.onGround, "jogador no chao");
+        int hDirt = g.hitsNeeded(Blocks.DIRT, 0), hLog = g.hitsNeeded(Blocks.LOG, 0), hLogAxe = g.hitsNeeded(Blocks.LOG, Items.tool(1, 1));
+        int hStone = g.hitsNeeded(Blocks.STONE, Items.tool(0, 1)), hStoneDia = g.hitsNeeded(Blocks.STONE, Items.tool(0, 4));
+        System.out.printf("golpes: terra=%d tronco(mao)=%d tronco(machado)=%d pedra(picareta madeira)=%d pedra(diamante)=%d%n",
+                hDirt, hLog, hLogAxe, hStone, hStoneDia);
+        expect(hDirt >= 3 && hLogAxe < hLog && hStoneDia < hStone && hStone >= 4 && g.hitsNeeded(Blocks.BEDROCK, 0) < 0,
+                "quebrar exige varios golpes; ferramenta melhor exige menos");
         shot("04_jogo_dia");
 
         // andar com o controle remoto

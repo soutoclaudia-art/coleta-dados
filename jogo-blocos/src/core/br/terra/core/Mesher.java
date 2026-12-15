@@ -358,7 +358,7 @@ public final class Mesher {
         waN = quad(wa, waN, f, x, y, z, 0, 0, 0, 1, topH, 1, Tex.WATER, SHADE[f], lt);
     }
 
-    static final float EPS = 1f / 2048f;
+    public static final float EPS = 1f / 2048f;
 
     /** lt no formato ceu*16+bloco (inteiros). Gravado como ceu*4*64 + bloco*4 (quartos de nivel). */
     private static int vtx(float[] a, int n, float x, float y, float z, float u, float v, float sh, float lt) {
@@ -418,6 +418,31 @@ public final class Mesher {
                         bright > 1.5f ? bright : SHADE[f] * bright, light);
             }
         }
+        return n;
+    }
+
+    /** Quad livre: 4 pontos (x,y,z) em ordem, com a regiao (u0,v0)-(u1,v1) da textura. lt = ceu*16+bloco. */
+    public static int quadPts(float[] a, int n, float[] p, float u0, float v0, float u1, float v1, float sh, float lt) {
+        n = vtx(a, n, p[0], p[1], p[2], u0, v1, sh, lt);
+        n = vtx(a, n, p[3], p[4], p[5], u0, v0, sh, lt);
+        n = vtx(a, n, p[6], p[7], p[8], u1, v0, sh, lt);
+        n = vtx(a, n, p[9], p[10], p[11], u1, v1, sh, lt);
+        return n;
+    }
+
+    /** Particula: quadrado virado para a camera, usando um pedaco (1/4) do bloco ou o bloco inteiro. */
+    public static int particle(float[] a, int n, double ox, double oy, double oz, float yaw, float s,
+                               int tile, float su, float sv, boolean whole, float sh, float lt) {
+        float tu = (tile % Tex.PER_ROW) / 16f, tv = (tile / Tex.PER_ROW) / 16f;
+        float u0, v0, u1, v1;
+        if (whole) { u0 = tu + EPS; v0 = tv + EPS; u1 = tu + 1 / 16f - EPS; v1 = tv + 1 / 16f - EPS; }
+        else { u0 = tu + su / 16f + EPS; v0 = tv + sv / 16f + EPS; u1 = u0 + 0.25f / 16f; v1 = v0 + 0.25f / 16f; }
+        float rx = (float) Math.cos(yaw) * s / 2, rz = (float) -Math.sin(yaw) * s / 2;
+        float x = (float) ox, y = (float) oy, z = (float) oz, h = s / 2;
+        n = vtx(a, n, x - rx, y - h, z - rz, u0, v1, sh, lt);
+        n = vtx(a, n, x - rx, y + h, z - rz, u0, v0, sh, lt);
+        n = vtx(a, n, x + rx, y + h, z + rz, u1, v0, sh, lt);
+        n = vtx(a, n, x + rx, y - h, z + rz, u1, v1, sh, lt);
         return n;
     }
 

@@ -14,6 +14,9 @@ public final class Renderer {
             "uniform float uDay;\n" +
             "uniform float uFogStart;\n" +
             "uniform float uFogEnd;\n" +
+            "uniform float uTime;\n" +
+            "uniform float uWave;\n" +
+            "uniform vec3 uCam;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec2 aUv;\n" +
             "attribute float aShade;\n" +
@@ -23,6 +26,12 @@ public final class Renderer {
             "varying float vFog;\n" +
             "void main() {\n" +
             "  vec3 p = aPos + uOffset;\n" +
+            "  float shim = 1.0;\n" +
+            "  if (uWave > 0.5) {\n" +
+            "    vec3 w = p + uCam;\n" +
+            "    if (abs(fract(w.y) - 0.88) < 0.03) p.y += (sin(w.x * 1.3 + uTime * 1.7) + sin(w.z * 1.1 + uTime * 1.3)) * 0.035 - 0.07;\n" +
+            "    shim = 1.0 + 0.09 * sin(w.x * 0.8 + w.z * 0.6 + uTime * 2.2);\n" +
+            "  }\n" +
             "  gl_Position = uVP * vec4(p, 1.0);\n" +
             "  vUv = aUv;\n" +
             "  float s4 = floor(aLight / 64.0 + 0.001);\n" +
@@ -32,7 +41,7 @@ public final class Renderer {
             "  float bb = pow(0.86, 15.0 - bl);\n" +
             "  vec3 l = max(vec3(bs), vec3(bb) * vec3(1.0, 0.86, 0.66));\n" +
             "  l = max(l, vec3(0.05));\n" +
-            "  vLight = aShade > 1.5 ? vec3(1.0) : l * aShade;\n" +
+            "  vLight = (aShade > 1.5 ? vec3(1.0) : l * aShade) * shim;\n" +
             "  float d = length(p.xz);\n" +
             "  vFog = clamp((d - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);\n" +
             "}\n";
@@ -59,7 +68,10 @@ public final class Renderer {
     private static final int MAX_QUADS = 16384;
 
     private final GL gl;
-    private int prog, uVP, uOffset, uDay, uFogStart, uFogEnd, uFogColor, uAlpha, uTex;
+    private int prog, uVP, uOffset, uDay, uFogStart, uFogEnd, uFogColor, uAlpha, uTex, uTime, uWave, uCam;
+    /** Graficos completos: nuvens, ondas na agua e particulas. Falso no modo leve. */
+    public static boolean fancy = true;
+    private float clock;
     private int tex, ibo, dynVbo;
     private ByteBuffer scratch = ByteBuffer.allocateDirect(1 << 20).order(ByteOrder.nativeOrder());
     private final Mesher mesher = new Mesher();
@@ -94,6 +106,9 @@ public final class Renderer {
         uFogColor = gl.getUniformLocation(prog, "uFogColor");
         uAlpha = gl.getUniformLocation(prog, "uAlpha");
         uTex = gl.getUniformLocation(prog, "uTex");
+        uTime = gl.getUniformLocation(prog, "uTime");
+        uWave = gl.getUniformLocation(prog, "uWave");
+        uCam = gl.getUniformLocation(prog, "uCam");
 
         tex = gl.genTexture();
         gl.activeTexture(GL.TEXTURE0);
@@ -332,6 +347,22 @@ public final class Renderer {
         if (loading) return;
 
         float far = radius * 16 + 8;
+        clock = (float) (g.time % 10000.0);
+        // camera: olho do jogador, ou atras dele na terceira pessoa (sem atravessar blocos)
+        double cx = g.p.x, cy = g.eyeY(), cz = g.p.z;
+        if (g.thirdPerson && !g.playerDead(g.cur)) {
+            double lx = g.lookX(), ly = g.lookY(), lz = g.lookZ(), dist = 4.0;
+            for (double d = 0.3; d <= 4.0; d += 0.1) {
+                double tx = cx - lx * d, ty = cy - ly * d, tz = cz - lz * d;
+                if (Blocks.OPAQUE[g.world.get((int) Math.floor(tx), (int) Math.floor(ty), (int) Math.floor(tz))]) {
+                    dist = Math.max(0.3, d - 0.3);
+                    break;
+                }
+            }
+            cx -= lx * dist;
+            cy -= ly * dist;
+            cz -= lz * dist;
+        }
         Mat4.perspective(proj, (float) Math.toRadians(fovY), w / (float) h, 0.08f, far + 16);
         Mat4.rotX(rx, -g.pitch);
         Mat4.rotY(ry, -g.p.yaw);
@@ -346,6 +377,9 @@ public final class Renderer {
         gl.uniform3f(uFogColor, skyR, skyG, skyB);
         gl.uniform1f(uAlpha, 1f);
         gl.uniform1i(uTex, 0);
+        gl.uniform1f(uTime, clock);
+        gl.uniform1f(uWave, 0f);
+        gl.uniform3f(uCam, (float) cx, (float) cy, (float) cz);
         gl.activeTexture(GL.TEXTURE0);
         gl.bindTexture(GL.TEXTURE_2D, tex);
         gl.enable(GL.DEPTH_TEST);
@@ -359,7 +393,8 @@ public final class Renderer {
         gl.enableVertexAttribArray(3);
         gl.bindBuffer(GL.ELEMENT_ARRAY_BUFFER, ibo);
 
-        double cx = g.p.x, cy = g.eyeY(), cz = g.p.z;
+        if (!under) drawSky(g, day, far, cx, cy, cz);
+
         float fx = (float) -Math.sin(g.p.yaw), fz = (float) -Math.cos(g.p.yaw);
         boolean steep = Math.abs(g.pitch) > 0.9f;
         float maxD = far + 24;
@@ -383,7 +418,7 @@ public final class Renderer {
             n = mobMesh(g, g.mobs.get(i), n, cx, cy, cz);
         }
         for (int j = 0; j < g.players; j++) {
-            if (j == g.cur) continue;
+            if (j == g.cur && !g.thirdPerson) continue;
             n = ensureDyn(n, per * 8);
             n = playerMesh(g, j, n, cx, cy, cz);
         }
@@ -397,6 +432,15 @@ public final class Renderer {
             float lt = lightAt(g, a.x, a.y, a.z);
             n = Mesher.box(dyn, n, a.x - cx, a.y - cy, a.z - cz, a.yaw, -0.03f, -0.03f, -0.4f, 0.03f, 0.03f, 0.4f,
                     Tex.LOG_SIDE, Tex.C_WHITE, 1f, lt);
+        }
+        if (fancy) {
+            for (int i = 0; i < g.particles.size(); i++) {
+                Game.Particle q = g.particles.get(i);
+                n = ensureDyn(n, 4 * Mesher.FLOATS);
+                float lt = lightAt(g, q.x, q.y, q.z);
+                n = Mesher.particle(dyn, n, q.x - cx, q.y - cy, q.z - cz, g.p.yaw, q.size, q.tile, q.su, q.sv, q.smoke,
+                        q.smoke ? 0.9f : 0.85f, lt);
+            }
         }
         if (g.hasHit && g.breakProgress > 0) {
             n = ensureDyn(n, per);
@@ -427,12 +471,14 @@ public final class Renderer {
             }
         }
 
-        // agua (transparente) por ultimo
+        // agua (transparente) e nuvens por ultimo
         gl.enable(GL.BLEND);
         gl.blendFunc(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
         gl.disable(GL.CULL_FACE);
+        if (fancy && !under) drawClouds(g, far, cx, cy, cz);
         gl.uniform1f(uAlpha, 0.72f);
+        gl.uniform1f(uWave, fancy ? 1f : 0f);
         for (int i = 0; i < onGpu.size(); i++) {
             Chunk c = onGpu.get(i);
             if (c.wquads == 0) continue;
@@ -443,8 +489,214 @@ public final class Renderer {
             gl.uniform3f(uOffset, ox, (float) -cy, oz);
             drawQuads(c.wvbo, c.wquads);
         }
+        gl.uniform1f(uWave, 0f);
         gl.depthMask(true);
         gl.disable(GL.BLEND);
+        if (!g.thirdPerson && !g.playerDead(g.cur)) drawHand(g, far);
+    }
+
+    private final float[] handM = new float[16], handVP = new float[16];
+    private float handBob;
+
+    /** Braco e item na mao (primeira pessoa), desenhados por cima do mundo. */
+    private void drawHand(Game g, float far) {
+        float speed = (float) Math.sqrt(g.p.vx * g.p.vx + g.p.vz * g.p.vz);
+        if (g.p.onGround && speed > 0.5f) handBob += speed * 0.016f;
+        float bobX = (float) Math.sin(handBob * 2.2f) * 0.025f, bobY = -Math.abs((float) Math.cos(handBob * 2.2f)) * 0.02f;
+        float sw = g.swingT < 0.3f ? (float) Math.sin(g.swingT / 0.3f * Math.PI) : 0f;
+        float lt = lightAt(g, g.p.x, g.eyeY(), g.p.z);
+        int held = g.selectedItem();
+        int shirt = g.cur == 0 ? Tex.SHIRT1 : Tex.SHIRT2;
+        // posicao da mao no espaco da camera (x direita, y cima, z para tras)
+        float hx = 0.5f + bobX - sw * 0.1f, hy = -0.34f + bobY + sw * 0.04f, hz = -0.82f - sw * 0.1f;
+        int n = 0;
+        n = ensureDyn(n, 4 * 6 * 4 * Mesher.FLOATS);
+        float yaw = 0.25f + sw * 0.35f;
+        // manga e mao
+        n = Mesher.box(dyn, n, hx, hy, hz, yaw, -0.07f, -0.3f, -0.07f, 0.07f, -0.06f, 0.07f, shirt, shirt, 1f, lt);
+        n = Mesher.box(dyn, n, hx, hy, hz, yaw, -0.065f, -0.06f, -0.065f, 0.065f, 0.06f, 0.065f, Tex.SKIN, Tex.SKIN, 1f, lt);
+        if (held > 0) {
+            if (Items.isBlock(held) && Blocks.SHAPE[held] == Blocks.S_CUBE) {
+                float s = 0.075f;
+                n = Mesher.box(dyn, n, hx - 0.02f, hy + 0.06f, hz - 0.06f, yaw + 0.6f, -s, 0, -s, s, 2 * s, s,
+                        Blocks.SIDE[held], Blocks.FRONT[held] >= 0 ? Blocks.FRONT[held] : Blocks.SIDE[held], 1f, lt);
+            } else {
+                n = Mesher.particle(dyn, n, hx - 0.02f, hy + 0.15f, hz - 0.04f, yaw - 0.9f, 0.3f, Items.icon(held), 0, 0, true, 1f, lt);
+            }
+        }
+        Mat4.rotX(handM, -0.08f - sw * 0.3f);
+        Mat4.mul(handVP, proj, handM);
+        gl.clear(GL.DEPTH_BUFFER_BIT);
+        gl.disable(GL.CULL_FACE);
+        gl.uniformMatrix4fv(uVP, handVP);
+        gl.uniform3f(uOffset, 0, 0, 0);
+        gl.uniform1f(uFogStart, 1e6f);
+        gl.uniform1f(uFogEnd, 2e6f);
+        gl.uniform1f(uAlpha, 1f);
+        gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
+        gl.bufferData(GL.ARRAY_BUFFER, floats(dyn, n), n * 4, GL.STREAM_DRAW);
+        bindVertexArrays(0);
+        gl.drawElements(GL.TRIANGLES, n / (Mesher.FLOATS * 4) * 6, GL.UNSIGNED_SHORT, 0);
+        gl.uniformMatrix4fv(uVP, vp);
+        gl.uniform1f(uFogStart, far * 0.62f);
+        gl.uniform1f(uFogEnd, far);
+        gl.enable(GL.CULL_FACE);
+    }
+
+    // ---------------------------------------------------------------- ceu
+    private float[] starDir;
+    private final float[] pts = new float[12];
+
+    /** Angulo do sol: nasce perto de t=0.97, se poe em t=0.65 (mesmo relogio de daylight). */
+    private static double sunAngle(Game g) {
+        double t = ((g.time % Game.DAY_LENGTH) / Game.DAY_LENGTH + 0.03) % 1.0;
+        if (g.parkour) t = 0.25;
+        return t < 0.68 ? Math.PI * t / 0.68 : Math.PI + Math.PI * (t - 0.68) / 0.32;
+    }
+
+    /** Quadrado no ceu na direcao (dx,dy,dz) (unitaria), a distancia d, com lado s. */
+    private int skyQuad(int n, float dx, float dy, float dz, float d, float s, int tile, float sh) {
+        // base perpendicular a direcao
+        float ax = 0, ay = 0, az = 1;
+        if (Math.abs(dz) > 0.9f) { ax = 1; az = 0; }
+        float ux = dy * az - dz * ay, uy = dz * ax - dx * az, uz = dx * ay - dy * ax;
+        float ul = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
+        ux /= ul; uy /= ul; uz /= ul;
+        float vx = uy * dz - uz * dy, vy = uz * dx - ux * dz, vz = ux * dy - uy * dx;
+        float h = s / 2, cxx = dx * d, cyy = dy * d, czz = dz * d;
+        float[] sg = {-1, -1, -1, 1, 1, 1, 1, -1};
+        for (int k = 0; k < 4; k++) {
+            pts[k * 3] = cxx + (ux * sg[k * 2] + vx * sg[k * 2 + 1]) * h;
+            pts[k * 3 + 1] = cyy + (uy * sg[k * 2] + vy * sg[k * 2 + 1]) * h;
+            pts[k * 3 + 2] = czz + (uz * sg[k * 2] + vz * sg[k * 2 + 1]) * h;
+        }
+        float tu = (tile % Tex.PER_ROW) / 16f, tv = (tile / Tex.PER_ROW) / 16f, e = Mesher.EPS;
+        return Mesher.quadPts(dyn, n, pts, tu + e, tv + e, tu + 1 / 16f - e, tv + 1 / 16f - e, sh, 15 * 16);
+    }
+
+    private void drawSky(Game g, float day, float far, double cx, double cy, double cz) {
+        double th = sunAngle(g);
+        float sx = (float) Math.cos(th), sy = (float) Math.sin(th), sz = 0.22f;
+        float sl = (float) Math.sqrt(sx * sx + sy * sy + sz * sz);
+        sx /= sl; sy /= sl; sz /= sl;
+        float d = far * 0.8f;
+        int n = 0;
+        // estrelas (giram com o ceu)
+        float starA = Math.max(0f, Math.min(1f, (0.62f - day) / 0.3f));
+        int starsEnd = 0;
+        if (starA > 0.01f) {
+            if (starDir == null) {
+                java.util.Random r = new java.util.Random(99);
+                starDir = new float[260 * 3];
+                for (int i = 0; i < 260; i++) {
+                    float x, y, z, l;
+                    do { x = r.nextFloat() * 2 - 1; y = r.nextFloat() * 2 - 1; z = r.nextFloat() * 2 - 1; l = x * x + y * y + z * z; }
+                    while (l > 1 || l < 0.05f);
+                    l = (float) Math.sqrt(l);
+                    starDir[i * 3] = x / l; starDir[i * 3 + 1] = Math.abs(y / l); starDir[i * 3 + 2] = z / l;
+                }
+            }
+            float c = (float) Math.cos(th * 0.5), s = (float) Math.sin(th * 0.5);
+            n = ensureDyn(n, 260 * 4 * Mesher.FLOATS);
+            for (int i = 0; i < 260; i++) {
+                float x = starDir[i * 3], y = starDir[i * 3 + 1], z = starDir[i * 3 + 2];
+                float rx = x * c - y * s, ry = x * s + y * c;
+                if (ry < -0.05f) continue;
+                n = skyQuad(n, rx, ry, z, d, d * (i % 7 == 0 ? 0.011f : 0.007f), Tex.WHITE, 2f);
+            }
+            starsEnd = n;
+        }
+        n = ensureDyn(n, 8 * Mesher.FLOATS);
+        if (sy > -0.25f) n = skyQuad(n, sx, sy, sz, d, d * 0.16f, Tex.SUN, 2f);
+        if (-sy > -0.25f) n = skyQuad(n, -sx, -sy, -sz, d, d * 0.12f, Tex.MOON, 2f);
+        if (n == 0) return;
+        gl.disable(GL.DEPTH_TEST);
+        gl.disable(GL.CULL_FACE);
+        gl.depthMask(false);
+        gl.enable(GL.BLEND);
+        gl.blendFunc(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1f(uFogStart, 1e6f);
+        gl.uniform1f(uFogEnd, 2e6f);
+        gl.uniform3f(uOffset, 0, 0, 0);
+        gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
+        gl.bufferData(GL.ARRAY_BUFFER, floats(dyn, n), n * 4, GL.STREAM_DRAW);
+        bindVertexArrays(0);
+        int starQuads = starsEnd / (Mesher.FLOATS * 4), all = n / (Mesher.FLOATS * 4);
+        if (starQuads > 0) {
+            gl.uniform1f(uAlpha, starA * 0.9f);
+            gl.drawElements(GL.TRIANGLES, starQuads * 6, GL.UNSIGNED_SHORT, 0);
+        }
+        if (all > starQuads) {
+            gl.uniform1f(uAlpha, 1f);
+            gl.drawElements(GL.TRIANGLES, (all - starQuads) * 6, GL.UNSIGNED_SHORT, starQuads * 6 * 2);
+        }
+        gl.uniform1f(uAlpha, 1f);
+        gl.uniform1f(uFogStart, far * 0.62f);
+        gl.uniform1f(uFogEnd, far);
+        gl.disable(GL.BLEND);
+        gl.depthMask(true);
+        gl.enable(GL.DEPTH_TEST);
+        gl.enable(GL.CULL_FACE);
+    }
+
+    private static final int CLOUD_Y = 84, CLOUD_CELL = 8;
+
+    private static float cloudHash(int x, int z) {
+        int h = x * 374761393 + z * 668265263;
+        h = (h ^ (h >>> 13)) * 1274126177;
+        return ((h ^ (h >>> 16)) & 0xFFFF) / 65535f;
+    }
+
+    /** Nuvem na celula (i,j)? Ruido suave em grupos de 4 celulas, para formar nuvens grandes. */
+    private static boolean cloudAt(int i, int j) {
+        int gi = Math.floorDiv(i, 4), gj = Math.floorDiv(j, 4);
+        float fx = (i - gi * 4) / 4f, fz = (j - gj * 4) / 4f;
+        float a = cloudHash(gi, gj), b = cloudHash(gi + 1, gj), c = cloudHash(gi, gj + 1), d = cloudHash(gi + 1, gj + 1);
+        float v = (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+        return v + cloudHash(i, j) * 0.18f > 0.66f;
+    }
+
+    private void drawClouds(Game g, float far, double cx, double cy, double cz) {
+        double drift = (g.time * 0.8) % 100000.0;
+        int r = (int) (far / CLOUD_CELL) + 1;
+        double wx0 = cx + drift;
+        int ci = (int) Math.floor(wx0 / CLOUD_CELL), cj = (int) Math.floor(cz / CLOUD_CELL);
+        float y0 = (float) (CLOUD_Y - cy), y1 = y0 + 3;
+        float tu = (Tex.WHITE % Tex.PER_ROW) / 16f + 0.01f, tv = (Tex.WHITE / Tex.PER_ROW) / 16f + 0.01f;
+        int n = 0;
+        for (int j = cj - r; j <= cj + r; j++)
+            for (int i = ci - r; i <= ci + r; i++) {
+                if (!cloudAt(i, j)) continue;
+                float x0 = (float) (i * CLOUD_CELL - drift - cx), z0 = (float) (j * CLOUD_CELL - cz);
+                float x1 = x0 + CLOUD_CELL, z1 = z0 + CLOUD_CELL;
+                if ((x0 + 4) * (x0 + 4) + (z0 + 4) * (z0 + 4) > far * far) continue;
+                n = ensureDyn(n, 6 * 4 * Mesher.FLOATS);
+                // baixo e cima
+                n = cq(n, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, tu, tv, 0.78f);
+                n = cq(n, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, tu, tv, 1f);
+                // laterais so na borda da nuvem
+                if (!cloudAt(i - 1, j)) n = cq(n, x0, y0, z0, x0, y1, z0, x0, y1, z1, x0, y0, z1, tu, tv, 0.88f);
+                if (!cloudAt(i + 1, j)) n = cq(n, x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1, tu, tv, 0.88f);
+                if (!cloudAt(i, j - 1)) n = cq(n, x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0, tu, tv, 0.84f);
+                if (!cloudAt(i, j + 1)) n = cq(n, x0, y0, z1, x0, y1, z1, x1, y1, z1, x1, y0, z1, tu, tv, 0.84f);
+            }
+        if (n == 0) return;
+        gl.uniform3f(uOffset, 0, 0, 0);
+        gl.uniform1f(uAlpha, 0.82f);
+        gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
+        gl.bufferData(GL.ARRAY_BUFFER, floats(dyn, n), n * 4, GL.STREAM_DRAW);
+        int q = n / (Mesher.FLOATS * 4);
+        for (int s = 0; s < q; s += MAX_QUADS) {
+            bindVertexArrays(s * 4 * STRIDE);
+            gl.drawElements(GL.TRIANGLES, Math.min(MAX_QUADS, q - s) * 6, GL.UNSIGNED_SHORT, 0);
+        }
+    }
+
+    private int cq(int n, float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz,
+                   float dx, float dy, float dz, float tu, float tv, float sh) {
+        pts[0] = ax; pts[1] = ay; pts[2] = az; pts[3] = bx; pts[4] = by; pts[5] = bz;
+        pts[6] = cx; pts[7] = cy; pts[8] = cz; pts[9] = dx; pts[10] = dy; pts[11] = dz;
+        return Mesher.quadPts(dyn, n, pts, tu, tv, tu + 0.002f, tv + 0.002f, sh, 15 * 16);
     }
 
     private int ensureDyn(int n, int more) {
