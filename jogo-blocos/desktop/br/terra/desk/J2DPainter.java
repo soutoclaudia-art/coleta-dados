@@ -1,0 +1,62 @@
+package br.terra.desk;
+
+import br.terra.core.Painter;
+import br.terra.core.Tex;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+
+/** Painter sobre Java2D para gerar capturas da interface no PC. */
+public final class J2DPainter implements Painter {
+    private final Graphics2D g;
+    private final int w, h;
+    private final BufferedImage atlas;
+
+    public J2DPainter(Graphics2D g, int w, int h, int[] atlasArgb) {
+        this.g = g;
+        this.w = w;
+        this.h = h;
+        atlas = new BufferedImage(Tex.SIZE, Tex.SIZE, BufferedImage.TYPE_INT_ARGB);
+        atlas.setRGB(0, 0, Tex.SIZE, Tex.SIZE, atlasArgb, 0, Tex.SIZE);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+    }
+
+    public int width() { return w; }
+    public int height() { return h; }
+
+    private void color(int c) { g.setColor(new Color(c, true)); }
+
+    public void rect(float x, float y, float rw, float rh, int argb) {
+        color(argb);
+        g.fillRect(Math.round(x), Math.round(y), Math.round(rw), Math.round(rh));
+    }
+
+    public void rectStroke(float x, float y, float rw, float rh, float stroke, int argb) {
+        color(argb);
+        g.setStroke(new BasicStroke(stroke));
+        g.drawRect(Math.round(x), Math.round(y), Math.round(rw), Math.round(rh));
+    }
+
+    private Font font(float size) { return new Font("DejaVu Sans", Font.BOLD, Math.max(1, Math.round(size))); }
+
+    public void text(String s, float x, float y, float size, int argb, int align) {
+        g.setFont(font(size));
+        float tw = g.getFontMetrics().stringWidth(s);
+        float dx = align == 1 ? -tw / 2 : (align == 2 ? -tw : 0);
+        color(argb);
+        g.drawString(s, x + dx, y);
+    }
+
+    public float textWidth(String s, float size) {
+        g.setFont(font(size));
+        return g.getFontMetrics().stringWidth(s);
+    }
+
+    public void tile(int t, float x, float y, float size) {
+        int sx = (t % 16) * 16, sy = (t / 16) * 16;
+        g.drawImage(atlas, Math.round(x), Math.round(y), Math.round(x + size), Math.round(y + size), sx, sy, sx + 16, sy + 16, null);
+    }
+}

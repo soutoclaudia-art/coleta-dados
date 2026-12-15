@@ -1,0 +1,21 @@
+package br.terra.core;
+
+/** Entrada ja traduzida (controle remoto ou gamepad) que o Game consome a cada quadro. */
+public final class Controls {
+    public float moveF, moveS;   // -1..1
+    public float lookX, lookY;   // -1..1 (velocidade de giro)
+    public boolean jump, down, primary;
+    public int secondaryPresses; // cliques de "usar/colocar" pendentes
+    public boolean toggleFly;
+    public float jumpPulse;      // pulo disparado por menu (segundos restantes)
+    /** true = andar na direcao da camera inclusive para cima/baixo quando voando (controle remoto). */
+    public boolean flyAlongLook;
+
+    public void reset() {
+        moveF = moveS = lookX = lookY = 0;
+        jump = down = primary = false;
+        secondaryPresses = 0;
+        toggleFly = false;
+        jumpPulse = 0;
+    }
+}

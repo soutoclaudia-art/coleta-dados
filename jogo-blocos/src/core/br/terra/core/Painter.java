@@ -1,0 +1,13 @@
+package br.terra.core;
+
+/** Desenho 2D da interface (Canvas no Android, Java2D no teste no PC). */
+public interface Painter {
+    int width();
+    int height();
+    void rect(float x, float y, float w, float h, int argb);
+    void rectStroke(float x, float y, float w, float h, float stroke, int argb);
+    /** y = linha de base. align: 0 esquerda, 1 centro, 2 direita. */
+    void text(String s, float x, float y, float size, int argb, int align);
+    float textWidth(String s, float size);
+    void tile(int tile, float x, float y, float size);
+}

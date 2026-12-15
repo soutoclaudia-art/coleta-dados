@@ -1,0 +1,70 @@
+package br.terra.app;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import br.terra.core.Painter;
+import br.terra.core.Tex;
+
+/** Painter sobre android.graphics.Canvas. */
+final class CanvasPainter implements Painter {
+    private Canvas c;
+    private int w, h;
+    private final Paint fill = new Paint(), stroke = new Paint(), text = new Paint(), bmp = new Paint();
+    private final Bitmap atlas;
+    private final Rect src = new Rect();
+    private final RectF dst = new RectF();
+
+    CanvasPainter(int[] atlasArgb) {
+        atlas = Bitmap.createBitmap(atlasArgb, Tex.SIZE, Tex.SIZE, Bitmap.Config.ARGB_8888);
+        fill.setStyle(Paint.Style.FILL);
+        stroke.setStyle(Paint.Style.STROKE);
+        text.setAntiAlias(true);
+        text.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        bmp.setFilterBitmap(false);
+        bmp.setAntiAlias(false);
+    }
+
+    void begin(Canvas canvas, int width, int height) {
+        c = canvas;
+        w = width;
+        h = height;
+    }
+
+    public int width() { return w; }
+    public int height() { return h; }
+
+    public void rect(float x, float y, float rw, float rh, int argb) {
+        fill.setColor(argb);
+        c.drawRect(x, y, x + rw, y + rh, fill);
+    }
+
+    public void rectStroke(float x, float y, float rw, float rh, float sw, int argb) {
+        stroke.setColor(argb);
+        stroke.setStrokeWidth(sw);
+        c.drawRect(x, y, x + rw, y + rh, stroke);
+    }
+
+    public void text(String s, float x, float y, float size, int argb, int align) {
+        text.setTextSize(size);
+        text.setColor(argb);
+        float tw = text.measureText(s);
+        float dx = align == 1 ? -tw / 2 : (align == 2 ? -tw : 0);
+        c.drawText(s, x + dx, y, text);
+    }
+
+    public float textWidth(String s, float size) {
+        text.setTextSize(size);
+        return text.measureText(s);
+    }
+
+    public void tile(int t, float x, float y, float size) {
+        int sx = (t % 16) * 16, sy = (t / 16) * 16;
+        src.set(sx, sy, sx + 16, sy + 16);
+        dst.set(x, y, x + size, y + size);
+        c.drawBitmap(atlas, src, dst, bmp);
+    }
+}
