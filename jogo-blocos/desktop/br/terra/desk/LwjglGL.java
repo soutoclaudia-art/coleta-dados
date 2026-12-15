@@ -64,6 +64,7 @@ public final class LwjglGL implements GL {
     public void clearColor(float r, float g, float b, float a) { glClearColor(r, g, b, a); }
     public void clear(int bits) { glClear(bits); }
     public void viewport(int x, int y, int w, int h) { glViewport(x, y, w, h); }
+    public void scissor(int x, int y, int w, int h) { glScissor(x, y, w, h); }
     public void cullFace(int mode) { glCullFace(mode); }
     public int getError() { return glGetError(); }
 }

@@ -65,6 +65,8 @@ public final class MainActivity extends Activity {
             }
 
             public String lastError() { return lastError; }
+
+            public boolean deviceConnected(int id) { return InputDevice.getDevice(id) != null; }
         }, renderer);
         ui.audio = audio;
 
@@ -153,6 +155,7 @@ public final class MainActivity extends Activity {
         if (action == KeyEvent.ACTION_DOWN && e.getRepeatCount() > 0) return true;
         boolean down = action == KeyEvent.ACTION_DOWN;
         boolean pad = fromPad(e.getSource());
+        int dev = e.getDeviceId();
         synchronized (lock) {
             int dir = 0;
             switch (kc) {
@@ -162,9 +165,9 @@ public final class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_DPAD_RIGHT: dir = Ui.K_RIGHT; break;
             }
             if (dir != 0) {
-                ui.onKey(dir, down, pad);
+                ui.onKey(dir, down, pad, dev);
             } else if (pad && kc != KeyEvent.KEYCODE_DPAD_CENTER) {
-                ui.onPadButton(kc, down);
+                ui.onPadButton(dev, kc, down);
             } else {
                 int k = 0;
                 switch (kc) {
@@ -185,7 +188,7 @@ public final class MainActivity extends Activity {
                     case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
                     case KeyEvent.KEYCODE_MEDIA_NEXT: k = Ui.K_FF; break;
                 }
-                if (k != 0) ui.onKey(k, down, pad);
+                if (k != 0) ui.onKey(k, down, pad, dev);
             }
         }
         hud.invalidate();
@@ -245,23 +248,24 @@ public final class MainActivity extends Activity {
         if (p.trigL >= 0) lt = Math.max(lt, (e.getAxisValue(p.trigL) + 1) / 2);
         if (p.trigR >= 0) rt = Math.max(rt, (e.getAxisValue(p.trigR) + 1) / 2);
         int hx = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)), hy = Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
+        int dev = e.getDeviceId();
         synchronized (lock) {
             // direcional em forma de eixo (HAT) vira teclas
             if (hx != p.hatX) {
-                if (p.hatX < 0) ui.onKey(Ui.K_LEFT, false, true);
-                if (p.hatX > 0) ui.onKey(Ui.K_RIGHT, false, true);
-                if (hx < 0) ui.onKey(Ui.K_LEFT, true, true);
-                if (hx > 0) ui.onKey(Ui.K_RIGHT, true, true);
+                if (p.hatX < 0) ui.onKey(Ui.K_LEFT, false, true, dev);
+                if (p.hatX > 0) ui.onKey(Ui.K_RIGHT, false, true, dev);
+                if (hx < 0) ui.onKey(Ui.K_LEFT, true, true, dev);
+                if (hx > 0) ui.onKey(Ui.K_RIGHT, true, true, dev);
                 p.hatX = hx;
             }
             if (hy != p.hatY) {
-                if (p.hatY < 0) ui.onKey(Ui.K_UP, false, true);
-                if (p.hatY > 0) ui.onKey(Ui.K_DOWN, false, true);
-                if (hy < 0) ui.onKey(Ui.K_UP, true, true);
-                if (hy > 0) ui.onKey(Ui.K_DOWN, true, true);
+                if (p.hatY < 0) ui.onKey(Ui.K_UP, false, true, dev);
+                if (p.hatY > 0) ui.onKey(Ui.K_DOWN, false, true, dev);
+                if (hy < 0) ui.onKey(Ui.K_UP, true, true, dev);
+                if (hy > 0) ui.onKey(Ui.K_DOWN, true, true, dev);
                 p.hatY = hy;
             }
-            ui.onAxes(lx, ly, rx, ry, lt, rt);
+            ui.onAxes(dev, lx, ly, rx, ry, lt, rt);
         }
         return true;
     }
@@ -299,7 +303,7 @@ public final class MainActivity extends Activity {
                 ui.tick(dt);
                 if (!glBroken) {
                     try {
-                        renderer.frame(ui.game, w, h, ui.loading());
+                        ui.render(w, h);
                     } catch (RuntimeException t) {
                         glBroken = true;
                         lastError = "Desenho: " + brief(t);

@@ -42,6 +42,7 @@ public final class Harness {
             public File dataDir() { return dataDir; }
             public void exit() { System.out.println("exit()"); }
             public String lastError() { return ""; }
+            public boolean deviceConnected(int id) { return true; }
         }, r);
 
         shot("01_menu");
@@ -273,7 +274,9 @@ public final class Harness {
         shot("19_paleta");
         key(Ui.K_BACK, false);
         perfTest(c);
+        coopTests();
         parkourTests();
+        coopParkour();
 
         // audio: 40 s de musica + efeitos em WAV, verifica nivel
         Audio au = new Audio();
@@ -763,6 +766,147 @@ public final class Harness {
         ui.onKey(Ui.G_R1, false, true);
     }
 
+    static final int D1 = 101, D2 = 202;
+
+    static void pad(int dev, int key) {
+        ui.onPadButton(dev, key, true);
+        frame();
+        ui.onPadButton(dev, key, false);
+        frame();
+    }
+
+    static void coopTests() throws Exception {
+        System.out.println("--- 2 jogadores ---");
+        ui.onPause();
+        ui.point("Salvar e sair");
+        key(Ui.K_OK, false);
+        ui.point("Modo Sobrevivência");
+        key(Ui.K_OK, false);
+        key(Ui.K_OK, false); // continuar
+        while (ui.state == Ui.LOADING) frame();
+        Game g = ui.game;
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        run(20);
+        pad(D1, Ui.AK_R1); // controle 1 vira o do jogador 1
+        expect(!ui.coop(), "um controle so: sem tela dividida");
+        pad(D2, Ui.AK_A); // 2o controle aperta X
+        expect(ui.coop() && g.players == 2, "2o controle entra como jogador 2");
+        expect(ui.boundPlayer() == 0 && g.cur == 0, "jogador 1 ligado entre quadros");
+        Entity e1 = g.playerEntity(0), e2 = g.playerEntity(1);
+        System.out.printf("J1 (%.1f, %.1f, %.1f)  J2 (%.1f, %.1f, %.1f)%n", e1.x, e1.y, e1.z, e2.x, e2.y, e2.z);
+        expect(Math.abs(e2.x - e1.x) + Math.abs(e2.z - e1.z) <= 1.01 && e1 != e2, "jogador 2 aparece ao lado");
+        run(40);
+        // cada um com seu analogico
+        e1.yaw = (float) Math.PI; // J1 olha para +Z
+        e2.yaw = 0;               // J2 olha para -Z
+        e2.yaw = (float) Math.PI * 0.5f;
+        double a1x = e1.x, a1z = e1.z, a2x = e2.x, a2z = e2.z;
+        ui.onAxes(D2, 0, -1, 0, 0, 0, 0);
+        run(60);
+        ui.onAxes(D2, 0, 0, 0, 0, 0, 0);
+        double m2 = Math.hypot(e2.x - a2x, e2.z - a2z), m1 = Math.hypot(e1.x - a1x, e1.z - a1z);
+        System.out.printf("J2 andou %.2f, J1 andou %.2f%n", m2, m1);
+        expect(m2 > 2 && m1 < 0.3, "analogico do 2o controle move so o jogador 2");
+        a1x = e1.x; a1z = e1.z;
+        ui.onAxes(D1, 0, -1, 0, 0, 0, 0);
+        run(40);
+        ui.onAxes(D1, 0, 0, 0, 0, 0, 0);
+        expect(Math.hypot(e1.x - a1x, e1.z - a1z) > 1.5, "analogico do 1o controle move o jogador 1");
+        e2.yaw = (float) Math.PI;
+        g.ps[1].e.y += 0; // so para leitura
+        run(10);
+        shot("50_dois_jogadores");
+        // mochilas separadas e itens no chao vao para quem esta perto
+        int beforeP1 = g.ps[0].inv.total(Items.APPLE);
+        g.bind(1);
+        int beforeP2 = g.inv.total(Items.APPLE);
+        g.bind(0);
+        g.dropForTest(Items.APPLE, 3, e2.x, e2.y + 0.5, e2.z);
+        run(40);
+        g.bind(1);
+        int afterP2 = g.inv.total(Items.APPLE);
+        g.bind(0);
+        expect(afterP2 == beforeP2 + 3 && g.inv.total(Items.APPLE) == beforeP1, "item no chao vai para o jogador mais perto");
+        // J2 abre a mochila; J1 continua jogando
+        pad(D2, Ui.AK_X);
+        expect(ui.stateOf(1) == Ui.INV && ui.stateOf(0) == Ui.PLAY, "mochila do J2 abre so na metade dele");
+        a1x = e1.x; a1z = e1.z;
+        ui.onAxes(D1, 0, -1, 0, 0, 0, 0);
+        run(30);
+        ui.onAxes(D1, 0, 0, 0, 0, 0, 0);
+        expect(Math.hypot(e1.x - a1x, e1.z - a1z) > 1, "mundo segue com a mochila do J2 aberta");
+        shot("51_dupla_mochila");
+        pad(D2, Ui.AK_B);
+        expect(ui.stateOf(1) == Ui.PLAY, "J2 fecha a mochila");
+        // pausa do J1 para o jogo
+        pad(D1, Ui.AK_START);
+        expect(ui.stateOf(0) == Ui.PAUSE, "J1 pausa");
+        a2x = e2.x; a2z = e2.z;
+        ui.onAxes(D2, 0, -1, 0, 0, 0, 0);
+        run(30);
+        ui.onAxes(D2, 0, 0, 0, 0, 0, 0);
+        expect(Math.hypot(e2.x - a2x, e2.z - a2z) < 0.01, "pausa para os dois");
+        shot("52_dupla_pausa");
+        // salvar e sair, voltar e o J2 retoma de onde estava
+        double sx2 = e2.x, sz2 = e2.z;
+        ui.point("Salvar e sair");
+        pad(D1, Ui.AK_A);
+        expect(ui.state == Ui.MAIN && !ui.coop(), "salvar e sair volta ao menu");
+        ui.point("Modo Sobrevivência");
+        key(Ui.K_OK, false);
+        key(Ui.K_OK, false);
+        while (ui.state == Ui.LOADING) frame();
+        g = ui.game;
+        expect(g.players == 1 && g.p2Known, "mundo lembra do jogador 2");
+        run(10);
+        pad(D2, Ui.AK_A);
+        e2 = g.playerEntity(1);
+        System.out.printf("J2 salvo em (%.2f, %.2f), voltou em (%.2f, %.2f), maçãs=%d%n", sx2, sz2, e2.x, e2.z, g.ps[1].inv.total(Items.APPLE));
+        expect(g.players == 2 && Math.abs(e2.x - sx2) < 0.01 && Math.abs(e2.z - sz2) < 0.01 && g.ps[1].inv.total(Items.APPLE) == afterP2,
+                "J2 volta com posição e mochila salvas");
+        // J2 sai pela pausa dele
+        pad(D2, Ui.AK_START);
+        expect(ui.stateOf(1) == Ui.PAUSE, "pausa do J2");
+        for (int i = 0; i < 7; i++) {
+            ui.onKey(Ui.K_DOWN, true, true, D2);
+            ui.onKey(Ui.K_DOWN, false, true, D2);
+        }
+        pad(D2, Ui.AK_A);
+        expect(!ui.coop() && g.players == 1 && ui.state == Ui.PLAY, "remover jogador 2");
+        run(10);
+    }
+
+    static void coopParkour() throws Exception {
+        System.out.println("--- corrida a 2 no parkour ---");
+        Game g = ui.game;
+        expect(g.parkour, "no parkour");
+        g.restartParkour();
+        run(20);
+        pad(D2, Ui.AK_A);
+        expect(ui.coop(), "J2 entra no parkour");
+        Entity e2 = g.playerEntity(1);
+        expect(Math.abs(e2.x - 0.5) < 0.01 && Math.abs(e2.z - 0.5) < 0.01, "J2 começa na largada");
+        run(30);
+        shot("53_corrida");
+        Parkour pk = g.world.gen.parkour;
+        e2.x = pk.goal[0] + 0.5; e2.y = pk.goal[1] + 1.5; e2.z = pk.goal[2] + 0.5;
+        g.bind(1);
+        g.running = true;
+        g.bind(0);
+        run(30);
+        System.out.printf("vencedor=%d, mensagem J1='%s'%n", g.winner, g.message);
+        expect(g.winner == 1 && g.message.contains("Jogador 2 venceu"), "corrida: J2 vence e J1 é avisado");
+        shot("54_corrida_fim");
+        pad(D2, Ui.AK_START);
+        for (int i = 0; i < 7; i++) {
+            ui.onKey(Ui.K_DOWN, true, true, D2);
+            ui.onKey(Ui.K_DOWN, false, true, D2);
+        }
+        pad(D2, Ui.AK_A);
+        expect(!ui.coop(), "sai da corrida");
+    }
+
     static void perfTest(Game g) {
         Mesher ms = new Mesher();
         int n = 0;
@@ -849,7 +993,7 @@ public final class Harness {
 
     static void frame() {
         ui.tick(1 / 60f);
-        r.frame(ui.game, W, H, ui.loading());
+        ui.render(W, H);
         check("frame");
     }
 

@@ -116,11 +116,19 @@ public final class World {
 
     /** Descarrega chunks longe do jogador; devolve os removidos (para liberar a GPU). */
     public ArrayList<Chunk> unloadFar(int pcx, int pcz, int r) {
+        return unloadFar(new int[]{pcx}, new int[]{pcz}, 1, r);
+    }
+
+    /** Descarrega os chunks longe de todos os centros (um por jogador). */
+    public ArrayList<Chunk> unloadFar(int[] pcx, int[] pcz, int n, int r) {
         ArrayList<Chunk> out = new ArrayList<Chunk>();
         Iterator<Chunk> it = map.values().iterator();
         while (it.hasNext()) {
             Chunk c = it.next();
-            if (Math.abs(c.cx - pcx) > r || Math.abs(c.cz - pcz) > r) {
+            boolean far = true;
+            for (int i = 0; i < n; i++)
+                if (Math.abs(c.cx - pcx[i]) <= r && Math.abs(c.cz - pcz[i]) <= r) far = false;
+            if (far) {
                 if (c.modified) writeChunk(c);
                 it.remove();
                 out.add(c);

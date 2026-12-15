@@ -81,6 +81,7 @@ final class AndroidGL implements GL {
     public void clearColor(float r, float g, float b, float a) { GLES20.glClearColor(r, g, b, a); }
     public void clear(int bits) { GLES20.glClear(bits); }
     public void viewport(int x, int y, int w, int h) { GLES20.glViewport(x, y, w, h); }
+    public void scissor(int x, int y, int w, int h) { GLES20.glScissor(x, y, w, h); }
     public void cullFace(int mode) { GLES20.glCullFace(mode); }
     public int getError() { return GLES20.glGetError(); }
 }

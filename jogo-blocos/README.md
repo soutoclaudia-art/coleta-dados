@@ -1,7 +1,7 @@
 # Terra de Blocos
 
 Jogo de blocos em 3D (construir, minerar, sobreviver) para Fire TV Stick 4K e Mi TV Stick 4K.
-Versão 2.2. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Três modos, cada um com seu mundo salvo:
+Versão 2.3. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Três modos, cada um com seu mundo salvo:
 
 - **Criativo:** blocos infinitos, voo, sem dano, paleta com todos os blocos e itens.
 - **Sobrevivência:** vida, fome, armadura, Capivaras de dia e Sombras à noite e em cavernas escuras.
@@ -51,6 +51,14 @@ centro). Botões: Pular, Usar, Quebrar, Descer (voando, na escada ou na água), 
 fornalha funcionam por toque. O Voltar do celular abre a pausa. Se o Android bloquear a
 instalação, desligue o "Bloqueio automático" (Samsung) e escolha "Instalar mesmo assim" no
 aviso do Play Protect.
+
+**2 jogadores na mesma TV (tela dividida):** com um mundo aberto, aperte X (ou Options) no
+segundo controle. A tela divide: jogador 1 em cima, jogador 2 embaixo. Funciona nos três
+modos; no Parkour vira corrida (quem chegar primeiro vence). Cada um tem mochila, vida e
+ponto de renascer próprios; o mundo é o mesmo. A pausa de qualquer um para o jogo para os
+dois. "Remover jogador 2" fica na pausa. O jogador 2 é salvo com o mundo e volta de onde
+parou quando apertar X de novo. Cada jogador precisa de um controle de videogame (o controle
+remoto da TV só serve para o jogador 1). Com dois jogadores a distância de visão cai um nível.
 
 ## Como progredir na Sobrevivência
 

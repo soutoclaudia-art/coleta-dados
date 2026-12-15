@@ -23,8 +23,8 @@ public final class Game {
     public final int mode;
     public final boolean creative, parkour;
     public final World world;
-    public final Entity p = new Entity();
-    public final Inventory inv = new Inventory();
+    public Entity p;
+    public Inventory inv;
     public final ArrayList<Mob> mobs = new ArrayList<Mob>();
     public final ArrayList<Drop> drops = new ArrayList<Drop>();
     public final ArrayList<Arrow> arrows = new ArrayList<Arrow>();
@@ -43,7 +43,7 @@ public final class Game {
     public double spawnX, spawnY, spawnZ;
 
     // alvo
-    public final World.Hit hit = new World.Hit();
+    public World.Hit hit;
     public boolean hasHit;
     public Mob targetMob;
     public float breakProgress;
@@ -82,6 +82,237 @@ public final class Game {
     private float swimTimer;
     private boolean wasInWater;
 
+    // ---------------------------------------------------------------- jogadores (tela dividida)
+    /** Estado proprio de cada jogador. O Game trabalha sempre com o jogador "ligado" (bind). */
+    public static final class PState {
+        public final Entity e = new Entity();
+        public final Inventory inv = new Inventory();
+        public final World.Hit hit = new World.Hit();
+        int selected, food, bx, by, bz, openUi, cpIndex;
+        float pitch, breakProgress, actionCd, attackCd, bowCd, tableScan, sleepFade, runTime, hurtFlash, invuln, messageTime, selectedNameTime, foodTimer, regenTimer, starveTimer, swimTimer;
+        double spawnX, spawnY, spawnZ, fallStartY, kx, kz, stepDist;
+        boolean flying, dead, hasHit, nearTable, sleeping, finished, running, wasOnGround, wasInWater;
+        Mob targetMob;
+        Container openContainer;
+        String message = "";
+
+        PState() {
+            food = 20;
+            bx = Integer.MIN_VALUE;
+            selectedNameTime = 2f;
+            wasOnGround = true;
+        }
+    }
+
+    public final PState[] ps = {new PState(), new PState()};
+    /** Quantos jogadores estao no jogo agora (1 ou 2). */
+    public int players = 1;
+    /** Jogador ligado agora. */
+    public int cur;
+    /** O jogador 2 ja entrou neste mundo (tem estado salvo). */
+    public boolean p2Known;
+    /** Parkour em dupla: quem chegou primeiro (-1 = ninguem). */
+    public int winner = -1;
+
+    private void store(PState t) {
+        t.selected = selected;
+        t.food = food;
+        t.bx = bx;
+        t.by = by;
+        t.bz = bz;
+        t.openUi = openUi;
+        t.cpIndex = cpIndex;
+        t.pitch = pitch;
+        t.breakProgress = breakProgress;
+        t.actionCd = actionCd;
+        t.attackCd = attackCd;
+        t.bowCd = bowCd;
+        t.tableScan = tableScan;
+        t.sleepFade = sleepFade;
+        t.runTime = runTime;
+        t.hurtFlash = hurtFlash;
+        t.invuln = invuln;
+        t.messageTime = messageTime;
+        t.selectedNameTime = selectedNameTime;
+        t.foodTimer = foodTimer;
+        t.regenTimer = regenTimer;
+        t.starveTimer = starveTimer;
+        t.swimTimer = swimTimer;
+        t.spawnX = spawnX;
+        t.spawnY = spawnY;
+        t.spawnZ = spawnZ;
+        t.fallStartY = fallStartY;
+        t.kx = kx;
+        t.kz = kz;
+        t.stepDist = stepDist;
+        t.flying = flying;
+        t.dead = dead;
+        t.hasHit = hasHit;
+        t.nearTable = nearTable;
+        t.sleeping = sleeping;
+        t.finished = finished;
+        t.running = running;
+        t.wasOnGround = wasOnGround;
+        t.wasInWater = wasInWater;
+        t.targetMob = targetMob;
+        t.openContainer = openContainer;
+        t.message = message;
+    }
+
+    private void load(PState t) {
+        p = t.e;
+        inv = t.inv;
+        hit = t.hit;
+        selected = t.selected;
+        food = t.food;
+        bx = t.bx;
+        by = t.by;
+        bz = t.bz;
+        openUi = t.openUi;
+        cpIndex = t.cpIndex;
+        pitch = t.pitch;
+        breakProgress = t.breakProgress;
+        actionCd = t.actionCd;
+        attackCd = t.attackCd;
+        bowCd = t.bowCd;
+        tableScan = t.tableScan;
+        sleepFade = t.sleepFade;
+        runTime = t.runTime;
+        hurtFlash = t.hurtFlash;
+        invuln = t.invuln;
+        messageTime = t.messageTime;
+        selectedNameTime = t.selectedNameTime;
+        foodTimer = t.foodTimer;
+        regenTimer = t.regenTimer;
+        starveTimer = t.starveTimer;
+        swimTimer = t.swimTimer;
+        spawnX = t.spawnX;
+        spawnY = t.spawnY;
+        spawnZ = t.spawnZ;
+        fallStartY = t.fallStartY;
+        kx = t.kx;
+        kz = t.kz;
+        stepDist = t.stepDist;
+        flying = t.flying;
+        dead = t.dead;
+        hasHit = t.hasHit;
+        nearTable = t.nearTable;
+        sleeping = t.sleeping;
+        finished = t.finished;
+        running = t.running;
+        wasOnGround = t.wasOnGround;
+        wasInWater = t.wasInWater;
+        targetMob = t.targetMob;
+        openContainer = t.openContainer;
+        message = t.message;
+    }
+
+    /** Liga o jogador i: os campos do Game passam a ser os dele. */
+    public void bind(int i) {
+        if (i == cur) return;
+        store(ps[cur]);
+        load(ps[i]);
+        cur = i;
+    }
+
+    public Entity playerEntity(int i) { return ps[i].e; }
+
+    public boolean playerDead(int i) {
+        return i == cur ? dead : ps[i].dead;
+    }
+
+    private boolean playerSleeping(int i) {
+        return i == cur ? sleeping : ps[i].sleeping;
+    }
+
+    /** Jogador vivo mais perto do ponto (para criaturas e itens). */
+    private int nearestPlayer(double x, double y, double z) {
+        int best = 0;
+        double bd = Double.MAX_VALUE;
+        boolean anyAlive = false;
+        for (int i = 0; i < players; i++) if (!playerDead(i)) anyAlive = true;
+        for (int i = 0; i < players; i++) {
+            if (anyAlive && playerDead(i)) continue;
+            Entity e = ps[i].e;
+            double d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y) + (e.z - z) * (e.z - z);
+            if (d < bd) {
+                bd = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** Entra o jogador 2: volta de onde parou, ou aparece ao lado do jogador 1. */
+    public void addPlayer() {
+        if (players >= 2) return;
+        bind(0);
+        Entity a = p;
+        double ax = a.x, ay = a.y, az = a.z, sx = spawnX, sy = spawnY, sz = spawnZ;
+        float yaw = a.yaw;
+        players = 2;
+        bind(1);
+        if (!p2Known) {
+            p2Known = true;
+            if (parkour) {
+                spawnX = 0.5;
+                spawnY = Parkour.START_Y + 1;
+                spawnZ = 0.5;
+                p.yaw = (float) Math.PI;
+                p.x = spawnX;
+                p.y = spawnY;
+                p.z = spawnZ;
+            } else {
+                spawnX = sx;
+                spawnY = sy;
+                spawnZ = sz;
+                p.x = ax;
+                p.y = ay;
+                p.z = az;
+                p.yaw = yaw;
+                double[][] tryOff = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0, 0}};
+                for (int k = 0; k < tryOff.length; k++)
+                    if (p.boxFree(world, ax + tryOff[k][0], ay, az + tryOff[k][1])) {
+                        p.x = ax + tryOff[k][0];
+                        p.z = az + tryOff[k][1];
+                        break;
+                    }
+            }
+            p.health = 20;
+            food = 20;
+            if (creative) {
+                int[] start = {Blocks.GRASS, Blocks.STONE_BRICK, Blocks.PLANKS, Blocks.GLASS, Blocks.TORCH,
+                        Blocks.DOOR, Blocks.STAIRS_WOOD, Blocks.LAMP, Blocks.BLUE};
+                for (int i = 0; i < 9; i++) {
+                    inv.id[i] = start[i];
+                    inv.count[i] = Items.maxStack(start[i]);
+                }
+            }
+        }
+        p.vx = p.vy = p.vz = 0;
+        fallStartY = p.y;
+        if (!world.loaded((int) Math.floor(p.x), (int) Math.floor(p.z))) {
+            // ficou longe demais do jogador 1: volta para perto dele
+            p.x = ax;
+            p.y = ay;
+            p.z = az;
+        }
+        selectedNameTime = 2f;
+        say("Jogador 2 entrou!");
+        bind(0);
+        say("Jogador 2 entrou!");
+    }
+
+    /** Sai o jogador 2 (o estado dele fica guardado no mundo). */
+    public void removePlayer() {
+        if (players < 2) return;
+        bind(1);
+        closeUi();
+        bind(0);
+        players = 1;
+        say("Jogador 2 saiu");
+    }
+
     public void sfx(int id) {
         if (sfxN < sfx.length) sfx[sfxN++] = id;
     }
@@ -89,6 +320,9 @@ public final class Game {
     public Game(File dir, boolean creative, boolean fresh) { this(dir, creative ? CREATIVE : SURVIVAL, fresh); }
 
     public Game(File dir, int mode, boolean fresh) {
+        p = ps[0].e;
+        inv = ps[0].inv;
+        hit = ps[0].hit;
         this.dir = dir;
         this.mode = mode;
         this.creative = mode == CREATIVE;
@@ -202,14 +436,46 @@ public final class Game {
     }
 
     // ---------------------------------------------------------------- atualizacao
+    private final Controls[] oneCtl = new Controls[1];
+
     public void update(float dt, Controls c) {
+        oneCtl[0] = c;
+        update(dt, oneCtl);
+    }
+
+    /** Um quadro do jogo: cada jogador com seus controles, depois o mundo. */
+    public void update(float dt, Controls[] cs) {
         if (dt > 0.1f) dt = 0.1f;
         if (!parkour) time += dt;
+        tickContainers(dt);
+        int n = Math.min(players, cs.length);
+        for (int i = 0; i < n; i++) {
+            bind(i);
+            playerTick(dt, cs[i]);
+        }
+        bind(0);
+        boolean active = false;
+        for (int i = 0; i < n; i++) if (!playerDead(i) && !playerSleeping(i)) active = true;
+        if (active && !parkour) {
+            updateMobs(dt);
+            updateDrops(dt);
+            updateArrows(dt);
+            cropTick(dt);
+        }
+        bind(0);
+
+        saveTimer += dt;
+        if (saveTimer > 120) {
+            saveTimer = 0;
+            save();
+        }
+    }
+
+    private void playerTick(float dt, Controls c) {
         if (messageTime > 0) messageTime -= dt;
         if (selectedNameTime > 0) selectedNameTime -= dt;
         if (hurtFlash > 0) hurtFlash -= dt;
         if (invuln > 0) invuln -= dt;
-        tickContainers(dt);
         if (dead) return;
         if (sleeping) {
             sleepTick(dt);
@@ -248,21 +514,11 @@ public final class Game {
         } else {
             actions(dt, c);
             if (!creative) survival(dt);
-            updateMobs(dt);
-            updateDrops(dt);
-            updateArrows(dt);
-            cropTick(dt);
             tableScan -= dt;
             if (tableScan <= 0) {
                 tableScan = 0.5f;
                 nearTable = findNear(Blocks.TABLE, 4);
             }
-        }
-
-        saveTimer += dt;
-        if (saveTimer > 120) {
-            saveTimer = 0;
-            save();
         }
     }
 
@@ -772,7 +1028,11 @@ public final class Game {
         if (dt > 0.1f) dt = 0.1f;
         if (!parkour) time += dt;
         tickContainers(dt);
-        if (messageTime > 0) messageTime -= dt;
+        for (int i = 0; i < players; i++) {
+            bind(i);
+            if (messageTime > 0) messageTime -= dt;
+        }
+        bind(0);
     }
 
     private void tickContainers(float dt) {
@@ -869,9 +1129,10 @@ public final class Game {
 
     // ---------------------------------------------------------------- itens no chao
     private void updateDrops(float dt) {
-        double cx = p.x, cy = p.y + 0.8, cz = p.z;
         for (int i = drops.size() - 1; i >= 0; i--) {
             Drop d = drops.get(i);
+            if (players > 1) bind(nearestPlayer(d.x, d.y, d.z));
+            double cx = p.x, cy = p.y + 0.8, cz = p.z;
             d.age += dt;
             d.spin += dt * 2;
             if (d.pickupDelay > 0) d.pickupDelay -= dt;
@@ -913,6 +1174,7 @@ public final class Game {
             }
             if (d.y < -10) drops.remove(i);
         }
+        bind(0);
     }
 
     // ---------------------------------------------------------------- plantacao
@@ -1013,6 +1275,9 @@ public final class Game {
 
     public int cropCount() { return crops.size(); }
 
+    /** Solta um item no chao (testes). */
+    public void dropForTest(int item, int count, double x, double y, double z) { spawnDrop(item, count, 0, x, y, z); }
+
     // ---------------------------------------------------------------- parkour
     private void parkourTick(float dt, Controls c) {
         if (!finished && !running && (Math.abs(p.x - spawnX) > 2.6 || Math.abs(p.z - spawnZ) > 2.6) && cpIndex == 0) running = true;
@@ -1040,7 +1305,13 @@ public final class Game {
                     bestTime = runTime;
                     writeBest();
                 }
-                say((rec ? "Novo recorde! " : "Chegou! ") + formatTime(runTime));
+                if (players > 1 && winner < 0) {
+                    winner = cur;
+                    say("Você venceu! " + formatTime(runTime));
+                    PState o = ps[1 - cur];
+                    o.message = "Jogador " + (cur + 1) + " venceu a corrida!";
+                    o.messageTime = 3.5f;
+                } else say((rec ? "Novo recorde! " : "Chegou! ") + formatTime(runTime));
                 save();
             }
         }
@@ -1056,8 +1327,18 @@ public final class Game {
         return (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60) + "." + cs;
     }
 
-    /** Recomeca o percurso do zero. */
+    /** Recomeca o percurso do zero (os dois jogadores, na corrida). */
     public void restartParkour() {
+        int was = cur;
+        winner = -1;
+        for (int i = 0; i < players; i++) {
+            bind(i);
+            restartParkourOne();
+        }
+        bind(was);
+    }
+
+    private void restartParkourOne() {
         cpIndex = 0;
         runTime = 0;
         running = false;
@@ -1190,6 +1471,7 @@ public final class Game {
         float day = daylight();
         for (int i = mobs.size() - 1; i >= 0; i--) {
             Mob m = mobs.get(i);
+            if (players > 1) bind(nearestPlayer(m.x, m.y, m.z));
             double dx = p.x - m.x, dz = p.z - m.z, dy = p.y - m.y;
             double dist = Math.sqrt(dx * dx + dz * dz);
             if (!world.loaded((int) Math.floor(m.x), (int) Math.floor(m.z)) || dist > 80
@@ -1261,9 +1543,11 @@ public final class Game {
             }
         }
 
+        bind(0);
         spawnTimer += dt;
         if (spawnTimer < 2.5f) return;
         spawnTimer = 0;
+        if (players > 1) bind(rnd.nextInt(players));
         int capy = 0, shadow = 0;
         for (int i = 0; i < mobs.size(); i++) {
             if (mobs.get(i).type == Mob.CAPY) capy++;
@@ -1274,6 +1558,7 @@ public final class Game {
             if (day < 0.4f) trySpawn(Mob.SHADOW);
             else trySpawnCave();
         }
+        bind(0);
     }
 
     private void trySpawn(int type) {
@@ -1327,27 +1612,19 @@ public final class Game {
         try {
             DataOutputStream out = new DataOutputStream(new FileOutputStream(tmp));
             try {
-                out.writeInt(3);
+                out.writeInt(4);
                 out.writeLong(seed);
                 out.writeInt(mode);
                 out.writeDouble(time);
-                out.writeDouble(p.x);
-                out.writeDouble(p.y);
-                out.writeDouble(p.z);
-                out.writeFloat(p.yaw);
-                out.writeFloat(pitch);
-                out.writeFloat(p.health);
-                out.writeInt(food);
-                out.writeBoolean(flying);
-                out.writeDouble(spawnX);
-                out.writeDouble(spawnY);
-                out.writeDouble(spawnZ);
-                out.writeInt(selected);
-                inv.write(out);
-                out.writeInt(cpIndex);
-                out.writeFloat(runTime);
-                out.writeBoolean(running);
-                out.writeBoolean(finished);
+                int was = cur;
+                bind(0);
+                writePlayer(out);
+                out.writeBoolean(p2Known);
+                if (p2Known) {
+                    bind(1);
+                    writePlayer(out);
+                }
+                bind(was);
             } finally {
                 out.close();
             }
@@ -1355,6 +1632,53 @@ public final class Game {
             saveEntities();
         } catch (IOException e) {
             say("Erro ao salvar");
+        }
+    }
+
+    private void writePlayer(DataOutputStream out) throws IOException {
+        out.writeDouble(p.x);
+        out.writeDouble(p.y);
+        out.writeDouble(p.z);
+        out.writeFloat(p.yaw);
+        out.writeFloat(pitch);
+        out.writeFloat(p.health);
+        out.writeInt(food);
+        out.writeBoolean(flying);
+        out.writeDouble(spawnX);
+        out.writeDouble(spawnY);
+        out.writeDouble(spawnZ);
+        out.writeInt(selected);
+        inv.write(out);
+        out.writeInt(cpIndex);
+        out.writeFloat(runTime);
+        out.writeBoolean(running);
+        out.writeBoolean(finished);
+    }
+
+    private void readPlayer(DataInputStream in) throws IOException {
+        p.x = in.readDouble();
+        p.y = in.readDouble();
+        p.z = in.readDouble();
+        p.yaw = in.readFloat();
+        pitch = in.readFloat();
+        p.health = in.readFloat();
+        food = in.readInt();
+        flying = in.readBoolean();
+        spawnX = in.readDouble();
+        spawnY = in.readDouble();
+        spawnZ = in.readDouble();
+        selected = in.readInt();
+        inv.read(in);
+        cpIndex = in.readInt();
+        runTime = in.readFloat();
+        running = in.readBoolean();
+        finished = in.readBoolean();
+        if (selected < 0 || selected > 8) selected = 0;
+        if (p.health <= 0) {
+            p.health = 20;
+            p.x = spawnX;
+            p.y = spawnY;
+            p.z = spawnZ;
         }
     }
 
@@ -1373,6 +1697,16 @@ public final class Game {
             if (ver >= 3) in.readInt();
             else in.readBoolean();
             time = in.readDouble();
+            if (ver >= 4) {
+                readPlayer(in);
+                p2Known = in.readBoolean();
+                if (p2Known) {
+                    bind(1);
+                    readPlayer(in);
+                    bind(0);
+                }
+                return;
+            }
             p.x = in.readDouble();
             p.y = in.readDouble();
             p.z = in.readDouble();

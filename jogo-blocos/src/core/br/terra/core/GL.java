@@ -9,6 +9,7 @@ public interface GL {
     int TEXTURE_2D = 0x0DE1, RGBA = 0x1908, TEXTURE_MIN_FILTER = 0x2801, TEXTURE_MAG_FILTER = 0x2800,
             NEAREST = 0x2600, TEXTURE_WRAP_S = 0x2802, TEXTURE_WRAP_T = 0x2803, CLAMP_TO_EDGE = 0x812F, TEXTURE0 = 0x84C0;
     int DEPTH_TEST = 0x0B71, CULL_FACE = 0x0B44, BLEND = 0x0BE2, SRC_ALPHA = 0x0302, ONE_MINUS_SRC_ALPHA = 0x0303;
+    int SCISSOR_TEST = 0x0C11;
     int COLOR_BUFFER_BIT = 0x4000, DEPTH_BUFFER_BIT = 0x100, BACK = 0x405;
     int VERTEX_SHADER = 0x8B31, FRAGMENT_SHADER = 0x8B30;
 
@@ -40,6 +41,7 @@ public interface GL {
     void clearColor(float r, float g, float b, float a);
     void clear(int bits);
     void viewport(int x, int y, int w, int h);
+    void scissor(int x, int y, int w, int h);
     void cullFace(int mode);
     int getError();
 }

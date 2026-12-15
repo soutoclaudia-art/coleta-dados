@@ -71,6 +71,8 @@ public final class Renderer {
     private int frameNo;
 
     public int radius = 4;
+    /** Campo de visao vertical (graus). */
+    public float fovY = 70;
     /** 0..1: fracao dos chunks proximos ja prontos (tela de carregamento). */
     public float progress;
     public boolean glReady;
@@ -195,6 +197,8 @@ public final class Renderer {
         }
     }
 
+    private final int[] ucx = new int[2], ucz = new int[2];
+
     /** Carrega e monta chunks perto do jogador dentro de um orcamento de tempo. */
     private void manageChunks(Game g, long budgetNs) {
         World w = g.world;
@@ -239,7 +243,14 @@ public final class Renderer {
         progress = need == 0 ? 1 : ready / (float) need;
 
         if (++frameNo % 90 == 0) {
-            ArrayList<Chunk> gone = w.unloadFar(pcx, pcz, radius + 3);
+            // nao descarrega o que esta perto de nenhum dos jogadores
+            int np = Math.min(g.players, ucx.length);
+            for (int i = 0; i < np; i++) {
+                Entity e = g.playerEntity(i);
+                ucx[i] = (int) Math.floor(e.x) >> 4;
+                ucz[i] = (int) Math.floor(e.z) >> 4;
+            }
+            ArrayList<Chunk> gone = w.unloadFar(ucx, ucz, np, radius + 3);
             for (int i = 0; i < gone.size(); i++) {
                 Chunk c = gone.get(i);
                 if (c.gpu) {
@@ -270,7 +281,25 @@ public final class Renderer {
      * Desenha um quadro. loading=true usa orcamento maior para gerar o mundo rapido.
      */
     public void frame(Game g, int w, int h, boolean loading) {
-        gl.viewport(0, 0, w, h);
+        frame(g, 0, 0, w, h, loading, 1);
+    }
+
+    /**
+     * Desenha a visao do jogador ligado no retangulo (vx, vy, w, h) da tela (origem embaixo).
+     * views = quantas visoes por quadro (divide o tempo de montar chunks).
+     */
+    public void frame(Game g, int vx, int vy, int w, int h, boolean loading, int views) {
+        gl.viewport(vx, vy, w, h);
+        gl.scissor(vx, vy, w, h);
+        gl.enable(GL.SCISSOR_TEST);
+        try {
+            frameView(g, w, h, loading, views);
+        } finally {
+            gl.disable(GL.SCISSOR_TEST);
+        }
+    }
+
+    private void frameView(Game g, int w, int h, boolean loading, int views) {
         if (g != last) {
             freeAll();
             last = g;
@@ -281,7 +310,7 @@ public final class Renderer {
             gl.clear(GL.COLOR_BUFFER_BIT | GL.DEPTH_BUFFER_BIT);
             return;
         }
-        manageChunks(g, loading ? 45_000_000L : 5_000_000L);
+        manageChunks(g, (loading ? 45_000_000L : 5_000_000L) / Math.max(1, views));
 
         float day = g.daylight();
         boolean under = g.headInWater();
@@ -298,7 +327,7 @@ public final class Renderer {
         if (loading) return;
 
         float far = radius * 16 + 8;
-        Mat4.perspective(proj, (float) Math.toRadians(70), w / (float) h, 0.08f, far + 16);
+        Mat4.perspective(proj, (float) Math.toRadians(fovY), w / (float) h, 0.08f, far + 16);
         Mat4.rotX(rx, -g.pitch);
         Mat4.rotY(ry, -g.p.yaw);
         Mat4.mul(view, rx, ry);
@@ -347,6 +376,11 @@ public final class Renderer {
         for (int i = 0; i < g.mobs.size(); i++) {
             n = ensureDyn(n, per * 8);
             n = mobMesh(g, g.mobs.get(i), n, cx, cy, cz);
+        }
+        for (int j = 0; j < g.players; j++) {
+            if (j == g.cur) continue;
+            n = ensureDyn(n, per * 8);
+            n = playerMesh(g, j, n, cx, cy, cz);
         }
         for (int i = 0; i < g.drops.size(); i++) {
             n = ensureDyn(n, per);
@@ -458,6 +492,28 @@ public final class Renderer {
         }
         return n;
     }
+
+    /** Boneco do outro jogador (tela dividida). */
+    private int playerMesh(Game g, int j, int n, double cx, double cy, double cz) {
+        Entity e = g.playerEntity(j);
+        if (g.playerDead(j)) return n;
+        double ox = e.x - cx, oy = e.y - cy, oz = e.z - cz;
+        float lt = lightAt(g, e.x, e.y + 1.2, e.z);
+        float speed = (float) Math.sqrt(e.vx * e.vx + e.vz * e.vz);
+        walk[j] += speed * 0.05f;
+        float leg = speed > 0.3f ? (float) Math.sin(walk[j] * 2.2f) * 0.12f : 0;
+        int shirt = j == 0 ? Tex.SHIRT1 : Tex.SHIRT2, pants = Tex.PANTS, skin = Tex.SKIN;
+        float yaw = e.yaw, l = 1f;
+        n = Mesher.box(dyn, n, ox, oy, oz, yaw, -0.24f, 0f, -0.1f + leg, -0.02f, 0.72f, 0.1f + leg, pants, pants, l, lt);
+        n = Mesher.box(dyn, n, ox, oy, oz, yaw, 0.02f, 0f, -0.1f - leg, 0.24f, 0.72f, 0.1f - leg, pants, pants, l, lt);
+        n = Mesher.box(dyn, n, ox, oy, oz, yaw, -0.25f, 0.72f, -0.13f, 0.25f, 1.38f, 0.13f, shirt, shirt, l, lt);
+        n = Mesher.box(dyn, n, ox, oy, oz, yaw, -0.39f, 0.74f, -0.09f - leg, -0.25f, 1.38f, 0.09f - leg, shirt, shirt, l, lt);
+        n = Mesher.box(dyn, n, ox, oy, oz, yaw, 0.25f, 0.74f, -0.09f + leg, 0.39f, 1.38f, 0.09f + leg, shirt, shirt, l, lt);
+        n = Mesher.box(dyn, n, ox, oy, oz, yaw, -0.23f, 1.38f, -0.23f, 0.23f, 1.84f, 0.23f, skin, Tex.FACE, l, lt);
+        return n;
+    }
+
+    private final float[] walk = new float[2];
 
     private final float[] obox = new float[24];
 

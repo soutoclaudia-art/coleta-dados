@@ -23,7 +23,9 @@ public final class Tex {
             I_COAL = 69, I_IRON_BAR = 70, I_GOLD_BAR = 71, I_DIAMOND = 72, I_FLINT = 73, I_LEATHER = 74,
             I_SEEDS = 75, I_WHEAT = 76, I_BREAD = 77, I_MEAT_RAW = 78, I_MEAT_COOKED = 79;
     public static final int I_APPLE = 80, I_GOLDEN_APPLE = 81, I_BOW = 82, I_ARROW = 83, I_HOE = 84,
-            I_DOOR = 85, I_BED = 86, BREAK0 = 88;
+            I_DOOR = 85, I_BED = 86, PANTS = 87, BREAK0 = 88;
+    /** Boneco dos jogadores (tela dividida). */
+    public static final int SKIN = 124, FACE = 125, SHIRT1 = 126, SHIRT2 = 127;
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
     public static final int I_TOOLS = 96;
     /** Armaduras: I_ARMOR + material*4 + peca. */
@@ -577,6 +579,19 @@ public final class Tex {
         for (int x = 3; x <= 5; x++) for (int y = 5; y <= 7; y++) set(SHADOW_FACE, x, y, rgb(80, 255, 230));
         for (int x = 10; x <= 12; x++) for (int y = 5; y <= 7; y++) set(SHADOW_FACE, x, y, rgb(80, 255, 230));
         for (int x = 5; x <= 10; x++) set(SHADOW_FACE, x, 11, rgb(15, 5, 25));
+
+        // jogadores (tela dividida) ---------------------------------------
+        int skin = rgb(214, 160, 120), hair = rgb(70, 45, 25);
+        noise(SKIN, skin, 0.05f);
+        copy(SKIN, FACE);
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 4; y++) set(FACE, x, y, shade(hair, 0.9f + (x * 7 + y * 3) % 5 * 0.04f));
+        for (int y = 4; y < 7; y++) { set(FACE, 0, y, hair); set(FACE, 15, y, hair); }
+        for (int x = 3; x <= 5; x++) for (int y = 7; y <= 8; y++) set(FACE, x, y, x == 3 ? rgb(255, 255, 255) : rgb(40, 60, 140));
+        for (int x = 10; x <= 12; x++) for (int y = 7; y <= 8; y++) set(FACE, x, y, x == 12 ? rgb(255, 255, 255) : rgb(40, 60, 140));
+        for (int x = 6; x <= 9; x++) set(FACE, x, 12, rgb(150, 80, 70));
+        noise(SHIRT1, rgb(40, 160, 200), 0.08f);
+        noise(SHIRT2, rgb(240, 138, 36), 0.08f);
+        noise(PANTS, rgb(45, 55, 110), 0.1f);
 
         // interface ------------------------------------------------------
         heart(HEART_FULL, rgb(235, 40, 50), 16);

@@ -44,12 +44,14 @@ public final class Ui {
         File dataDir();
         void exit();
         String lastError();
+        /** O controle com esse id ainda esta conectado? */
+        boolean deviceConnected(int deviceId);
     }
 
     private final Platform plat;
     public final Renderer renderer;
     public Game game;
-    public final Controls ctl = new Controls();
+    public Controls ctl = new Controls();
     public int state = MAIN;
     private int helpReturn = MAIN;
     private int cursor;
@@ -78,6 +80,233 @@ public final class Ui {
     private int distIdx = 1;
 
     private static int[] palette;
+
+    // ---------------------------------------------------------------- 2 jogadores (tela dividida)
+    /** Estado de interface de cada jogador: tela aberta, cursores, botoes segurados. */
+    private static final class UState {
+        int state;
+        int helpReturn;
+        int cursor;
+        int helpPage;
+        boolean gamepadMode;
+        boolean aim;
+        boolean rUp;
+        boolean rDown;
+        boolean rLeft;
+        boolean rRight;
+        boolean rBreak;
+        boolean playHeld;
+        boolean okPending;
+        float okDownTime;
+        boolean gA;
+        boolean gB;
+        boolean gR2;
+        boolean dUp;
+        boolean dDown;
+        float lx;
+        float ly;
+        float rx;
+        float ry;
+        float lt;
+        float rt;
+        boolean ltWas;
+        int navX;
+        int navY;
+        int invTab;
+        boolean invOnTabs;
+        int invCursor;
+        int heldSlot;
+        int craftCursor;
+        int paletteCursor;
+        int quickCursor;
+        int ctSection;
+        int ctCursor;
+        String toast;
+        float toastTime;
+        int remapStep;
+        int remapReturn;
+        Controls ctl;
+
+        UState() {
+            state = PLAY;
+            helpReturn = MAIN;
+            heldSlot = -1;
+            toast = "";
+            gamepadMode = true;
+            ctl = new Controls();
+        }
+    }
+
+    private static final int NO_DEV = Integer.MIN_VALUE;
+    /** Dispositivo de entrada sem identificacao (testes): vai para o jogador 1. */
+    public static final int DEV_ANY = -1;
+    private final UState[] us = {new UState(), new UState()};
+    private int ucur;
+    private final int[] padDev = {NO_DEV, NO_DEV};
+    private final Controls[] ctlPair = new Controls[2];
+    private final SubPainter half = new SubPainter();
+
+    private void storeUi(UState u) {
+        u.state = state;
+        u.helpReturn = helpReturn;
+        u.cursor = cursor;
+        u.helpPage = helpPage;
+        u.gamepadMode = gamepadMode;
+        u.aim = aim;
+        u.rUp = rUp;
+        u.rDown = rDown;
+        u.rLeft = rLeft;
+        u.rRight = rRight;
+        u.rBreak = rBreak;
+        u.playHeld = playHeld;
+        u.okPending = okPending;
+        u.okDownTime = okDownTime;
+        u.gA = gA;
+        u.gB = gB;
+        u.gR2 = gR2;
+        u.dUp = dUp;
+        u.dDown = dDown;
+        u.lx = lx;
+        u.ly = ly;
+        u.rx = rx;
+        u.ry = ry;
+        u.lt = lt;
+        u.rt = rt;
+        u.ltWas = ltWas;
+        u.navX = navX;
+        u.navY = navY;
+        u.invTab = invTab;
+        u.invOnTabs = invOnTabs;
+        u.invCursor = invCursor;
+        u.heldSlot = heldSlot;
+        u.craftCursor = craftCursor;
+        u.paletteCursor = paletteCursor;
+        u.quickCursor = quickCursor;
+        u.ctSection = ctSection;
+        u.ctCursor = ctCursor;
+        u.toast = toast;
+        u.toastTime = toastTime;
+        u.remapStep = remapStep;
+        u.remapReturn = remapReturn;
+        u.ctl = ctl;
+    }
+
+    private void loadUi(UState u) {
+        state = u.state;
+        helpReturn = u.helpReturn;
+        cursor = u.cursor;
+        helpPage = u.helpPage;
+        gamepadMode = u.gamepadMode;
+        aim = u.aim;
+        rUp = u.rUp;
+        rDown = u.rDown;
+        rLeft = u.rLeft;
+        rRight = u.rRight;
+        rBreak = u.rBreak;
+        playHeld = u.playHeld;
+        okPending = u.okPending;
+        okDownTime = u.okDownTime;
+        gA = u.gA;
+        gB = u.gB;
+        gR2 = u.gR2;
+        dUp = u.dUp;
+        dDown = u.dDown;
+        lx = u.lx;
+        ly = u.ly;
+        rx = u.rx;
+        ry = u.ry;
+        lt = u.lt;
+        rt = u.rt;
+        ltWas = u.ltWas;
+        navX = u.navX;
+        navY = u.navY;
+        invTab = u.invTab;
+        invOnTabs = u.invOnTabs;
+        invCursor = u.invCursor;
+        heldSlot = u.heldSlot;
+        craftCursor = u.craftCursor;
+        paletteCursor = u.paletteCursor;
+        quickCursor = u.quickCursor;
+        ctSection = u.ctSection;
+        ctCursor = u.ctCursor;
+        toast = u.toast;
+        toastTime = u.toastTime;
+        remapStep = u.remapStep;
+        remapReturn = u.remapReturn;
+        ctl = u.ctl;
+    }
+
+    private void bindUi(int i) {
+        if (i == ucur) return;
+        storeUi(us[ucur]);
+        loadUi(us[i]);
+        ucur = i;
+    }
+
+    /** Liga interface e jogo ao jogador i. */
+    private void bindPlayer(int i) {
+        bindUi(i);
+        if (game != null) game.bind(i);
+    }
+
+    public boolean coop() { return game != null && game.players > 1; }
+
+    /** Jogador que esta ligado agora (para testes). */
+    public int boundPlayer() { return ucur; }
+
+    /** Estado de tela do jogador i (para testes). */
+    public int stateOf(int i) {
+        return i == ucur ? state : us[i].state;
+    }
+
+    /**
+     * Quem recebe a entrada: 0 ou 1; -1 = ignorar; -2 = controle novo que pode entrar como jogador 2.
+     */
+    private int route(int dev, boolean pad) {
+        if (!pad || dev == DEV_ANY) return 0;
+        if (dev == padDev[0]) return 0;
+        if (coop() && dev == padDev[1]) return 1;
+        if (padDev[0] == NO_DEV || !plat.deviceConnected(padDev[0])) {
+            padDev[0] = dev;
+            return 0;
+        }
+        if (game == null || state == LOADING || state == REMAP) return 0; // menus: qualquer controle navega
+        if (coop()) {
+            if (padDev[1] == NO_DEV || !plat.deviceConnected(padDev[1])) {
+                padDev[1] = dev;
+                return 1;
+            }
+            return -1;
+        }
+        return -2;
+    }
+
+    private void join(int dev) {
+        if (game == null || state == LOADING || game.players > 1) return;
+        padDev[1] = dev;
+        game.addPlayer();
+        us[1] = new UState();
+        click();
+    }
+
+    private void dropPlayer2() {
+        if (game == null) return;
+        int was = ucur;
+        bindPlayer(0);
+        game.removePlayer();
+        padDev[1] = NO_DEV;
+        if (was == 1) showToast("Jogador 2 saiu");
+    }
+
+    /** Sai para o menu principal (os dois jogadores). */
+    private void exitToMain() {
+        if (game != null) game.save();
+        bindPlayer(0);
+        game = null;
+        us[1] = new UState();
+        padDev[1] = NO_DEV;
+        go(MAIN);
+    }
 
     // ---------------------------------------------------------------- toque (celular)
     public static final int T_DOWN = 0, T_MOVE = 1, T_UP = 2, T_CANCEL = 3;
@@ -186,7 +415,25 @@ public final class Ui {
     }
 
     /** Botao de gamepad com o codigo bruto do Android (traduzido pelo mapa configuravel). */
-    public void onPadButton(int androidKey, boolean down) {
+    public void onPadButton(int androidKey, boolean down) { onPadButton(DEV_ANY, androidKey, down); }
+
+    public void onPadButton(int dev, int androidKey, boolean down) {
+        int who = route(dev, true);
+        if (who == -2) {
+            Integer g = padMap.get(androidKey);
+            if (down && g != null && (g == G_A || g == G_START)) join(dev);
+            return;
+        }
+        if (who < 0) return;
+        bindPlayer(who);
+        try {
+            padButton(androidKey, down);
+        } finally {
+            bindPlayer(0);
+        }
+    }
+
+    private void padButton(int androidKey, boolean down) {
         if (state == REMAP) {
             if (!down) return;
             remapNew.put(androidKey, REMAP_ACTIONS[remapStep]);
@@ -205,7 +452,7 @@ public final class Ui {
             return;
         }
         Integer g = padMap.get(androidKey);
-        if (g != null) onKey(g, down, true);
+        if (g != null) key(g, down, true);
     }
 
     private void startRemap() {
@@ -233,7 +480,20 @@ public final class Ui {
     public int distanceIndex() { return distIdx; }
 
     // ================================================================ entrada
-    public void onKey(int code, boolean down, boolean fromGamepad) {
+    public void onKey(int code, boolean down, boolean fromGamepad) { onKey(code, down, fromGamepad, DEV_ANY); }
+
+    public void onKey(int code, boolean down, boolean fromGamepad, int dev) {
+        int who = route(dev, fromGamepad);
+        if (who < 0) return;
+        bindPlayer(who);
+        try {
+            key(code, down, fromGamepad);
+        } finally {
+            bindPlayer(0);
+        }
+    }
+
+    private void key(int code, boolean down, boolean fromGamepad) {
         if (down) {
             gamepadMode = fromGamepad;
             // o Voltar do celular nao tira do modo toque
@@ -257,7 +517,20 @@ public final class Ui {
         menuKey(nav);
     }
 
-    public void onAxes(float lx, float ly, float rx, float ry, float lt, float rt) {
+    public void onAxes(float lx, float ly, float rx, float ry, float lt, float rt) { onAxes(DEV_ANY, lx, ly, rx, ry, lt, rt); }
+
+    public void onAxes(int dev, float lx, float ly, float rx, float ry, float lt, float rt) {
+        int who = route(dev, true);
+        if (who < 0) return;
+        bindPlayer(who);
+        try {
+            axes(lx, ly, rx, ry, lt, rt);
+        } finally {
+            bindPlayer(0);
+        }
+    }
+
+    private void axes(float lx, float ly, float rx, float ry, float lt, float rt) {
         this.lx = lx;
         this.ly = ly;
         this.rx = rx;
@@ -671,10 +944,18 @@ public final class Ui {
                             worldMode == Game.PARKOUR ? "Recomeçar do zero" : "Novo mundo", "Voltar"};
                 return new String[]{worldMode == Game.PARKOUR ? "Começar percurso" : "Criar mundo", "Voltar"};
             case CONFIRM: return new String[]{"Sim, apagar e criar outro", "Não"};
-            case PAUSE: return new String[]{"Continuar", game != null && game.parkour ? "Recomeçar percurso" : "Mochila",
-                    "Distância de visão: " + DIST_NAME[distIdx],
-                    "Música: " + (musicOn ? "ligada" : "desligada"), "Sons: " + (soundsOn ? "ligados" : "desligados"),
-                    "Configurar controle", "Como jogar", "Salvar e sair"};
+            case PAUSE: {
+                String[] base = {"Continuar", game != null && game.parkour ? "Recomeçar percurso" : "Mochila",
+                        "Distância de visão: " + DIST_NAME[distIdx],
+                        "Música: " + (musicOn ? "ligada" : "desligada"), "Sons: " + (soundsOn ? "ligados" : "desligados"),
+                        "Configurar controle", "Como jogar", "Salvar e sair"};
+                if (!coop()) return base;
+                String[] c = new String[base.length + 1];
+                System.arraycopy(base, 0, c, 0, base.length - 1);
+                c[base.length - 1] = "Remover jogador 2";
+                c[base.length] = base[base.length - 1];
+                return c;
+            }
             case DEAD: return new String[]{"Renascer"};
         }
         return new String[0];
@@ -786,10 +1067,11 @@ public final class Ui {
             saveSettings();
         } else if (s.equals("Configurar controle")) {
             startRemap();
+        } else if (s.equals("Remover jogador 2")) {
+            go(PLAY);
+            dropPlayer2();
         } else if (s.equals("Salvar e sair")) {
-            game.save();
-            game = null;
-            go(MAIN);
+            exitToMain();
         } else if (s.equals("Renascer")) {
             game.respawn();
             go(PLAY);
@@ -1047,6 +1329,10 @@ public final class Ui {
 
     // ================================================================ quadro
     public void tick(float dt) {
+        if (coop()) {
+            coopTick(dt);
+            return;
+        }
         time += dt;
         if (toastTime > 0) toastTime -= dt;
         if (state == LOADING && renderer.progress >= 1f) {
@@ -1083,6 +1369,81 @@ public final class Ui {
         if (game != null) game.sfxN = 0;
     }
 
+    private boolean pausing(int st) { return st == PAUSE || st == HELP || st == REMAP || st == QUICK; }
+
+    /** Quadro com 2 jogadores: o mundo so para se alguem abrir a pausa. */
+    private void coopTick(float dt) {
+        time += dt;
+        boolean paused = false;
+        for (int i = 0; i < 2; i++) {
+            bindPlayer(i);
+            if (toastTime > 0) toastTime -= dt;
+            if (pausing(state)) paused = true;
+        }
+        if (!paused) {
+            for (int i = 0; i < 2; i++) {
+                bindPlayer(i);
+                if (state == PLAY) buildControls();
+                else {
+                    ctl.moveF = ctl.moveS = ctl.lookX = ctl.lookY = 0;
+                    ctl.jump = ctl.down = ctl.primary = false;
+                    ctl.secondaryPresses = 0;
+                }
+                ctlPair[i] = ctl;
+            }
+            bindPlayer(0);
+            game.update(dt, ctlPair);
+            for (int i = 0; i < 2 && game != null; i++) {
+                bindPlayer(i);
+                if (game.dead) {
+                    if (state == PLAY || state == INV || state == CONTAINER) go(DEAD);
+                } else if (state == PLAY) {
+                    if (game.openUi == Game.UI_TABLE) {
+                        releaseAll();
+                        openInv();
+                        invTab = 1;
+                        craftCursor = 0;
+                    } else if (game.openUi == Game.UI_CHEST || game.openUi == Game.UI_FURNACE) {
+                        releaseAll();
+                        openContainer();
+                    }
+                }
+                if (state == CONTAINER && game.openContainer == null) go(PLAY);
+            }
+            bindPlayer(0);
+        }
+        if (audio != null && game != null) {
+            audio.musicOn = musicOn;
+            audio.soundsOn = soundsOn;
+            audio.inGame = true;
+            audio.night = game.isNight();
+            for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
+        }
+        if (game != null) game.sfxN = 0;
+    }
+
+    /** Desenha o 3D: tela inteira, ou duas faixas (cima = jogador 1, baixo = jogador 2). */
+    public void render(int w, int h) {
+        if (coop() && state != LOADING) {
+            int h2 = h / 2;
+            // mesmo campo de visao horizontal da tela cheia, em faixas largas
+            renderer.fovY = (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(35)) * (16 / 9f) / (w / (float) h2)));
+            // o mundo e desenhado duas vezes: um nivel a menos de distancia para aliviar o aparelho
+            int savedR = renderer.radius;
+            renderer.radius = Math.max(DIST[0], savedR - 1);
+            for (int i = 0; i < 2; i++) {
+                game.bind(i);
+                renderer.frame(game, 0, i == 0 ? h - h2 : 0, w, h2, false, 2);
+            }
+            game.bind(0);
+            renderer.radius = savedR;
+            renderer.fovY = 70;
+        } else {
+            renderer.fovY = 70;
+            renderer.frame(game, w, h, loading());
+        }
+    }
+
     public boolean loading() { return state == LOADING; }
 
     public void onPause() {
@@ -1094,10 +1455,25 @@ public final class Ui {
     private static final int ACCENT = 0xFFFFC83D, PANEL = 0xD0121A2A, TEXT = 0xFFFFFFFF, DIM = 0xFFB8C0CC;
 
     public void draw(Painter p) {
-        float s = p.height() / 720f;
         hn = 0;
+        if (coop() && state != LOADING) {
+            int h2 = p.height() / 2;
+            for (int i = 0; i < 2; i++) {
+                bindPlayer(i);
+                half.set(p, 0, i * h2, p.width(), h2);
+                drawView(half);
+            }
+            bindPlayer(0);
+            p.rect(0, h2 - 2, p.width(), 4, 0xFF0A0F18);
+            return;
+        }
         drawW = p.width();
         drawH = p.height();
+        drawView(p);
+    }
+
+    private void drawView(Painter p) {
+        float s = p.height() / 720f;
         if (game != null && state != LOADING) drawHud(p, s);
         switch (state) {
             case MAIN: drawTitle(p, s); drawMenu(p, s, null, items(), p.height() * 0.52f); drawError(p, s); break;
@@ -1261,10 +1637,12 @@ public final class Ui {
             p.text(Items.name(g.selectedItem()), W / 2f, iy, 24 * s, TEXT, 1);
 
         // canto superior: modo e hora
-        String info = g.parkour ? "Parkour  •  Checkpoint " + g.cpIndex + "/" + (g.cpTotal - 1)
+        String who = coop() ? "Jogador " + (ucur + 1) + "  •  " : "";
+        String info = who + (g.parkour ? "Parkour  •  Checkpoint " + g.cpIndex + "/" + (g.cpTotal - 1)
                 : (g.creative ? "Criativo" : "Sobrevivência") + "  •  " + (g.isNight() ? "Noite" : "Dia")
-                + (g.flying ? "  •  Voando" : "");
-        p.rect(30 * s, 24 * s, p.textWidth(info, 20 * s) + 24 * s, 34 * s, 0x88000000);
+                + (g.flying ? "  •  Voando" : ""));
+        p.rect(30 * s, 24 * s, p.textWidth(info, 20 * s) + 24 * s, 34 * s,
+                coop() ? (ucur == 0 ? 0xCC1E7FA0 : 0xCCC06A14) : 0x88000000);
         p.text(info, 42 * s, 48 * s, 20 * s, TEXT, 0);
 
         if (g.parkour) {
@@ -1508,6 +1886,10 @@ public final class Ui {
                     "  Triângulo  voar (Criativo)",
                     "  Options  pausa",
                     "  Botões trocados? Menu > Configurar controle",
+                    "",
+                    "2 JOGADORES",
+                    "  Com o jogo aberto, aperte X no 2º controle.",
+                    "  A tela divide: jogador 1 em cima, 2 embaixo.",
             };
         } else {
             left = new String[]{
