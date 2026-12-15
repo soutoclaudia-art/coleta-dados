@@ -9,7 +9,10 @@ import java.nio.FloatBuffer;
  * largura conforme a proporcao da tela; y cresce para baixo.
  */
 public final class Batch {
-    public static final float VH = 240;
+    /** Altura virtual da tela: 240 nos menus; menor no jogo (camera mais perto). */
+    public static float VH = 240;
+    public static final float UI_VH = 240, PLAY_VH = 180;
+    private int curW = 1280, curH = 720;
     private static final int MAXQ = 4096, FLOATS = 8;
     private final GL gl;
     private int prog, uMat, tex, vbo, ibo;
@@ -61,6 +64,9 @@ public final class Batch {
 
     /** Comeca um quadro: tela de w x h pixels reais. */
     public void begin(int w, int h) {
+        curW = w;
+        curH = h;
+        VH = UI_VH;
         vw = VH * w / (float) h;
         gl.viewport(0, 0, w, h);
         gl.disable(GL.DEPTH_TEST);
@@ -80,6 +86,16 @@ public final class Batch {
         gl.uniformMatrix4fv(uMat, mat);
         quads = 0;
         drawCalls = 0;
+    }
+
+    /** Troca a altura virtual no meio do quadro (desenha o que ja foi enfileirado antes). */
+    public void setView(float vh) {
+        flush();
+        VH = vh;
+        vw = VH * curW / (float) curH;
+        mat[0] = 2f / vw;
+        mat[5] = -2f / VH;
+        gl.uniformMatrix4fv(uMat, mat);
     }
 
     public void flush() {
@@ -133,7 +149,7 @@ public final class Batch {
     public void draw(int id, float x, float y, boolean flipX, int color) { draw(id, x, y, flipX, false, color); }
 
     public void draw(int id, float x, float y, boolean flipX, boolean flipY, int color) {
-        drawScaled(id, x, y, Art.rw[id], Art.rh[id], flipX, flipY, color);
+        drawScaled(id, x, y, Art.dw(id), Art.dh(id), flipX, flipY, color);
     }
 
     public void drawScaled(int id, float x, float y, float w, float h, boolean flipX, boolean flipY, int color) {

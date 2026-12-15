@@ -54,18 +54,18 @@ public final class MainActivity extends Activity {
         glView.setEGLContextClientVersion(2);
         glView.setEGLConfigChooser(8, 8, 8, 0, 0, 0);
         glView.setPreserveEGLContextOnPause(true);
-        // 720 linhas e o hardware amplia: leve nos sticks de TV
-        glView.getHolder().setFixedSize(1280, 720);
+        // 1080 linhas: bonecos em alta definicao ficam nitidos (6 pixels por unidade no jogo)
+        glView.getHolder().setFixedSize(1920, 1080);
         glView.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             private int lastW;
 
             public void onLayoutChange(View v, int l, int t, int r, int bt, int ol, int ot, int or, int ob) {
                 int vw = r - l, vh = bt - t;
                 if (vw <= 0 || vh <= 0) return;
-                int fw = Math.max(960, Math.min(1800, Math.round(720f * vw / vh)));
+                int fw = Math.max(1440, Math.min(2700, Math.round(1080f * vw / vh)));
                 if (fw != lastW) {
                     lastW = fw;
-                    glView.getHolder().setFixedSize(fw, 720);
+                    glView.getHolder().setFixedSize(fw, 1080);
                 }
             }
         });
@@ -240,7 +240,7 @@ public final class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ desenho
     private final class GameRenderer implements GLSurfaceView.Renderer {
-        private int w = 1280, h = 720;
+        private int w = 1920, h = 1080;
         private long last;
 
         public void onSurfaceCreated(GL10 unused, EGLConfig config) {

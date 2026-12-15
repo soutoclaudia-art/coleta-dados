@@ -764,7 +764,7 @@ public final class World {
         float maxY = lv.h * TS - viewH;
         if (maxY <= 0) camY = maxY;
         else {
-            float ty = sy / n - 150;
+            float ty = sy / n - viewH * 0.625f;
             if (ty < 0) ty = 0;
             if (ty > maxY) ty = maxY;
             camY += (ty - camY) * Math.min(1, dt * 6);

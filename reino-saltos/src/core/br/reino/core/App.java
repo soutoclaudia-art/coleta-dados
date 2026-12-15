@@ -170,8 +170,8 @@ public final class App {
 
     public void onTouch(int type, int id, float sx, float sy, float sw, float sh) {
         touchMode = true;
-        float vw = Batch.VH * sw / sh;
-        float x = sx / sw * vw, y = sy / sh * Batch.VH;
+        float vw = Batch.UI_VH * sw / sh;
+        float x = sx / sw * vw, y = sy / sh * Batch.UI_VH;
         int slot = -1;
         for (int i = 0; i < MAXP; i++) if (tOn[i] && tId[i] == id) slot = i;
         if (type == T_DOWN) {
@@ -463,7 +463,8 @@ public final class App {
         Level lv = baseLevel.copy();
         world = new World(lv, ses, fromCheckpoint);
         world.indexStars(baseLevel);
-        world.viewW = batch != null ? batch.vw : 426.67f;
+        world.viewH = Batch.PLAY_VH;
+        world.viewW = (batch != null ? batch.vw : 426.67f) * Batch.PLAY_VH / Batch.UI_VH;
         world.snapCamera();
         world.ev = new World.Events() {
             public void sfx(int id) { audio.play(id); }
@@ -496,7 +497,7 @@ public final class App {
         if (mapMoveT > 0) mapMoveT -= dt;
         if (screen == INTRO && screenT > 1.8f) beginPlay();
         if (screen == PLAY && world != null && !paused) {
-            if (batch != null) world.viewW = batch.vw;
+            if (batch != null) world.viewW = batch.vw * Batch.PLAY_VH / Batch.UI_VH;
             acc += dt;
             int steps = 0;
             while (acc >= World.DT && steps < 5) {
@@ -557,7 +558,9 @@ public final class App {
             case INTRO: drawIntro(b); break;
             case PLAY:
                 if (world != null) {
+                    b.setView(Batch.PLAY_VH); // camera mais perto: bonecos maiores
                     Draw.world(b, world);
+                    b.setView(Batch.UI_VH);
                     drawHud(b);
                     if (world.state == World.CLEAR) drawClear(b);
                     if (world.state == World.WON) b.textCenter("O REINO ESTÁ SALVO!", b.vw / 2, 80, 2, Art.rgb(255, 230, 90));

@@ -397,7 +397,7 @@ public final class Draw {
                     }
                     if (x == 3 && th <= 1) { id = Art.SIGN; dx = 0; }
                     if (id >= 0) {
-                        int hh = Art.rh[id];
+                        int hh = Art.dh(id);
                         b.draw(id, Math.round(px + dx), Math.round(py - hh + dy));
                     }
                 }
@@ -437,7 +437,7 @@ public final class Draw {
         int power = p.power;
         if (p.transform > 0 && ((int) (p.transform * 16)) % 2 == 0) power = power == 0 ? 1 : 0;
         int id = playerSprite(p.who, power, pose);
-        int h = Art.rh[id];
+        int h = Art.dh(id);
         float px = Math.round(p.x - 8 - cx), py = Math.round(p.y - h - cy);
         b.draw(id, px, py, p.left && !p.dead, 0xFFFFFFFF);
         if (p.bubble > 0) b.draw(Art.BUBBLE, Math.round(p.x - 16 - cx), Math.round(p.y - p.h / 2 - 16 - cy));
