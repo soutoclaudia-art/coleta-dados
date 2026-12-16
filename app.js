@@ -192,7 +192,7 @@ async function atualizaBarra() {
   else if (n && syncEstado === 'falhou') AV.textContent = 'Salvo no celular. Falta enviar ao Drive.';
   AV.classList.toggle('fino', !(n && horas >= 6)); AV.classList.toggle('hide', !AV.textContent);
   { const ts = $('#tSync'); if (ts) { const N = $('#tSyncN'); N.textContent = n; N.classList.toggle('v', n > 0); ts.classList.toggle('alerta', !!n && horas >= 6);
-    if (!sincronizando) $('#tSyncL').textContent = !n ? 'Enviado' : syncEstado === 'falhou' ? 'Entrar' : 'Enviar'; } }
+    if (!sincronizando) $('#tSyncL').textContent = !n ? 'No Drive' : 'Enviar'; } }
   if (!sincronizando) { $('#bSync').textContent = !n ? 'Tudo no Drive ✓' : syncEstado === 'falhou' ? `Entrar e enviar (${n})` : `Enviar ao Drive (${n})`; $('#bSync').classList.toggle('alerta', !!n && horas >= 6); }
 }
 
@@ -921,7 +921,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v73', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v74', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
@@ -1002,7 +1002,7 @@ let syncEstado = '';
 async function sincroniza(auto) {
   if (sincronizando) return; await salvaCampos();
   if (!navigator.onLine) { if (!auto) toast('Sem sinal. Tudo continua salvo no celular.'); return; }
-  sincronizando = true; const b = $('#bSync'); b.disabled = true; if ($('#tSyncL')) $('#tSyncL').textContent = 'Enviando';
+  sincronizando = true; const b = $('#bSync'); b.disabled = true; if ($('#tSyncL')) $('#tSyncL').textContent = 'Enviando'; if (!auto) toast('Enviando ao Drive…', 60000);
   try {
     b.textContent = 'Entrando no Google…'; await pedeToken(auto);
     const mae = await pastaMae();
@@ -1042,7 +1042,7 @@ async function sincroniza(auto) {
       } catch (e) { if (/expirou, toque/.test(e.message)) throw e; falhas++; }
     }
     if (falhas) toast(`${n - falhas} enviado(s); ${falhas} não foi(ram) (sinal fraco?). Toque em "Enviar" de novo.`, 6000);
-    else if (!auto || n) toast(n ? `${n} item(ns) enviados ao Drive` : 'Tudo já estava no Drive'); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
+    else if (!auto || n) toast(n ? `Enviado ao Drive: ${n} item(ns) ✓` : 'Tudo já estava no Drive ✓', 4000); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
     { const dl = +(localStorage.getItem('limpaDias') || 0); if (dl > 0) await liberaEspaco(dl); }
   } catch (e) { syncEstado = 'falhou'; if (!auto) toast(e.message || String(e), 5000); }
   finally { sincronizando = false; b.disabled = false; b.textContent = 'Enviar ao Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else atualizaBarra(); }
