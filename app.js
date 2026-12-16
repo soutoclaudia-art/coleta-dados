@@ -645,10 +645,13 @@ async function salvaCampos() {
 
 /* ---------- captura ---------- */
 async function comprime(file) {
+  // 1º createImageBitmap; se o navegador (Safari antigo) recusar, decodifica por <img>, que já respeita a orientação da foto
+  const abre = async () => { try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) {}
+    const u = URL.createObjectURL(file); try { const im = new Image(); im.src = u; await im.decode(); return im; } finally { setTimeout(() => URL.revokeObjectURL(u), 1000); } };
   try {
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const max = 2560, k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    const bmp = await abre(), W = bmp.naturalWidth || bmp.width, H = bmp.naturalHeight || bmp.height;
+    const max = 2560, k = Math.min(1, max / Math.max(W, H));
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * k); cv.height = Math.round(H * k);
     cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close && bmp.close();
     const b = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.86));
     return b && b.size < file.size ? b : file;
@@ -924,7 +927,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v78', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v79', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
@@ -1015,7 +1018,7 @@ async function sincroniza(auto) {
         catch (e) { if (!/Drive 404/.test(e.message)) throw e; }
         L.shift(); localStorage.setItem('lixoDrive', JSON.stringify(L)); } }
     b.textContent = 'Configuração…'; const sc = await sincConfig(mae); if (sc === 'baixada') toast('Lista de nomes carregada do Drive');
-    const ocs = await all('ocorrencias'); let n = 0, tot = 0, falhas = 0;
+    const ocs = await all('ocorrencias'); let n = 0, tot = 0, falhas = 0, bytes = 0;
     for (const o of ocs) tot += (await itensDe(o.id)).filter(i => !i.enviado).length;
     for (const o of ocs) {
       const its = (await itensDe(o.id)).filter(i => !i.enviado);
@@ -1037,7 +1040,7 @@ async function sincroniza(auto) {
         b.textContent = `Enviando ${++n} de ${tot}…`;
         try { if (!(await get('itens', it.id))) return; // apagado durante o envio: não ressuscita
         it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, it.driveId || null, it, () => put('itens', it));
-        it.enviado = true; await put('itens', it); } catch (e) { if (/expirou, toque/.test(e.message)) fatal = fatal || e; else falhas++; }
+        it.enviado = true; bytes += it.blob ? it.blob.size : 0; await put('itens', it); } catch (e) { if (/expirou, toque/.test(e.message)) fatal = fatal || e; else falhas++; }
       };
       await Promise.all([0, 1, 2].map(async () => { while (fila.length && !fatal) await um(fila.shift()); }));
       if (fatal) throw fatal;
@@ -1049,7 +1052,7 @@ async function sincroniza(auto) {
       } catch (e) { if (/expirou, toque/.test(e.message)) throw e; falhas++; }
     }
     if (falhas) toast(`${n - falhas} enviado(s); ${falhas} não foi(ram) (sinal fraco?). Toque em "Enviar" de novo.`, 6000);
-    else if (!auto || n) toast(n ? `Enviado ao Drive: ${n} item(ns) em ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s ✓` : 'Tudo já estava no Drive ✓', 5000); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
+    else if (!auto || n) toast(n ? `Enviado ao Drive: ${n} item(ns), ${(bytes / 1048576).toFixed(1).replace('.', ',')} MB em ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s ✓` : 'Tudo já estava no Drive ✓', 5000); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
     { const dl = +(localStorage.getItem('limpaDias') || 0); if (dl > 0) await liberaEspaco(dl); }
   } catch (e) { syncEstado = 'falhou'; if (!auto) toast(e.message || String(e), 5000); }
   finally { sincronizando = false; b.disabled = false; b.textContent = 'Enviar ao Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else atualizaBarra(); }
