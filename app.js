@@ -400,7 +400,6 @@ function mostraSugMun(o) {
   const el = $('#munSug'); el.textContent = ''; const m = o.municipio_gps;
   if (!m) { el.classList.add('hide'); return; } el.classList.remove('hide');
   const t = document.createElement('span'); t.textContent = `Pelo GPS: ${textoMun(m)} `; el.append(t);
-  if ((o.municipio || '') !== m.nome) { const b = document.createElement('button'); b.className = 'lnk'; b.textContent = 'Usar'; b.onclick = async () => { $('#iMun').value = m.nome; await salvaCampos(); mostraSugMun(ocAtual); }; el.append(b); }
 }
 function mostraSugKm(o) {
   const el = $('#kmSug'); el.textContent = '';
@@ -411,9 +410,7 @@ function mostraSugKm(o) {
   if (!sent && sug.dist >= Math.max(3, (g && g.precisao_m) || 10)) { sent = sug.lado; pelo = 'lado da pista'; }
   el.classList.remove('hide');
   const t = document.createElement('span'); t.textContent = `Sugestão pelo GPS: ${sug.br} km ${kmTxt(sug.km)}${sent ? ' · sentido ' + sent + ' (pelo ' + pelo + ')' : ' · sentido: GPS muito perto do eixo, escolha manual'} (a ${Math.round(sug.dist)} m do eixo${sug.tipo !== 'B' ? ', trecho ' + sug.tipo : ''}; SNV ${baseKm.versao}) `;
-  const b = document.createElement('button'); b.className = 'lnk'; b.textContent = 'Usar';
-  b.onclick = async () => { $('#iBr').value = sug.br; $('#iKm').value = kmTxt(sug.km); if (sent) $('#iSent').value = sent; await salvaCampos(); toast('Rodovia e km preenchidos'); };
-  el.append(t, b);
+  el.append(t);
 }
 const refaz = id => { if (ocAtual && ocAtual.id === id) telaOc(id); else atualizaBarra(); };
 /* ---------- amarração (manual, cap. X, itens 203-223) ---------- */
@@ -625,8 +622,14 @@ async function marcaGpsLocal() {
     : (fixAtual() ? { ...fixAtual(), hora: isoLocal(new Date()) } : null);
   if (!g) { toast('Sem sinal de GPS. Tente em área aberta.'); return refaz(ocId); }
   const mu = await municipioGps(g.lat, g.lon).catch(() => null);
-  const o = await get('ocorrencias', ocId); if (!o) return; o.gps_local = g; o.municipio_gps = mu; if (mu && !o.municipio && !$('#iMun').value.trim()) { o.municipio = mu.nome; $('#iMun').value = mu.nome; } o.dadosSujos = true; await put('ocorrencias', o);
-  toast(`GPS do local marcado (±${g.precisao_m} m)` + (mu ? ` · ${mu.nome}` : '')); refaz(ocId);
+  const o = await get('ocorrencias', ocId); if (!o) return; o.gps_local = g; o.municipio_gps = mu; if (mu) $('#iMun').value = mu.nome;
+  // preenche rodovia/km/sentido direto (sem "Usar"); Remarcar atualiza
+  const sk = baseKm && sugereKm(g.lat, g.lon); let preencheu = false;
+  if (sk && sk.dist <= 500) { let sent = sentidoPorRumo(sk, fix && fix.velocidade_kmh > 10 ? fix.rumo : null);
+    if (!sent && sk.dist >= Math.max(3, g.precisao_m || 10)) sent = sk.lado;
+    $('#iBr').value = sk.br; $('#iKm').value = kmTxt(sk.km); if (sent) $('#iSent').value = sent; preencheu = true; }
+  o.dadosSujos = true; await put('ocorrencias', o); await salvaCampos();
+  toast(`GPS do local marcado (±${g.precisao_m} m)` + (preencheu ? ` · ${$('#iBr').value} km ${$('#iKm').value}` : '') + (mu ? ` · ${mu.nome}` : '')); refaz(ocId);
 }
 
 async function salvaCampos() {
@@ -921,7 +924,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v75', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v76', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
