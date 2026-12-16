@@ -924,7 +924,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v76', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v77', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
@@ -1031,12 +1031,16 @@ async function sincroniza(auto) {
       for (const it of (await itensDe(o.id)).filter(i => i.enviado && i.renomearDrive && i.driveId)) {
         try { await api(`${DRV}/${it.driveId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: it.nome }) }); } catch (e) { if (!/Drive 404/.test(e.message)) throw e; }
         it.renomearDrive = false; await put('itens', it); }
-      for (const it of its) {
+      // 3 envios ao mesmo tempo (bem mais rápido com 4G); erro de login expirado para tudo no fim
+      let fila = its.slice(), fatal = null;
+      const um = async it => {
         b.textContent = `Enviando ${++n} de ${tot}…`;
-        try { if (!(await get('itens', it.id))) continue; // apagado durante o envio: não ressuscita
+        try { if (!(await get('itens', it.id))) return; // apagado durante o envio: não ressuscita
         it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, it.driveId || null, it, () => put('itens', it));
-        it.enviado = true; await put('itens', it); } catch (e) { if (/expirou, toque/.test(e.message)) throw e; falhas++; }
-      }
+        it.enviado = true; await put('itens', it); } catch (e) { if (/expirou, toque/.test(e.message)) fatal = fatal || e; else falhas++; }
+      };
+      await Promise.all([0, 1, 2].map(async () => { while (fila.length && !fatal) await um(fila.shift()); }));
+      if (fatal) throw fatal;
       const of = await get('ocorrencias', o.id); if (!of) continue; const rv = of.rev;
       try { const dd = await montaDados(of), dados = new Blob([JSON.stringify(dd, null, 2)], { type: 'application/json' });
         const dadosId = await upload({ name: 'dados.json', parents: [o.pastaId] }, dados, of.dadosId);
