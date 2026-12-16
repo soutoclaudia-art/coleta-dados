@@ -874,8 +874,14 @@ async function pedeToken(auto) {
     tc.requestAccessToken({ prompt: '' });
   });
 }
+// fetch com prazo: no iPhone uma conexão pode ficar pendurada para sempre (app congelado, Wi-Fi trocou) e travar o envio inteiro
+async function fetchT(url, opt = {}, ms = 30000) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, { ...opt, signal: ac.signal }); }
+  catch (e) { if (ac.signal.aborted) throw new Error('Envio demorou demais (conexão travada); tente de novo'); throw e; }
+  finally { clearTimeout(t); } }
 async function api(url, opt = {}) {
-  const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token, ...(opt.headers || {}) } });
+  const r = await fetchT(url, { ...opt, headers: { Authorization: 'Bearer ' + token, ...(opt.headers || {}) } });
   if (r.status === 401) { token = null; localStorage.removeItem('tk'); throw new Error('Sessão Google expirou, toque em Sincronizar de novo'); }
   if (!r.ok) throw new Error(`Drive ${r.status}: ${(await r.text()).slice(0, 160)}`);
   return r;
@@ -903,7 +909,7 @@ const fimRange = r => { const m = (r.headers.get('Range') || '').match(/bytes=0-
 async function upload(meta, blob, fileId, st, salva) {
   const tam = blob.size; let pos = 0, loc = st && st.sess;
   if (loc) { try {
-      const r = await fetch(loc, { method: 'PUT', headers: { 'Content-Range': `bytes */${tam}` } });
+      const r = await fetchT(loc, { method: 'PUT', headers: { 'Content-Range': `bytes */${tam}` } }, 20000);
       if (r.status === 200 || r.status === 201) { const id = (await r.json()).id; if (st) { st.sess = null; if (salva) await salva(); } return id; }
       if (r.status === 308) pos = fimRange(r); else loc = null;
     } catch (e) { loc = null; } }
@@ -916,7 +922,7 @@ async function upload(meta, blob, fileId, st, salva) {
   }
   for (;;) {
     const fim = Math.min(pos + PEDACO, tam);
-    const r = await fetch(loc, { method: 'PUT', headers: tam ? { 'Content-Range': `bytes ${pos}-${fim - 1}/${tam}` } : {}, body: blob.slice(pos, fim) });
+    const r = await fetchT(loc, { method: 'PUT', headers: tam ? { 'Content-Range': `bytes ${pos}-${fim - 1}/${tam}` } : {}, body: blob.slice(pos, fim) }, 120000);
     if (r.status === 308) { const np = fimRange(r); pos = np > pos ? np : fim; continue; }
     if (r.status === 404 || r.status === 410) { if (st) { st.sess = null; if (salva) await salva(); } throw new Error('Sessão de envio expirou; tente de novo'); }
     if (!r.ok) throw new Error(`Envio falhou (${r.status})`);
@@ -927,7 +933,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v79', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v80', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
