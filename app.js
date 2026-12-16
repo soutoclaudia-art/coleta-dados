@@ -921,7 +921,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v74', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v75', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
@@ -1052,7 +1052,9 @@ async function sincroniza(auto) {
 const nomeArq = x => x.replace(/[\\/:*?"<>|]/g, '-');
 function baixa(blob, nome) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; a.style.display = 'none';
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
-async function copiaCel(blob, ocId, nome) { if (localStorage.getItem('copiaFoto') === '0' || !nome) return;
+// iPhone/iPad: cada download abre a tela de visualização/compartilhar e interrompe a sequência; lá a cópia fica para o botão "Fotos na Galeria"
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function copiaCel(blob, ocId, nome) { if (IOS || localStorage.getItem('copiaFoto') === '0' || !nome) return;
   try { const o = await get('ocorrencias', ocId); baixa(blob, nomeArq(`${o ? nomePasta(o) : ocId} - ${nome}`)); } catch (e) {} }
 const CRCT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(u) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRCT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
@@ -1151,6 +1153,8 @@ document.querySelectorAll('#abas button').forEach(b => b.onclick = () => { if (b
 $('#bFotosCel').onclick = async () => { if (!ocAtual) return; const o = await get('ocorrencias', ocAtual.id);
   const fs = (await itensDe(o.id)).filter(i => i.mime.startsWith('image/') && !i.limpo && !i.importado);
   if (!fs.length) return toast('Nenhuma foto tirada pelo app nesta ocorrência');
+  if (IOS) { const files = fs.map(i => new File([i.blob], nomeArq(`${nomePasta(o)} - ${i.nome}`), { type: i.mime }));
+    if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files }); } catch (e) {} return; } }
   if (!await confirma(`Salvar ${fs.length} foto(s) na pasta Download do celular?\nElas aparecem na Galeria. O Chrome mostra um aviso de download para cada uma.`, 'Salvar', 'Cancelar')) return;
   for (const i of fs) { baixa(i.blob, nomeArq(`${nomePasta(o)} - ${i.nome}`)); await new Promise(r => setTimeout(r, 400)); }
   toast(`${fs.length} foto(s) salvas na pasta Download`, 4000); };
@@ -1171,7 +1175,7 @@ $('#iCom').addEventListener('paste', () => setTimeout(() => { $('#iCom').value =
 $('#bColaCom').onclick = async () => { try { const t = await navigator.clipboard.readText(); const c = limpaCom(t); if (!c) return toast('Nada para colar');
   $('#iCom').value = c; await salvaCampos(); toast('Comunicação ' + c); } catch (e) { toast('Toque e segure no campo e escolha "Colar"'); } };
 $('#bSync').onclick = () => sincroniza(false);
-$('#bCfg').onclick = () => { (navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)).then(p => { $('#cArm').textContent = p ? 'Armazenamento do celular: protegido ✓' : 'Armazenamento do celular: NÃO protegido. Instale o app na tela inicial e sincronize sempre.'; }); $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cCopia').checked = localStorage.getItem('copiaFoto') !== '0'; $('#cLimpa').value = localStorage.getItem('limpaDias') || '0'; $('#cPin').value = ''; $('#cPinInfo').textContent = localStorage.getItem('pinHash') ? 'PIN ativo. Digite outro para trocar.' : 'Sem PIN.'; $('#cPinOff').classList.toggle('hide', !localStorage.getItem('pinHash')); $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
+$('#bCfg').onclick = () => { if (IOS) { $('#cCopia').checked = false; $('#cCopia').disabled = true; $('#cCopia').parentElement.lastChild.textContent = ' No iPhone a cópia automática fica desligada (abriria uma tela a cada foto). Use "Fotos na Galeria" na aba Equipe.'; } (navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false)).then(p => { $('#cArm').textContent = p ? 'Armazenamento do celular: protegido ✓' : 'Armazenamento do celular: NÃO protegido. Instale o app na tela inicial e sincronize sempre.'; }); $('#cBaseInfo').textContent = baseKm ? `Base de km: SNV ${baseKm.versao}, baixada em ${fmtHora(baseKm.baixada)}` : 'Base de km ainda não baixada'; const c = cfg(); $('#cId').value = c.clientId; $('#cCopia').checked = localStorage.getItem('copiaFoto') !== '0'; $('#cLimpa').value = localStorage.getItem('limpaDias') || '0'; $('#cPin').value = ''; $('#cPinInfo').textContent = localStorage.getItem('pinHash') ? 'PIN ativo. Digite outro para trocar.' : 'Sem PIN.'; $('#cPinOff').classList.toggle('hide', !localStorage.getItem('pinHash')); $('#cPasta').value = c.pastaMae; { const [rn, rm] = separa(c.responsavel); $('#cRespN').value = rn; $('#cRespM').value = rm; } const L = $('#cLista'); L.textContent = ''; c.colegas.forEach(x => L.append(linhaPessoa(...separa(x)))); if (!c.colegas.length) L.append(linhaPessoa()); $('#mCfg').classList.add('show'); };
 $('#cAddPes').onclick = () => { const d = linhaPessoa(); $('#cLista').append(d); d.querySelector('input').focus(); };
 $('#cFecha').onclick = () => $('#mCfg').classList.remove('show');
 $('#cPinOff').onclick = () => { localStorage.removeItem('pinHash'); localStorage.removeItem('pinSal'); $('#cPinInfo').textContent = 'PIN retirado.'; $('#cPinOff').classList.add('hide'); };
