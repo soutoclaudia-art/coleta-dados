@@ -87,7 +87,7 @@ public final class Harness {
         int hStone = g.hitsNeeded(Blocks.STONE, Items.tool(0, 1)), hStoneDia = g.hitsNeeded(Blocks.STONE, Items.tool(0, 4));
         System.out.printf("golpes: terra=%d tronco(mao)=%d tronco(machado)=%d pedra(picareta madeira)=%d pedra(diamante)=%d%n",
                 hDirt, hLog, hLogAxe, hStone, hStoneDia);
-        expect(hDirt >= 3 && hLogAxe < hLog && hStoneDia < hStone && hStone >= 4 && g.hitsNeeded(Blocks.BEDROCK, 0) < 0,
+        expect(hDirt >= 2 && hDirt < hStone && hLogAxe < hLog && hStoneDia < hStone && hStone >= 4 && g.hitsNeeded(Blocks.BEDROCK, 0) < 0,
                 "quebrar exige varios golpes; ferramenta melhor exige menos");
         shot("04_jogo_dia");
 
@@ -1045,6 +1045,14 @@ public final class Harness {
         Items.valid(Items.POTION_SPEED);
         expect(Items.valid(Items.POTION_SPEED) && Items.valid(Items.MINECART) && Items.isBlock(Blocks.BREWING_STAND),
                 "itens da 2.9 válidos");
+        // areia nunca leva mais golpes que pedra, com qualquer coisa na mao
+        boolean soft = true;
+        int[] helds = {0, Items.tool(0, 1), Items.tool(0, 2), Items.tool(0, 3), Items.tool(0, 4), Items.GOLD_TOOL, Items.COPPER_TOOL, Items.tool(3, 1)};
+        for (int h : helds)
+            for (int sb : new int[]{Blocks.SAND, Blocks.DIRT, Blocks.GRAVEL, Blocks.GRASS})
+                if (g.hitsNeeded(sb, h) > g.hitsNeeded(Blocks.STONE, h)) soft = false;
+        expect(soft && g.hitsNeeded(Blocks.SAND, 0) == 2 && g.hitsNeeded(Blocks.SAND, Items.tool(0, 3)) == 1,
+                "areia e terra quebram mais rápido que pedra");
     }
 
     static void tests27(Game g) throws Exception {

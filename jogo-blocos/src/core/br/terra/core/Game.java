@@ -823,7 +823,12 @@ public final class Game {
         if (hard < 0) return creative ? 3 : -1;
         if (hard == 0) return 1;
         float t = creative ? hard * 1.5f / toolSpeed(b, held) : breakTime(b, held);
-        return Math.max(1, Math.min(12, Math.round(t * 5)));
+        int hits = Math.max(1, Math.min(12, Math.round(t * 5)));
+        // blocos macios (areia, terra, cascalho, neve): nunca mais golpes que a pedra.
+        // Na mao: 2 golpes; com qualquer ferramenta: 1.
+        if (hard <= 0.6f && Blocks.TOOL[b] == Blocks.TOOL_SHOVEL)
+            hits = Math.min(hits, Items.toolType(held) != Blocks.TOOL_NONE ? 1 : 2);
+        return hits;
     }
 
     private float toolSpeed(int b, int held) {
