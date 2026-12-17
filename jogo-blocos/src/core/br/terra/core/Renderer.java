@@ -18,6 +18,10 @@ public final class Renderer {
             "uniform float uWave;\n" +
             "uniform vec3 uCam;\n" +
             "uniform float uMinLight;\n" +
+            "uniform float uWind;\n" +
+            "uniform float uFlick;\n" +
+            "uniform vec3 uTint;\n" +
+            "uniform float uShim;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec2 aUv;\n" +
             "attribute float aShade;\n" +
@@ -27,20 +31,29 @@ public final class Renderer {
             "varying float vFog;\n" +
             "void main() {\n" +
             "  vec3 p = aPos + uOffset;\n" +
+            "  float L = aLight;\n" +
+            "  float sway = 0.0;\n" +
+            "  if (L > 16383.5) { L -= 16384.0; sway = 1.0; } else if (L > 8191.5) { L -= 8192.0; sway = 0.4; }\n" +
+            "  if (sway > 0.0 && uWind > 0.5) {\n" +
+            "    vec3 w = p + uCam;\n" +
+            "    float ph = uTime * 1.7 + w.x * 0.45 + w.z * 0.6;\n" +
+            "    p.x += sin(ph) * 0.07 * sway;\n" +
+            "    p.z += cos(ph * 0.8) * 0.05 * sway;\n" +
+            "  }\n" +
             "  float shim = 1.0;\n" +
             "  if (uWave > 0.5) {\n" +
             "    vec3 w = p + uCam;\n" +
             "    if (abs(fract(w.y) - 0.88) < 0.03) p.y += (sin(w.x * 1.3 + uTime * 1.7) + sin(w.z * 1.1 + uTime * 1.3)) * 0.035 - 0.07;\n" +
-            "    shim = 1.0 + 0.09 * sin(w.x * 0.8 + w.z * 0.6 + uTime * 2.2);\n" +
+            "    shim = 1.0 + uShim * sin(w.x * 0.8 + w.z * 0.6 + uTime * 2.2) + uShim * 0.6 * sin(w.x * 2.3 - w.z * 1.9 + uTime * 3.1);\n" +
             "  }\n" +
             "  gl_Position = uVP * vec4(p, 1.0);\n" +
             "  vUv = aUv;\n" +
-            "  float s4 = floor(aLight / 64.0 + 0.001);\n" +
+            "  float s4 = floor(L / 64.0 + 0.001);\n" +
             "  float sky = s4 * 0.25;\n" +
-            "  float bl = (aLight - s4 * 64.0) * 0.25;\n" +
+            "  float bl = (L - s4 * 64.0) * 0.25;\n" +
             "  float bs = pow(0.8, 15.0 - sky) * uDay;\n" +
-            "  float bb = pow(0.86, 15.0 - bl);\n" +
-            "  vec3 l = max(vec3(bs), vec3(bb) * vec3(1.0, 0.86, 0.66));\n" +
+            "  float bb = pow(0.86, 15.0 - bl) * uFlick;\n" +
+            "  vec3 l = max(vec3(bs) * uTint, vec3(bb) * vec3(1.0, 0.86, 0.66));\n" +
             "  l = max(l, vec3(uMinLight));\n" +
             "  vLight = (aShade > 1.5 ? vec3(1.0) : l * aShade) * shim;\n" +
             "  float d = length(p.xz);\n" +
@@ -71,6 +84,10 @@ public final class Renderer {
     private final GL gl;
     private int uMinLight;
     private int prog, uVP, uOffset, uDay, uFogStart, uFogEnd, uFogColor, uAlpha, uTex, uTime, uWave, uCam;
+    private int uWind, uFlick, uTint, uShim;
+    /** Brilho do por/nascer do sol (0..1), calculado a cada quadro. */
+    public float glow;
+    private float flick = 1f, flickTarget = 1f;
     /** Graficos completos: nuvens, ondas na agua e particulas. Falso no modo leve. */
     public static boolean fancy = true;
     private float clock;
@@ -189,6 +206,10 @@ public final class Renderer {
         uTime = gl.getUniformLocation(prog, "uTime");
         uWave = gl.getUniformLocation(prog, "uWave");
         uCam = gl.getUniformLocation(prog, "uCam");
+        uWind = gl.getUniformLocation(prog, "uWind");
+        uFlick = gl.getUniformLocation(prog, "uFlick");
+        uTint = gl.getUniformLocation(prog, "uTint");
+        uShim = gl.getUniformLocation(prog, "uShim");
 
         tex = gl.genTexture();
         gl.activeTexture(GL.TEXTURE0);
@@ -430,6 +451,13 @@ public final class Renderer {
             skyG += (gray - skyG) * k;
             skyB += (gray - skyB) * k;
         }
+        glow = under ? 0f : g.sunsetGlow();
+        if (glow > 0) {
+            float k = glow * 0.75f;
+            skyR += (1.00f - skyR) * k;
+            skyG += (0.55f - skyG) * k;
+            skyB += (0.30f - skyB) * k;
+        }
         if (under) {
             skyR = 0.10f * day;
             skyG = 0.25f * day;
@@ -474,6 +502,14 @@ public final class Renderer {
         gl.uniform1f(uTime, clock);
         gl.uniform1f(uWave, 0f);
         gl.uniform3f(uCam, (float) cx, (float) cy, (float) cz);
+        gl.uniform1f(uWind, fancy ? 1f : 0f);
+        gl.uniform1f(uShim, fancy ? 0.13f : 0.09f);
+        if (fancy) {
+            if (Math.abs(flick - flickTarget) < 0.01f) flickTarget = 0.88f + (float) Math.random() * 0.12f;
+            flick += (flickTarget - flick) * 0.25f;
+        } else flick = 1f;
+        gl.uniform1f(uFlick, flick);
+        gl.uniform3f(uTint, 1f, 1f - 0.16f * glow, 1f - 0.32f * glow);
         gl.activeTexture(GL.TEXTURE0);
         gl.bindTexture(GL.TEXTURE_2D, tex);
         gl.enable(GL.DEPTH_TEST);
@@ -574,7 +610,7 @@ public final class Renderer {
         gl.disable(GL.CULL_FACE);
         drawBlobs(g, cx, cy, cz);
         if (fancy && !under) drawClouds(g, far, cx, cy, cz);
-        gl.uniform1f(uAlpha, 0.72f);
+        gl.uniform1f(uAlpha, fancy ? 0.62f : 0.72f);
         gl.uniform1f(uWave, fancy ? 1f : 0f);
         for (int i = 0; i < onGpu.size(); i++) {
             Chunk c = onGpu.get(i);
@@ -722,7 +758,7 @@ public final class Renderer {
             starsEnd = n;
         }
         n = ensureDyn(n, 8 * Mesher.FLOATS);
-        if (sy > -0.25f) n = skyQuad(n, sx, sy, sz, d, d * 0.16f, Tex.SUN, 2f);
+        if (sy > -0.25f) n = skyQuad(n, sx, sy, sz, d, d * 0.16f * (1f + 0.5f * glow), Tex.SUN, 2f);
         if (-sy > -0.25f) n = skyQuad(n, -sx, -sy, -sz, d, d * 0.12f, Tex.MOON, 2f);
         if (n == 0) return;
         gl.disable(GL.DEPTH_TEST);

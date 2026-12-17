@@ -291,6 +291,7 @@ public final class Harness {
         tests27(g2);
         tests29(g2);
         tests30(g2);
+        tests31(g2);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -1169,6 +1170,56 @@ public final class Harness {
         g.pitch = -0.3f;
         run(6);
         shot("79_cerca_rampa");
+    }
+
+    static void tests31(Game g) throws Exception {
+        System.out.println("--- novidades 3.1 ---");
+        g.mobs.clear();
+        World w = g.world;
+        // por do sol: brilho maximo perto de 0.645 e 0.97, zero ao meio-dia e a meia-noite
+        g.time = Game.DAY_LENGTH * 0.645;
+        float gs = g.sunsetGlow();
+        g.time = Game.DAY_LENGTH * 0.97;
+        float gd = g.sunsetGlow();
+        g.time = Game.DAY_LENGTH * 0.3;
+        float gn = g.sunsetGlow();
+        g.time = Game.DAY_LENGTH * 0.8;
+        float gm = g.sunsetGlow();
+        expect(gs > 0.95f && gd > 0.95f && gn == 0f && gm == 0f, "por do sol colorido so no amanhecer e entardecer");
+        // tochas soltam fumaca e faiscas
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), py = (int) Math.floor(g.p.y);
+        g.particles.clear();
+        Game.particlesOn = true;
+        w.set(px + 2, py, pz + 2, Blocks.TORCH);
+        w.set(px - 2, py, pz + 2, Blocks.LANTERN);
+        run(150);
+        int smoke = 0, spark = 0;
+        for (Game.Particle q : g.particles) {
+            if (Math.abs(q.x - (px + 2.5)) < 1 && Math.abs(q.z - (pz + 2.5)) < 1 || Math.abs(q.x - (px - 1.5)) < 1 && Math.abs(q.z - (pz + 2.5)) < 1) {
+                if (q.tile == Tex.SMOKE) smoke++;
+                if (q.tile == Tex.LAVA) spark++;
+            }
+        }
+        expect(smoke + spark > 0, "tochas soltam fumaca e faiscas (" + smoke + "/" + spark + ")");
+        // cena ao entardecer com arvore, capim, agua e tochas
+        for (int x = px - 3; x <= px + 3; x++)
+            for (int z = pz + 4; z <= pz + 9; z++) {
+                w.set(x, py - 1, z, Blocks.WATER);
+            }
+        for (int y = py; y < py + 4; y++) w.set(px + 5, y, pz + 6, Blocks.LOG);
+        for (int x = px + 3; x <= px + 7; x++)
+            for (int z = pz + 4; z <= pz + 8; z++)
+                for (int y = py + 3; y <= py + 5; y++)
+                    if (w.get(x, y, z) == Blocks.AIR) w.set(x, y, z, Blocks.LEAVES);
+        for (int x = px - 6; x <= px - 4; x++) w.set(x, py, pz + 5, Blocks.TALL_GRASS);
+        g.p.yaw = (float) Math.PI;
+        g.pitch = -0.1f;
+        g.time = Game.DAY_LENGTH * 0.64;
+        run(40);
+        shot("80_entardecer");
+        g.time = Game.DAY_LENGTH * 0.12;
+        run(10);
+        shot("81_dia_agua");
     }
 
     static void tests27(Game g) throws Exception {

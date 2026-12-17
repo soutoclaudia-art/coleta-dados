@@ -460,6 +460,18 @@ public final class Game {
 
     public boolean isNight() { return daylight() < 0.5f; }
 
+    /** Intensidade do por/nascer do sol (0..1): pico em t=0.645 e t=0.97. */
+    public float sunsetGlow() {
+        if (parkour) return 0f;
+        float t = (float) (time % DAY_LENGTH) / DAY_LENGTH;
+        float a = 1f - Math.abs(t - 0.645f) / 0.06f;
+        float d = Math.abs(t - 0.97f);
+        d = Math.min(d, 1f - d);
+        float b = 1f - d / 0.06f;
+        float gl = Math.max(0f, Math.max(a, b));
+        return gl * (1f - rainLevel);
+    }
+
     public boolean headInWater() {
         return world.get((int) Math.floor(p.x), (int) Math.floor(eyeY()), (int) Math.floor(p.z)) == Blocks.WATER;
     }
@@ -1470,6 +1482,58 @@ public final class Game {
         return false;
     }
 
+    /** Tochas e lanternas perto do jogador: fumaca e faiscas subindo. */
+    private final int[] fireSpots = new int[3 * 64];
+    private int fireCount;
+    private float fireScan;
+
+    private void torchFx(float dt) {
+        if (!particlesOn) return;
+        fireScan -= dt;
+        if (fireScan <= 0) {
+            fireScan = 1f;
+            fireCount = 0;
+            int px = (int) Math.floor(p.x), py = (int) Math.floor(p.y), pz = (int) Math.floor(p.z);
+            for (int y = Math.max(1, py - 6); y <= Math.min(Chunk.H - 2, py + 6) && fireCount < 64; y++)
+                for (int z = pz - 12; z <= pz + 12 && fireCount < 64; z++)
+                    for (int x = px - 12; x <= px + 12 && fireCount < 64; x++) {
+                        int b = world.get(x, y, z);
+                        if (b == Blocks.TORCH || b == Blocks.LANTERN) {
+                            fireSpots[fireCount * 3] = x;
+                            fireSpots[fireCount * 3 + 1] = b == Blocks.TORCH ? y : -y - 1;
+                            fireSpots[fireCount * 3 + 2] = z;
+                            fireCount++;
+                        }
+                    }
+        }
+        for (int i = 0; i < fireCount && particles.size() < 260; i++) {
+            int x = fireSpots[i * 3], yy = fireSpots[i * 3 + 1], z = fireSpots[i * 3 + 2];
+            boolean torch = yy >= 0;
+            int y = torch ? yy : -yy - 1;
+            if (rnd.nextFloat() > dt * (torch ? 1.6f : 0.7f)) continue;
+            Particle q = new Particle();
+            boolean spark = rnd.nextFloat() < 0.35f;
+            q.x = x + 0.45 + rnd.nextFloat() * 0.1;
+            q.y = y + (torch ? 0.72 : 0.5);
+            q.z = z + 0.45 + rnd.nextFloat() * 0.1;
+            q.vx = (rnd.nextFloat() - 0.5f) * 0.12f;
+            q.vz = (rnd.nextFloat() - 0.5f) * 0.12f;
+            if (spark) {
+                q.vy = 0.9f + rnd.nextFloat() * 0.6f;
+                q.life = 0.35f + rnd.nextFloat() * 0.3f;
+                q.size = 0.05f;
+                q.tile = Tex.LAVA;
+            } else {
+                q.vy = 0.45f + rnd.nextFloat() * 0.3f;
+                q.life = 1.2f + rnd.nextFloat() * 0.6f;
+                q.size = 0.12f;
+                q.tile = Tex.SMOKE;
+            }
+            q.smoke = true;
+            particles.add(q);
+        }
+    }
+
     private void smokeAt(Mob m) {
         if (!particlesOn) return;
         for (int i = 0; i < 6 && particles.size() < 300; i++) {
@@ -1750,6 +1814,7 @@ public final class Game {
 
     private void tickContainers(float dt) {
         if (containers.isEmpty()) return;
+        torchFx(dt);
         Iterator<Container> it = containers.values().iterator();
         while (it.hasNext()) {
             Container ct = it.next();

@@ -399,6 +399,7 @@ public final class Ui {
         if (Renderer.fancy == full) return;
         Renderer.fancy = full;
         Mesher.smooth = full;
+        Mesher.foam = full;
         Game.particlesOn = full;
         renderer.requestRemesh();
     }

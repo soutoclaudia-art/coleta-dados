@@ -255,8 +255,10 @@ public final class Mesher {
             else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
             float sh = emis ? 2f : SHADE[f];
             ensureOp();
+            int start = opN;
             if (smooth && !emis) opN = smoothFace(f, x, y, z, nx, ny, nz, tile, sh);
             else opN = quad(op, opN, f, x, y, z, 0, 0, 0, 1, 1, 1, tile, sh, lightAt(nx, ny, nz));
+            if (b == Blocks.LEAVES && foam) addFlag(op, start, opN, SWAY_LEAF);
         }
     }
 
@@ -280,6 +282,7 @@ public final class Mesher {
                 opN = vtx(op, opN, ax, y + 1, az, u0, v0, 0.85f, lt);
                 opN = vtx(op, opN, cx, y + 1, cz, u1, v0, 0.85f, lt);
                 opN = vtx(op, opN, cx, y, cz, u1, v1, 0.85f, lt);
+                if (foam && b != Blocks.CACTUS) addFlag(op, opN - 3 * FLOATS, opN - FLOATS, SWAY_PLANT);
             }
         }
     }
@@ -442,7 +445,29 @@ public final class Mesher {
             System.arraycopy(wa, 0, n, 0, waN);
             wa = n;
         }
+        int start = waN;
         waN = quad(wa, waN, f, x, y, z, 0, 0, 0, 1, topH, 1, Tex.WATER, SHADE[f], lt);
+        if (f == 0 && topH < 1f && foam) {
+            // espuma: cantos que encostam em terra ficam mais claros
+            for (int v = start; v < waN; v += FLOATS) {
+                int cx = Math.round(wa[v]), cz = Math.round(wa[v + 2]);
+                boolean shore = false;
+                for (int dz = -1; dz <= 0 && !shore; dz++)
+                    for (int dx = -1; dx <= 0; dx++) {
+                        int nb = at(cx + dx, y, cz + dz);
+                        if (nb != Blocks.WATER && nb != Blocks.AIR && Blocks.SOLID[nb]) { shore = true; break; }
+                    }
+                if (shore) wa[v + 5] = 1.48f;
+            }
+        }
+    }
+
+    /** Liga espuma na beira da agua e balanco de plantas (desligado no modo leve). */
+    public static boolean foam = true;
+    static final float SWAY_LEAF = 8192f, SWAY_PLANT = 16384f;
+
+    private static void addFlag(float[] a, int from, int to, float flag) {
+        for (int v = from; v < to; v += FLOATS) a[v + 6] += flag;
     }
 
     public static final float EPS = 1f / 4096f;
