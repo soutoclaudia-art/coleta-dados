@@ -1,7 +1,7 @@
 # Terra de Blocos
 
 Jogo de blocos em 3D (construir, minerar, sobreviver) para Fire TV Stick 4K e Mi TV Stick 4K.
-Versão 2.7. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
+Versão 2.9. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
 
 - **Criativo:** blocos infinitos, voo, sem dano, paleta com todos os blocos e itens.
 - **Sobrevivência:** vida, fome, armadura, Capivaras de dia e Sombras à noite e em cavernas escuras.
@@ -10,6 +10,13 @@ Novidades da 2.7: vaca, porco, cavalo (montaria), lhama (montaria com baú), gat
 cabra, tartaruga, abelha (colmeia e mel), peixes e lula; aranha, esqueleto de gelo e afogado;
 cobre (minério, ferramentas e armadura), sela, leite, templo no deserto, iglu na neve, sombra no
 chão embaixo das criaturas, item com volume na mão e comida que é comida na hora ao pegar com fome.
+
+Novidades da 2.8: ferro, ouro e cobre soltam minério bruto; ferramentas e armadura de ouro
+(rapidíssimas, mas frágeis, e encantam pela metade), pepitas de ouro e relógio.
+
+Novidades da 2.9: rostos dos animais redesenhados; trilhos (curvas automáticas), trilho elétrico
+de ouro e vagonete; cenoura e melancia na plantação (cenoura dourada, melancia reluzente);
+suporte de poções com frasco de água e poções de cura, visão noturna, salto e velocidade.
 
 Mecânicas: cavernas, minérios (carvão, ferro, ouro, diamante), tochas com iluminação real,
 bancada de trabalho, fornalha (funde e cozinha), baú, cama (dorme à noite e marca onde você

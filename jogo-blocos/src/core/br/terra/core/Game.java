@@ -17,7 +17,7 @@ public final class Game {
     public static final float DAY_LENGTH = 600f; // segundos por ciclo dia+noite
     public static final float EYE = 1.62f;
     public static final int CREATIVE = 0, SURVIVAL = 1, PARKOUR = 2;
-    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3, UI_TRADE = 4, UI_ENCHANT = 5, UI_SIGN = 6;
+    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3, UI_TRADE = 4, UI_ENCHANT = 5, UI_SIGN = 6, UI_BREW = 7;
 
     /** Morador com quem o jogador esta negociando. */
     public Mob tradeMob;
@@ -599,6 +599,9 @@ public final class Game {
         }
         boolean jump = c.jump || c.jumpPulse > 0;
         if (c.jumpPulse > 0) c.jumpPulse -= dt;
+        if (p.nightVision > 0) p.nightVision -= dt;
+        if (p.jumpBoost > 0) p.jumpBoost -= dt;
+        if (p.speedBoost > 0) p.speedBoost -= dt;
         if (boatControl(dt, c, jump)) return;
 
         if (flying) {
@@ -633,6 +636,7 @@ public final class Game {
             p.slowTime -= dt;
             speed *= 0.55;
         }
+        if (p.speedBoost > 0) speed *= 1.4;
         p.vx = mx * speed + kx;
         p.vz = mz * speed + kz;
         kx *= Math.max(0, 1 - dt * 6);
@@ -652,7 +656,7 @@ public final class Game {
             p.vy -= 26 * dt;
             if (p.vy < -40) p.vy = -40;
             if (jump && p.onGround) {
-                p.vy = 8.2;
+                p.vy = p.jumpBoost > 0 ? 10.6 : 8.2;
                 sfx(Audio.JUMP);
             }
         }
@@ -880,7 +884,13 @@ public final class Game {
             case Blocks.WATER: return 0;
             case Blocks.BEDROCK: return 0;
             case Blocks.GRAVEL: return rnd.nextFloat() < 0.12f ? Items.FLINT : Blocks.GRAVEL;
-            case Blocks.TALL_GRASS: return rnd.nextFloat() < 0.25f ? Items.SEEDS : 0;
+            case Blocks.TALL_GRASS: {
+                float r = rnd.nextFloat();
+                return r < 0.25f ? Items.SEEDS : r < 0.28f ? Items.CARROT : r < 0.30f ? Items.MELON_SEEDS : 0;
+            }
+            case Blocks.CARROTS: return 0; // tratado a parte
+            case Blocks.MELON_STEM: return Items.MELON_SEEDS;
+            case Blocks.MELON: return 0; // tratado a parte
             case Blocks.WHEAT: return 0; // tratado a parte
             case Blocks.CHECKPOINT: return 0;
             case Blocks.GOAL: return 0;
@@ -908,6 +918,14 @@ public final class Game {
             } else spawnDrop(Items.SEEDS, 1, 0, cx, cy, cz);
             return;
         }
+        if (b == Blocks.CARROTS) {
+            spawnDrop(Items.CARROT, (meta & 7) >= 7 ? 2 + rnd.nextInt(3) : 1, 0, cx, cy, cz);
+            return;
+        }
+        if (b == Blocks.MELON) {
+            spawnDrop(Items.MELON_SLICE, 3 + rnd.nextInt(5), 0, cx, cy, cz);
+            return;
+        }
         // cobre solta 2 a 4 pepitas, como no genero
         spawnDrop(dropOf(b, meta), b == Blocks.COPPER_ORE ? 2 + rnd.nextInt(3) : 1, 0, cx, cy, cz);
     }
@@ -924,7 +942,7 @@ public final class Game {
                 if (ct.inv.id[i] != 0 && drops) spawnDrop(ct.inv.id[i], ct.inv.count[i], ct.inv.dmg[i], x + 0.5, y + 0.5, z + 0.5);
             if (openContainer == ct) closeUi();
         }
-        if (b == Blocks.WHEAT || b == Blocks.SAPLING) crops.remove(key(x, y, z));
+        if (b == Blocks.WHEAT || b == Blocks.SAPLING || b == Blocks.CARROTS || b == Blocks.MELON_STEM) crops.remove(key(x, y, z));
         if (b == Blocks.SIGN) signs.remove(key(x, y, z));
         // porta: remove a outra metade
         if (b == Blocks.DOOR) {
@@ -937,6 +955,7 @@ public final class Game {
                 || world.get(x, y, z - 1) == Blocks.WATER)
             world.set(x, y, z, Blocks.WATER);
         neighborsChanged(x, y, z, drops);
+        if (Blocks.isRail(b)) refreshRailsAround(x, y, z);
     }
 
     /** Depois de remover um bloco: o que dependia dele cai ou se solta. */
@@ -1071,6 +1090,18 @@ public final class Game {
         // interagir com o bloco mirado tem prioridade
         if (hasHit && Blocks.usable(hit.block) && interact()) return;
 
+        if ((held == Items.CARROT || held == Items.MELON_SEEDS) && hasHit && hit.block == Blocks.FARMLAND
+                && world.get(hit.x, hit.y + 1, hit.z) == Blocks.AIR) {
+            world.set(hit.x, hit.y + 1, hit.z, held == Items.CARROT ? Blocks.CARROTS : Blocks.MELON_STEM, 0);
+            crops.add(key(hit.x, hit.y + 1, hit.z));
+            sfx(Audio.STEP_SOFT);
+            if (!creative) inv.takeOne(selected);
+            return;
+        }
+        if (held == Items.MELON_SEEDS) {
+            say("Plante em terra arada (use a enxada)");
+            return;
+        }
         int foodV = Items.food(held);
         if (foodV > 0) {
             if (creative) return;
@@ -1157,6 +1188,34 @@ public final class Game {
     }
 
     private boolean useSpecial(int held) {
+        if (held == Items.BOTTLE) {
+            int[] l = liquidAhead();
+            if (l == null || l[3] != Blocks.WATER) {
+                say("Mire na água para encher o frasco");
+                return true;
+            }
+            giveReplacing(Items.BOTTLE_WATER);
+            sfx(Audio.SPLASH);
+            return true;
+        }
+        if (Items.isPotion(held)) {
+            drinkPotion(held);
+            return true;
+        }
+        if (held == Items.MINECART) {
+            if (!hasHit || !Blocks.isRail(hit.block)) {
+                say("Coloque o vagonete num trilho");
+                return true;
+            }
+            Mob cart = new Mob(Mob.MINECART, hit.x + 0.5, hit.y + 0.05, hit.z + 0.5);
+            int rm = world.meta(hit.x, hit.y, hit.z) & 7;
+            cart.yaw = rm == 1 ? (float) (Math.PI / 2) : 0;
+            mobs.add(cart);
+            if (!creative) inv.takeOne(selected);
+            sfx(Audio.PLACE_HARD);
+            say("Aperte usar no vagonete para entrar");
+            return true;
+        }
         if (held == Items.BUCKET) {
             int[] l = liquidAhead();
             if (l == null) {
@@ -1320,6 +1379,15 @@ public final class Game {
             case Mob.BOAT:
                 ridePlayerBoat(m);
                 return true;
+            case Mob.MINECART:
+                if (m.rider >= 0) return true;
+                m.rider = cur;
+                p.x = m.x;
+                p.z = m.z;
+                p.y = m.y + 0.35;
+                sfx(Audio.PLACE_HARD);
+                say("No vagonete! Ande para empurrar, agache ou pule para sair");
+                return true;
             case Mob.VILLAGER:
                 tradeMob = m;
                 openUi = UI_TRADE;
@@ -1467,12 +1535,20 @@ public final class Game {
             case Blocks.S_STAIRS:
                 meta = f;
                 break;
+            case Blocks.S_RAIL:
+                if (!Blocks.SOLID[below] || Blocks.SHAPE[below] == Blocks.S_RAIL) {
+                    say("O trilho precisa de chão firme");
+                    return;
+                }
+                meta = railMetaFor(x, y, z, held, (f & 1) == 0 ? 0 : 1);
+                break;
             default:
                 if (Blocks.FRONT[held] >= 0) meta = f;
         }
         world.set(x, y, z, held, meta);
         if (held == Blocks.FURNACE || held == Blocks.CHEST) containers.put(key(x, y, z), new Container(held, x, y, z));
         if (held == Blocks.SAPLING) crops.add(key(x, y, z));
+        if (Blocks.isRail(held)) refreshRailsAround(x, y, z);
         if (held == Blocks.LAVA || held == Blocks.WATER) lavaMeetsWater(x, y, z);
         if (held == Blocks.SIGN) {
             signX = x;
@@ -1522,6 +1598,10 @@ public final class Game {
                 sfx(Audio.DOOR);
                 return true;
             }
+            case Blocks.BREWING_STAND:
+                openUi = UI_BREW;
+                sfx(Audio.CLICK);
+                return true;
             case Blocks.ENCHANT_TABLE:
                 openUi = UI_ENCHANT;
                 sfx(Audio.ENCHANT);
@@ -1568,7 +1648,8 @@ public final class Game {
                 {Items.FEATHER, 1, 4}, {Blocks.TORCH, 2, 8}, {Items.FISHING_ROD, 1, 1}, {Items.BONE, 1, 4},
                 {Items.EMERALD, 1, 4}, {Items.BUCKET, 1, 1}, {Blocks.SAPLING, 1, 3}, {Items.BOW, 1, 1},
                 {Items.tool(2, 3), 1, 1}, {Items.armor(1, 0), 1, 1}, {Items.DIAMOND, 1, 2}, {Items.GOLDEN_APPLE, 1, 1},
-                {Items.COMPASS, 1, 1}, {Items.MAP, 1, 1}};
+                {Items.COMPASS, 1, 1}, {Items.MAP, 1, 1}, {Items.CARROT, 2, 5}, {Items.MELON_SEEDS, 1, 3},
+                {Items.BOTTLE, 1, 3}, {Blocks.RAIL, 4, 12}};
         int n = 3 + rnd.nextInt(4);
         for (int i = 0; i < n; i++) {
             int[] e = table[rnd.nextInt(rnd.nextFloat() < 0.8f ? 15 : table.length)];
@@ -1824,7 +1905,15 @@ public final class Game {
                 }
                 continue;
             }
-            if (cb != Blocks.WHEAT) {
+            if (cb == Blocks.MELON_STEM && (world.meta(x, y, z) & 7) >= 7) {
+                // pe maduro: de vez em quando nasce uma melancia ao lado
+                if (rnd.nextInt(40) == 0) {
+                    if (grow == null) grow = new ArrayList<long[]>();
+                    grow.add(new long[]{x, y, z, -2});
+                }
+                continue;
+            }
+            if (cb != Blocks.WHEAT && cb != Blocks.CARROTS && cb != Blocks.MELON_STEM) {
                 it.remove();
                 continue;
             }
@@ -1837,7 +1926,8 @@ public final class Game {
         if (grow != null)
             for (int i = 0; i < grow.size(); i++) {
                 long[] g = grow.get(i);
-                if (g[3] < 0) {
+                if (g[3] == -2) growMelon((int) g[0], (int) g[1], (int) g[2]);
+                else if (g[3] < 0) {
                     if (growTree((int) g[0], (int) g[1], (int) g[2])) crops.remove(key((int) g[0], (int) g[1], (int) g[2]));
                 } else world.setMeta((int) g[0], (int) g[1], (int) g[2], (int) g[3]);
             }
@@ -1850,7 +1940,12 @@ public final class Game {
             int x = (int) (kk >> 32), z = (int) ((kk >> 6) & 0x3FFFFFF), y = (int) (kk & 63);
             if ((x & 0x2000000) != 0) x |= ~0x3FFFFFF;
             if ((z & 0x2000000) != 0) z |= ~0x3FFFFFF;
-            if (world.get(x, y, z) == Blocks.WHEAT) world.setMeta(x, y, z, 7);
+            int gb = world.get(x, y, z);
+            if (gb == Blocks.WHEAT || gb == Blocks.CARROTS) world.setMeta(x, y, z, 7);
+            else if (gb == Blocks.MELON_STEM) {
+                world.setMeta(x, y, z, 7);
+                growMelon(x, y, z);
+            }
             else if (world.get(x, y, z) == Blocks.SAPLING) growTree(x, y, z);
         }
     }
@@ -1945,6 +2040,19 @@ public final class Game {
     public void breakNow() { breakBlock(true); }
 
     /** Solta um item no chao ja pronto para pegar (testes). */
+    /** Testes 2.9. */
+    public void placeRailTest(int x, int y, int z, int b) {
+        world.set(x, y, z, b, railMetaFor(x, y, z, b, 1));
+        refreshRailsAround(x, y, z);
+    }
+
+    public void plantTest(int x, int y, int z, int b) {
+        world.set(x, y, z, b, 0);
+        crops.add(key(x, y, z));
+    }
+
+    public void drinkTest(int pot) { drinkPotion(pot); }
+
     /** Teste: o que o bloco solta ao ser minerado. */
     public int dropOfTest(int b) { return dropOf(b, 0); }
 
@@ -2070,7 +2178,7 @@ public final class Game {
         int tt = Items.toolType(held);
         if (tt == Blocks.TOOL_SWORD || tt == Blocks.TOOL_AXE) dmg += inv.ench(selected) * 1.25f;
         if (m.type == Mob.BOSS) knock = 0.15f;
-        if (m.type == Mob.BOAT) {
+        if (m.type == Mob.BOAT || m.type == Mob.MINECART) {
             m.health -= 2;
             m.hurtTime = 0.2f;
             sfx(Audio.BREAK_WOOD);
@@ -2565,6 +2673,10 @@ public final class Game {
                 if (boatTick(m, dt)) mobs.remove(i);
                 continue;
             }
+            if (m.type == Mob.MINECART) {
+                if (cartTick(m, dt)) mobs.remove(i);
+                continue;
+            }
             if (m.mount() && m.rider >= 0) {
                 if (m.rider >= players) m.rider = -1;
                 else {
@@ -2841,6 +2953,7 @@ public final class Game {
                         case Mob.RABBIT:
                             spawnDrop(Items.MEAT_RAW, 1, 0, m.x, m.y + 0.3, m.z);
                             if (rnd.nextFloat() < 0.4f) spawnDrop(Items.LEATHER, 1, 0, m.x, m.y + 0.3, m.z);
+                            if (rnd.nextFloat() < 0.2f) spawnDrop(Items.RABBIT_FOOT, 1, 0, m.x, m.y + 0.3, m.z);
                             addXp(1);
                             break;
                         case Mob.CAT:
@@ -3157,11 +3270,218 @@ public final class Game {
         return false;
     }
 
+    // ---------------------------------------------------------------- 2.9: trilhos e vagonete
+    /** Direcoes 0 +Z, 1 +X, 2 -Z, 3 -X (como Shapes.facing). */
+    private static final int[][] D4 = {{0, 1}, {1, 0}, {0, -1}, {-1, 0}};
+    /** Ligacoes de cada forma de trilho: 0 reto Z, 1 reto X, 2..5 curvas. */
+    private static final int[][] RAIL_CONN = {{0, 2}, {1, 3}, {0, 1}, {1, 2}, {2, 3}, {3, 0}};
+
+    /** Forma do trilho conforme os trilhos vizinhos (curva so no trilho comum). */
+    public int railMetaFor(int x, int y, int z, int b, int fallback) {
+        boolean[] c = new boolean[4];
+        int n = 0;
+        for (int d = 0; d < 4; d++) {
+            c[d] = Blocks.isRail(world.get(x + D4[d][0], y, z + D4[d][1]));
+            if (c[d]) n++;
+        }
+        if (n == 0) return fallback;
+        boolean zz = c[0] || c[2], xx = c[1] || c[3];
+        if (b == Blocks.RAIL && zz && xx && !(c[0] && c[2]) && !(c[1] && c[3])) {
+            if (c[0] && c[1]) return 2;
+            if (c[1] && c[2]) return 3;
+            if (c[2] && c[3]) return 4;
+            return 5;
+        }
+        if (c[0] && c[2]) return 0;
+        if (c[1] && c[3]) return 1;
+        if (zz && !xx) return 0;
+        if (xx && !zz) return 1;
+        return fallback <= 1 ? fallback : 0;
+    }
+
+    /** Recalcula a forma do trilho em (x,y,z) e dos trilhos ao redor. */
+    private void refreshRailsAround(int x, int y, int z) {
+        for (int k = -1; k < 4; k++) {
+            int ax = k < 0 ? x : x + D4[k][0], az = k < 0 ? z : z + D4[k][1];
+            int rb = world.get(ax, y, az);
+            if (!Blocks.isRail(rb)) continue;
+            int cur = world.meta(ax, y, az) & 7;
+            int nm = railMetaFor(ax, y, az, rb, cur <= 1 ? cur : 0);
+            if (nm != cur) world.setMeta(ax, y, az, nm);
+        }
+    }
+
+    /** Jogador empurra o vagonete na direcao do trilho. */
+    private void cartPush(Mob b, Controls c, float dt) {
+        if (Math.abs(c.moveF) < 0.1f) return;
+        double ax = -Math.sin(p.yaw) * c.moveF, az = -Math.cos(p.yaw) * c.moveF;
+        double old = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+        int bx = (int) Math.floor(b.x), by = (int) Math.floor(b.y + 0.1), bz = (int) Math.floor(b.z);
+        int rm = Blocks.isRail(world.get(bx, by, bz)) ? world.meta(bx, by, bz) & 7 : -1;
+        if (rm == 0) b.vz += az * 7 * dt;
+        else if (rm == 1) b.vx += ax * 7 * dt;
+        else if (old > 0.1) {
+            double k = (ax * b.vx + az * b.vz) / old;
+            b.vx += b.vx / old * k * 7 * dt;
+            b.vz += b.vz / old * k * 7 * dt;
+        }
+        double now = Math.sqrt(b.vx * b.vx + b.vz * b.vz), cap = Math.max(old, 5);
+        if (now > cap) {
+            b.vx *= cap / now;
+            b.vz *= cap / now;
+        }
+    }
+
+    /** Fisica do vagonete; devolve true se ele quebrou (vira item). */
+    private boolean cartTick(Mob m, float dt) {
+        if (m.hurtTime > 0) m.hurtTime -= dt;
+        if (m.health <= 0) {
+            if (m.rider >= 0) dismount(m);
+            spawnDrop(Items.MINECART, 1, 0, m.x, m.y + 0.5, m.z);
+            return true;
+        }
+        int bx = (int) Math.floor(m.x), by = (int) Math.floor(m.y + 0.1), bz = (int) Math.floor(m.z);
+        int rb = world.get(bx, by, bz);
+        m.vy -= 26 * dt;
+        if (!Blocks.isRail(rb)) {
+            m.vx *= Math.max(0, 1 - dt * 4);
+            m.vz *= Math.max(0, 1 - dt * 4);
+            m.move(world, m.vx * dt, m.vy * dt, m.vz * dt);
+            return false;
+        }
+        // saiu da curva em que ja virou: libera para a proxima passagem
+        if ((int) m.homeX != bx || (int) m.homeZ != bz || (int) m.homeY != by) m.homeY = -999;
+        int meta = world.meta(bx, by, bz) & 7;
+        if (rb == Blocks.POWERED_RAIL) meta &= 1;
+        else if (meta > 5) meta = 0;
+        double sp = Math.sqrt(m.vx * m.vx + m.vz * m.vz);
+        double cx = bx + 0.5, cz = bz + 0.5;
+        // direcao de viagem (0..3)
+        int d;
+        if (Math.abs(m.vz) >= Math.abs(m.vx)) d = m.vz >= 0 ? 0 : 2;
+        else d = m.vx >= 0 ? 1 : 3;
+        if (meta == 0) {
+            if (d == 1 || d == 3) d = m.vz >= 0 ? 0 : 2;
+            m.x = cx;
+        } else if (meta == 1) {
+            if (d == 0 || d == 2) d = 1;
+            m.z = cz;
+        } else {
+            // curva: segue pela entrada ate o centro e sai pelo outro lado
+            int a = RAIL_CONN[meta][0], e = RAIL_CONN[meta][1];
+            boolean turned = (int) m.homeX == bx && (int) m.homeZ == bz && (int) m.homeY == by;
+            if (!turned) {
+                int entry = (d + 2) & 3, exit = entry == a ? e : entry == e ? a : e;
+                double along = (d == 0 || d == 2) ? (m.z - cz) * D4[d][1] : (m.x - cx) * D4[d][0];
+                if (d == 0 || d == 2) m.x = cx; else m.z = cz;
+                if (along >= -sp * dt - 0.02) {
+                    m.x = cx;
+                    m.z = cz;
+                    d = exit;
+                    m.homeX = bx;
+                    m.homeY = by;
+                    m.homeZ = bz;
+                }
+            }
+        }
+        if (rb == Blocks.POWERED_RAIL && sp > 0.05) sp = Math.min(9, sp + 10 * dt);
+        else sp *= Math.max(0, 1 - 0.3 * dt);
+        if (sp < 0.04) sp = 0;
+        // fim da linha: para no centro do ultimo trilho
+        int nx = bx + D4[d][0], nz = bz + D4[d][1];
+        double past = (d == 0 || d == 2) ? (m.z - cz) * D4[d][1] : (m.x - cx) * D4[d][0];
+        if (sp > 0 && past >= 0 && !Blocks.isRail(world.get(nx, by, nz)) && meta <= 1) {
+            sp = 0;
+            m.x = cx;
+            m.z = cz;
+        }
+        m.vx = D4[d][0] * sp;
+        m.vz = D4[d][1] * sp;
+        if (sp > 0.1) m.yaw = (float) Math.atan2(-m.vx, -m.vz);
+        m.move(world, m.vx * dt, m.vy * dt, m.vz * dt);
+        if (m.hitH) {
+            m.vx = m.vz = 0;
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- 2.9: plantacao e pocoes
+    /** Melancia nasce num lado livre do pe maduro. */
+    private void growMelon(int x, int y, int z) {
+        for (int d = 0; d < 4; d++)
+            if (world.get(x + D4[d][0], y, z + D4[d][1]) == Blocks.MELON) return;
+        int s = rnd.nextInt(4);
+        for (int k = 0; k < 4; k++) {
+            int d = (s + k) & 3, nx = x + D4[d][0], nz = z + D4[d][1];
+            int below = world.get(nx, y - 1, nz);
+            if (world.get(nx, y, nz) == Blocks.AIR && (Blocks.grassy(below) || below == Blocks.DIRT || below == Blocks.FARMLAND)) {
+                world.set(nx, y, nz, Blocks.MELON);
+                return;
+            }
+        }
+    }
+
+    /** Troca um item da mao pelo resultado (frasco cheio, frasco vazio...). */
+    private void giveReplacing(int item) {
+        if (creative) {
+            if (inv.add(item, 1) > 0) spawnDrop(item, 1, 0, p.x, p.y + 1, p.z);
+            return;
+        }
+        inv.takeOne(selected);
+        if (inv.id[selected] == 0) {
+            inv.id[selected] = item;
+            inv.count[selected] = 1;
+        } else if (inv.add(item, 1) > 0) spawnDrop(item, 1, 0, p.x, p.y + 1, p.z);
+    }
+
+    public static final int POTION_TIME = 180;
+
+    private void drinkPotion(int pot) {
+        switch (pot) {
+            case Items.POTION_HEAL:
+                p.health = Math.min(p.maxHealth, p.health + 8);
+                say("Poção de cura: +4 corações");
+                break;
+            case Items.POTION_NIGHT:
+                p.nightVision = POTION_TIME;
+                say("Visão noturna por 3 minutos");
+                break;
+            case Items.POTION_JUMP:
+                p.jumpBoost = POTION_TIME;
+                say("Salto alto por 3 minutos");
+                break;
+            default:
+                p.speedBoost = POTION_TIME;
+                say("Velocidade por 3 minutos");
+        }
+        sfx(Audio.EAT);
+        giveReplacing(Items.BOTTLE);
+    }
+
+    /** Pocoes do suporte: {ingrediente, pocao}. Todas usam um frasco de agua. */
+    public static final int[][] BREWS = {
+            {Items.GLISTERING_MELON, Items.POTION_HEAL}, {Items.GOLDEN_CARROT, Items.POTION_NIGHT},
+            {Items.RABBIT_FOOT, Items.POTION_JUMP}, {Items.SUGAR, Items.POTION_SPEED}};
+
+    /** Prepara a pocao i; devolve null se deu certo ou a mensagem do que falta. */
+    public String brew(int i) {
+        int ing = BREWS[i][0], pot = BREWS[i][1];
+        if (!creative) {
+            if (inv.total(Items.BOTTLE_WATER) < 1) return "Falta um frasco de água (encha o frasco na água)";
+            if (inv.total(ing) < 1) return "Falta " + Items.name(ing);
+            inv.remove(Items.BOTTLE_WATER, 1);
+            inv.remove(ing, 1);
+        }
+        if (inv.add(pot, 1) > 0) spawnDrop(pot, 1, 0, p.x, p.y + 1, p.z);
+        sfx(Audio.ENCHANT);
+        return null;
+    }
+
     /** Barco em que o jogador ligado esta sentado (ou null). */
     public Mob ridingBoat() {
         for (int i = 0; i < mobs.size(); i++) {
             Mob m = mobs.get(i);
-            if ((m.type == Mob.BOAT || m.mount()) && m.rider == cur) return m;
+            if ((m.type == Mob.BOAT || m.type == Mob.MINECART || m.mount()) && m.rider == cur) return m;
         }
         return null;
     }
@@ -3212,6 +3532,20 @@ public final class Game {
     private boolean boatControl(float dt, Controls c, boolean jump) {
         Mob b = ridingBoat();
         if (b == null) return false;
+        if (b.type == Mob.MINECART) {
+            if (jump || c.down) {
+                dismount(b);
+                return true;
+            }
+            cartPush(b, c, dt);
+            p.x = b.x;
+            p.z = b.z;
+            p.y = b.y + 0.35;
+            p.vx = p.vy = p.vz = 0;
+            p.onGround = true;
+            fallStartY = p.y;
+            return true;
+        }
         if (b.mount()) {
             if (c.down) {
                 dismount(b);
@@ -3458,7 +3792,8 @@ public final class Game {
             { // fazendeiro
                     {Items.WHEAT_ITEM, 20, Items.EMERALD, 1}, {Blocks.WOOL, 12, Items.EMERALD, 1},
                     {Items.EMERALD, 1, Items.BREAD, 6}, {Items.EMERALD, 1, Items.APPLE, 5},
-                    {Items.EMERALD, 2, Items.MEAT_COOKED, 6}, {Items.EMERALD, 6, Items.GOLDEN_APPLE, 1}},
+                    {Items.EMERALD, 2, Items.MEAT_COOKED, 6}, {Items.EMERALD, 6, Items.GOLDEN_APPLE, 1},
+                    {Items.EMERALD, 1, Items.CARROT, 5}, {Items.EMERALD, 1, Items.MELON_SEEDS, 3}},
             { // ferreiro
                     {Items.COAL, 15, Items.EMERALD, 1}, {Items.IRON_BAR, 5, Items.EMERALD, 1},
                     {Items.EMERALD, 4, Items.SHIELD, 1}, {Items.EMERALD, 6, 0, 1}, // espada de ferro (montada abaixo)
@@ -3811,7 +4146,8 @@ public final class Game {
                             chestInv.read(in);
                         }
                     }
-                    if (type != Mob.DOG && type != Mob.BOAT && type != Mob.CAT && type != Mob.HORSE && type != Mob.LLAMA) continue;
+                    if (type != Mob.DOG && type != Mob.BOAT && type != Mob.CAT && type != Mob.HORSE && type != Mob.LLAMA
+                            && type != Mob.MINECART) continue;
                     Mob m = new Mob(type, x, y + 0.05, z);
                     m.tamed = tame;
                     m.saddled = saddle;

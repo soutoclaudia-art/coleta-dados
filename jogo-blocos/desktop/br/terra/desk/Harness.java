@@ -289,6 +289,7 @@ public final class Harness {
         tests25(g2);
         tests26(g2, data);
         tests27(g2);
+        tests29(g2);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -939,6 +940,111 @@ public final class Harness {
                 Integer.bitCount(r.achievements), Integer.bitCount(ach), dogBack);
         expect("ABL".equals(r.signText(px + 1, ty, pz + 3)) && r.achievements == ach && dogBack, "placa, conquistas e cachorro salvos");
         g.mobs.clear();
+    }
+
+    static void tests29(Game g) throws Exception {
+        System.out.println("--- novidades 2.9 ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y);
+        int ty = Math.min(gy + 16, Chunk.H - 12);
+        for (int x = px - 8; x <= px + 16; x++)
+            for (int z = pz - 8; z <= pz + 12; z++) {
+                w.set(x, ty - 1, z, Blocks.GRASS);
+                for (int y = ty; y <= ty + 7; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz - 3.5; g.p.vx = g.p.vy = g.p.vz = 0;
+        g.p.yaw = (float) (Math.PI * 0.75);
+        g.pitch = -0.35f;
+        g.p.health = 20;
+        run(3);
+        // trilho em L: 6 em X, curva, 4 em Z
+        int rz = pz;
+        for (int k = 0; k <= 6; k++) g.placeRailTest(px + k, ty, rz, Blocks.RAIL);
+        for (int k = 1; k <= 4; k++) g.placeRailTest(px + 6, ty, rz + k, Blocks.RAIL);
+        expect((w.meta(px + 2, ty, rz) & 7) == 1, "trilho reto em X");
+        expect((w.meta(px + 6, ty, rz) & 7) == 5, "curva automática (de -X para +Z)");
+        expect((w.meta(px + 6, ty, rz + 2) & 7) == 0, "trilho reto em Z");
+        // vagonete faz a curva e para no fim da linha
+        Mob cart = new Mob(Mob.MINECART, px + 0.5, ty + 0.05, rz + 0.5);
+        g.mobs.add(cart);
+        cart.vx = 5;
+        for (int i = 0; i < 300 && !(cart.vx == 0 && cart.vz == 0 && i > 30); i++) run(1);
+        System.out.println("   vagonete parou em " + String.format("%.2f %.2f", cart.x - px, cart.z - rz));
+        expect(Math.abs(cart.x - (px + 6.5)) < 0.05 && Math.abs(cart.z - (rz + 4.5)) < 0.05, "vagonete faz a curva e para no fim");
+        // trilho eletrico acelera
+        for (int k = 1; k <= 4; k++) w.set(px + k, ty, rz, Blocks.POWERED_RAIL, 1);
+        cart.x = px + 0.5; cart.z = rz + 0.5; cart.y = ty + 0.05; cart.vx = 1; cart.vz = 0;
+        double vmax = 0;
+        for (int i = 0; i < 70; i++) { run(1); vmax = Math.max(vmax, Math.hypot(cart.vx, cart.vz)); }
+        expect(vmax > 6, "trilho elétrico acelera (" + String.format("%.1f", vmax) + ")");
+        for (int i = 0; i < 200; i++) run(1);
+        // jogador entra e empurra
+        cart.x = px + 0.5; cart.z = rz + 0.5; cart.vx = cart.vz = 0;
+        for (int k = 1; k <= 4; k++) g.placeRailTest(px + k, ty, rz, Blocks.RAIL);
+        cart.rider = 0;
+        g.p.yaw = (float) (Math.PI * 1.5); // olha para +X
+        ui.onAxes(0, -1, 0, 0, 0, 0);
+        run(60);
+        ui.onAxes(0, 0, 0, 0, 0, 0);
+        ui.onAxes(0, 0, 0, 0, 0, 0);
+        expect(cart.x > px + 1.5 && Math.abs(g.p.x - cart.x) < 0.2, "jogador empurra o vagonete");
+        cart.rider = -1;
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz - 3.5;
+        // plantacao
+        for (int k = 0; k < 3; k++) w.set(px + k, ty - 1, pz + 4, Blocks.FARMLAND);
+        g.plantTest(px, ty, pz + 4, Blocks.CARROTS);
+        g.plantTest(px + 2, ty, pz + 4, Blocks.MELON_STEM);
+        g.growAllCrops();
+        expect((w.meta(px, ty, pz + 4) & 7) == 7, "cenoura cresce");
+        int melons = 0;
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (w.get(px + 2 + dx, ty, pz + 4 + dz) == Blocks.MELON) melons++;
+        expect(melons == 1, "pé de melancia faz nascer uma melancia");
+        expect(g.dropOfTest(Blocks.MELON_STEM) == Items.MELON_SEEDS && Items.food(Items.CARROT) > 0
+                && Items.food(Items.GOLDEN_CARROT) > Items.food(Items.CARROT), "cenoura e melancia");
+        // receitas
+        boolean rr = false, pr = false, mc = false, bs = false, gc = false;
+        for (Recipes.Recipe r : Recipes.ALL) {
+            if (r.out == Blocks.RAIL) rr = true;
+            if (r.out == Blocks.POWERED_RAIL) pr = true;
+            if (r.out == Items.MINECART) mc = true;
+            if (r.out == Blocks.BREWING_STAND) bs = true;
+            if (r.out == Items.GOLDEN_CARROT) gc = true;
+        }
+        expect(rr && pr && mc && bs && gc, "receitas de trilho, vagonete, suporte e cenoura dourada");
+        // pocoes
+        g.inv.clear();
+        g.inv.add(Items.BOTTLE_WATER, 2);
+        g.inv.add(Items.GLISTERING_MELON, 1);
+        g.inv.add(Items.GOLDEN_CARROT, 1);
+        expect(g.brew(0) == null && g.inv.total(Items.POTION_HEAL) == 1 && g.inv.total(Items.BOTTLE_WATER) == 1, "prepara poção de cura");
+        expect(g.brew(2) != null, "sem pé de coelho não prepara salto");
+        expect(g.brew(1) == null && g.inv.total(Items.POTION_NIGHT) == 1, "prepara visão noturna");
+        g.p.health = 6;
+        for (int s = 0; s < g.inv.size(); s++) if (g.inv.id[s] == Items.POTION_HEAL) g.selectSlot(s);
+        g.drinkTest(Items.POTION_HEAL);
+        expect(g.p.health == 14 && g.inv.total(Items.BOTTLE) == 1, "cura +4 corações e devolve o frasco");
+        g.drinkTest(Items.POTION_NIGHT);
+        g.drinkTest(Items.POTION_JUMP);
+        expect(g.p.nightVision > 100 && g.p.jumpBoost > 100, "visão noturna e salto ativos");
+        g.p.health = 20;
+        // cena para a foto
+        w.set(px - 2, ty, pz + 2, Blocks.BREWING_STAND);
+        Mob c2 = new Mob(Mob.MINECART, px + 3.5, ty + 0.05, rz + 0.5);
+        g.mobs.add(c2);
+        for (int x = -6; x <= 8; x++) w.set(px + x, ty - 1, pz - 4, Blocks.GRASS);
+        g.p.x = px + 2.5; g.p.y = ty; g.p.z = pz - 4.5;
+        g.p.yaw = (float) Math.PI;
+        g.pitch = -0.45f;
+        g.time = Game.DAY_LENGTH * 0.1;
+        run(10);
+        shot("77_trilhos_plantacao");
+        g.p.nightVision = 0;
+        g.p.jumpBoost = 0;
+        Items.valid(Items.POTION_SPEED);
+        expect(Items.valid(Items.POTION_SPEED) && Items.valid(Items.MINECART) && Items.isBlock(Blocks.BREWING_STAND),
+                "itens da 2.9 válidos");
     }
 
     static void tests27(Game g) throws Exception {

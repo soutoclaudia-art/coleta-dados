@@ -11,15 +11,17 @@ public final class Blocks {
             WHEAT = 41, TALL_GRASS = 42, FLOWER_RED = 43, FLOWER_YELLOW = 44, CHECKPOINT = 45, GOAL = 46,
             CACTUS = 47, ICE = 48, SNOW_GRASS = 49, SWAMP_GRASS = 50, DEAD_BUSH = 51, MOSSY_COBBLE = 52,
             LAVA = 53, SAPLING = 54, WOOL = 55, FLOWER_BLUE = 63, EMERALD_ORE = 64, SPAWNER = 65,
-            ENCHANT_TABLE = 66, SIGN = 67, COPPER_ORE = 68, COPPER_BLOCK = 69, BEEHIVE = 70, SANDSTONE = 71;
+            ENCHANT_TABLE = 66, SIGN = 67, COPPER_ORE = 68, COPPER_BLOCK = 69, BEEHIVE = 70, SANDSTONE = 71,
+            RAIL = 72, POWERED_RAIL = 73, CARROTS = 74, MELON_STEM = 75, MELON = 76, BREWING_STAND = 77;
     /** La: WOOL + cor (0 branca, 1 vermelha, 2 laranja, 3 amarela, 4 verde, 5 azul, 6 roxa, 7 preta). */
     public static final int WOOL_COLORS = 8;
     public static final String[] WOOL_NAME = {"branca", "vermelha", "laranja", "amarela", "verde", "azul", "roxa", "preta"};
-    public static final int COUNT = 72;
+    public static final int COUNT = 78;
 
     public static final int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_AXE = 2, TOOL_SWORD = 3, TOOL_SHOVEL = 4;
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
-            S_LADDER = 6, S_BED = 7, S_FARMLAND = 8, S_SIGN = 9, S_ENCHANT = 10;
+            S_LADDER = 6, S_BED = 7, S_FARMLAND = 8, S_SIGN = 9, S_ENCHANT = 10,
+            S_RAIL = 11, S_BREW = 12;
 
     public static final String[] NAME = new String[COUNT];
     public static final int[] TOP = new int[COUNT], SIDE = new int[COUNT], BOTTOM = new int[COUNT], FRONT = new int[COUNT];
@@ -168,7 +170,22 @@ public final class Blocks {
         def(BEEHIVE, "Colmeia", Tex.HIVE_TOP, Tex.HIVE_SIDE, Tex.HIVE_TOP, 0.8f, TOOL_AXE, 0);
         FRONT[BEEHIVE] = Tex.HIVE_FRONT;
         def(SANDSTONE, "Arenito", Tex.SANDSTONE_TOP, Tex.SANDSTONE, Tex.SANDSTONE_TOP, 1.6f, TOOL_PICK, 1);
+        // 2.9: trilhos, plantacao e pocoes
+        def(RAIL, "Trilho", Tex.RAIL_NS, 0.7f, TOOL_PICK, 0);
+        shape(RAIL, S_RAIL, false);
+        def(POWERED_RAIL, "Trilho elétrico", Tex.PRAIL_NS, 0.7f, TOOL_PICK, 0);
+        shape(POWERED_RAIL, S_RAIL, false);
+        def(CARROTS, "Cenoura plantada", Tex.CARROT0, 0f, TOOL_NONE, 0);
+        shape(CARROTS, S_CROSS, false);
+        def(MELON_STEM, "Pé de melancia", Tex.STEM0, 0f, TOOL_NONE, 0);
+        shape(MELON_STEM, S_CROSS, false);
+        def(MELON, "Melancia", Tex.MELON_TOP, Tex.MELON_SIDE, Tex.MELON_TOP, 1f, TOOL_AXE, 0);
+        def(BREWING_STAND, "Suporte de poções", Tex.BREW_TOP, Tex.BREW_SIDE, Tex.BREW_TOP, 1f, TOOL_PICK, 0);
+        shape(BREWING_STAND, S_BREW, true);
+        EMIT[BREWING_STAND] = 3;
     }
+
+    public static boolean isRail(int b) { return b == RAIL || b == POWERED_RAIL; }
 
     public static boolean isWool(int b) { return b >= WOOL && b < WOOL + WOOL_COLORS; }
 
@@ -187,14 +204,14 @@ public final class Blocks {
     /** Plantas, tochas e escadas de mao: caem quando o bloco de baixo some. */
     public static boolean needsSupport(int b) {
         int s = SHAPE[b];
-        return s == S_CROSS || s == S_TORCH || b == DOOR || b == SIGN;
+        return s == S_CROSS || s == S_TORCH || s == S_RAIL || b == DOOR || b == SIGN;
     }
 
     public static boolean falls(int b) { return b == SAND || b == GRAVEL; }
 
     public static boolean usable(int b) {
         return b == TABLE || b == FURNACE || b == CHEST || b == BED || b == DOOR || b == ENCHANT_TABLE || b == SIGN
-                || b == BEEHIVE;
+                || b == BEEHIVE || b == BREWING_STAND;
     }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */

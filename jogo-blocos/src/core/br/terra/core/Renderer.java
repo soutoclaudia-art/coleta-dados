@@ -17,6 +17,7 @@ public final class Renderer {
             "uniform float uTime;\n" +
             "uniform float uWave;\n" +
             "uniform vec3 uCam;\n" +
+            "uniform float uMinLight;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec2 aUv;\n" +
             "attribute float aShade;\n" +
@@ -40,7 +41,7 @@ public final class Renderer {
             "  float bs = pow(0.8, 15.0 - sky) * uDay;\n" +
             "  float bb = pow(0.86, 15.0 - bl);\n" +
             "  vec3 l = max(vec3(bs), vec3(bb) * vec3(1.0, 0.86, 0.66));\n" +
-            "  l = max(l, vec3(0.05));\n" +
+            "  l = max(l, vec3(uMinLight));\n" +
             "  vLight = (aShade > 1.5 ? vec3(1.0) : l * aShade) * shim;\n" +
             "  float d = length(p.xz);\n" +
             "  vFog = clamp((d - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);\n" +
@@ -68,6 +69,7 @@ public final class Renderer {
     private static final int MAX_QUADS = 16384;
 
     private final GL gl;
+    private int uMinLight;
     private int prog, uVP, uOffset, uDay, uFogStart, uFogEnd, uFogColor, uAlpha, uTex, uTime, uWave, uCam;
     /** Graficos completos: nuvens, ondas na agua e particulas. Falso no modo leve. */
     public static boolean fancy = true;
@@ -144,6 +146,7 @@ public final class Renderer {
         gl.useProgram(prog);
         gl.uniformMatrix4fv(uVP, vp);
         gl.uniform1f(uDay, 1f);
+        gl.uniform1f(uMinLight, 0.05f);
         gl.uniform1f(uFogStart, 1e6f);
         gl.uniform1f(uFogEnd, 2e6f);
         gl.uniform3f(uFogColor, 0, 0, 0);
@@ -177,6 +180,7 @@ public final class Renderer {
         uVP = gl.getUniformLocation(prog, "uVP");
         uOffset = gl.getUniformLocation(prog, "uOffset");
         uDay = gl.getUniformLocation(prog, "uDay");
+        uMinLight = gl.getUniformLocation(prog, "uMinLight");
         uFogStart = gl.getUniformLocation(prog, "uFogStart");
         uFogEnd = gl.getUniformLocation(prog, "uFogEnd");
         uFogColor = gl.getUniformLocation(prog, "uFogColor");
@@ -461,6 +465,7 @@ public final class Renderer {
         gl.useProgram(prog);
         gl.uniformMatrix4fv(uVP, vp);
         gl.uniform1f(uDay, day);
+        gl.uniform1f(uMinLight, g.p.nightVision > 0 ? 0.7f : 0.05f);
         gl.uniform1f(uFogStart, under ? 2 : far * 0.62f);
         gl.uniform1f(uFogEnd, under ? 14 : far);
         gl.uniform3f(uFogColor, skyR, skyG, skyB);
@@ -1027,6 +1032,19 @@ public final class Renderer {
                 n = mbox(n, ox, oy, oz, y, -0.3f, 1.0f, -0.3f, 0.3f, 1.2f, -0.12f, b, b, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.18f, 0f, -0.08f + leg, -0.04f, 0.6f, 0.08f + leg, b, b, light, lt);
                 n = mbox(n, ox, oy, oz, y, 0.04f, 0f, -0.08f - leg, 0.18f, 0.6f, 0.08f - leg, b, b, light, lt);
+                break;
+            }
+            case Mob.MINECART: {
+                int w = Tex.CART_SIDE, k = Tex.BLACK_NOSE;
+                n = mbox(n, ox, oy, oz, y, -0.45f, 0.12f, -0.6f, 0.45f, 0.2f, 0.6f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.5f, 0.12f, -0.62f, -0.42f, 0.62f, 0.62f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.42f, 0.12f, -0.62f, 0.5f, 0.62f, 0.62f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.42f, 0.12f, -0.62f, 0.42f, 0.62f, -0.54f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.42f, 0.12f, 0.54f, 0.42f, 0.62f, 0.62f, w, w, light, lt);
+                for (int q = 0; q < 4; q++) {
+                    float wx = q < 2 ? -0.5f : 0.4f, wz = (q & 1) == 0 ? -0.42f : 0.28f;
+                    n = mbox(n, ox, oy, oz, y, wx, 0f, wz, wx + 0.1f, 0.16f, wz + 0.14f, k, k, light, lt);
+                }
                 break;
             }
             case Mob.BOAT: {

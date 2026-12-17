@@ -11,6 +11,8 @@ public class Entity {
     public boolean sprinting, sneaking;
     /** Lentidao (flecha de gelo). */
     public float slowTime;
+    /** 2.9: efeitos de pocao (segundos restantes). */
+    public float nightVision, jumpBoost, speedBoost;
     /** Pontos de experiencia (so jogadores). */
     public int xp;
     /** Pescaria (so jogadores): boia na agua, espera e fisgada. */

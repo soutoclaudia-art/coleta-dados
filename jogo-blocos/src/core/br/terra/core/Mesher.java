@@ -254,6 +254,8 @@ public final class Mesher {
     private void cross(int b, int meta, int x, int y, int z) {
         int tile = Blocks.TOP[b];
         if (b == Blocks.WHEAT) tile = Tex.WHEAT0 + Math.min(3, (meta & 7) / 2);
+        else if (b == Blocks.CARROTS) tile = Tex.CARROT0 + Math.min(3, (meta & 7) / 2);
+        else if (b == Blocks.MELON_STEM) tile = (meta & 7) >= 7 ? Tex.STEM1 : Tex.STEM0;
         float lt = lightAt(x, y, z);
         float u0 = (tile % Tex.PER_ROW) * Tex.INV + EPS, v0 = (tile / Tex.PER_ROW) * Tex.INV + EPS;
         float u1 = u0 + 1 * Tex.INV - 2 * EPS, v1 = v0 + 1 * Tex.INV - 2 * EPS;
@@ -291,6 +293,9 @@ public final class Mesher {
                 int tile;
                 if (b == Blocks.DOOR) tile = (meta & 8) != 0 ? Tex.DOOR_TOP : Tex.DOOR_BOTTOM;
                 else if (b == Blocks.SIGN) tile = i > 0 && f >= 2 ? Tex.SIGN_FACE : Tex.PLANKS;
+                else if (b == Blocks.RAIL) tile = Tex.RAIL_NS + Math.min(5, meta & 7);
+                else if (b == Blocks.POWERED_RAIL) tile = Tex.PRAIL_NS + (meta & 1);
+                else if (b == Blocks.BREWING_STAND) tile = i == 0 ? (f == 0 ? Tex.BREW_TOP : Tex.BREW_SIDE) : Tex.BREW_ROD;
                 else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
                 ensureOp();
                 opN = quad(op, opN, f, x, y, z, x0, y0, z0, x1, y1, z1, tile, emis ? 2f : SHADE[f], lt);

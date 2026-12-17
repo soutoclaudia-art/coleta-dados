@@ -67,6 +67,13 @@ public final class Shapes {
                 return put(o, 0, 0.4f, 0, 0.4f, 0.6f, 0.65f, 0.6f);
             case Blocks.S_CROSS:
                 return put(o, 0, 0.15f, 0, 0.15f, 0.85f, 0.8f, 0.85f);
+            case Blocks.S_RAIL:
+                return put(o, 0, 0, 0, 0, 1, 0.0625f, 1);
+            case Blocks.S_BREW: {
+                int n = put(o, 0, 0.1f, 0, 0.1f, 0.9f, 0.125f, 0.9f);
+                n = put(o, n, 0.44f, 0.125f, 0.44f, 0.56f, 0.875f, 0.56f);
+                return put(o, n, 0.2f, 0.6f, 0.47f, 0.8f, 0.68f, 0.53f);
+            }
             case Blocks.S_ENCHANT:
                 return put(o, 0, 0, 0, 0, 1, 0.75f, 1);
             case Blocks.S_SIGN: {

@@ -1469,6 +1469,9 @@ public final class Ui {
         } else if (u == Game.UI_ENCHANT) {
             releaseAll();
             openList(1, PLAY);
+        } else if (u == Game.UI_BREW) {
+            releaseAll();
+            openList(3, PLAY);
         } else if (u == Game.UI_SIGN) {
             releaseAll();
             signBuf = game.signText(game.signX, game.signY, game.signZ);
@@ -1516,6 +1519,16 @@ public final class Ui {
             r[3] = "Fechar";
             return r;
         }
+        if (listKind == 3) {
+            String[] r = new String[Game.BREWS.length + 1];
+            boolean water = game.creative || game.inv.total(Items.BOTTLE_WATER) > 0;
+            for (int i = 0; i < Game.BREWS.length; i++) {
+                boolean can = water && (game.creative || game.inv.total(Game.BREWS[i][0]) > 0);
+                r[i] = Items.name(Game.BREWS[i][1]) + "  ←  frasco de água + " + Items.name(Game.BREWS[i][0]) + (can ? "" : "   (falta)");
+            }
+            r[Game.BREWS.length] = "Fechar";
+            return r;
+        }
         return new String[]{"Voltar"};
     }
 
@@ -1525,6 +1538,7 @@ public final class Ui {
             String job = v == null ? "Morador" : Game.JOB_NAME[Math.max(0, Math.min(2, v.job))];
             return job + " · você tem " + game.inv.total(Items.EMERALD) + " esmeraldas";
         }
+        if (listKind == 3) return "Suporte de poções · " + game.inv.total(Items.BOTTLE_WATER) + " frascos de água";
         int held = game.selectedItem();
         String item = held == 0 ? "nada na mão" : Items.name(held);
         int e = game.inv.ench(game.selected);
@@ -1546,6 +1560,9 @@ public final class Ui {
         } else if (listKind == 1) {
             String err = game.enchant(i + 1);
             showToast(err == null ? "Encantado! +" + (i + 1) : err);
+        } else if (listKind == 3) {
+            String err = game.brew(i);
+            showToast(err == null ? "Pronto: " + Items.name(Game.BREWS[i][1]) : err);
         }
     }
 
@@ -1754,6 +1771,20 @@ public final class Ui {
             p.rect(cx - 80 * s, cy - 80 * s, 160 * s, 130 * s, 0xB0000000);
             p.text(dist < 2 ? "•" : arrows[dir], cx, cy, 64 * s, 0xFFFF5050, 1);
             p.text(dist < 2 ? "Você chegou" : (int) dist + " blocos", cx, cy + 36 * s, 20 * s, TEXT, 1);
+        }
+        // efeitos de pocao ativos
+        {
+            float ey = 120 * s;
+            float[] tm = {g.p.nightVision, g.p.jumpBoost, g.p.speedBoost};
+            String[] nm = {"Visão noturna", "Salto", "Velocidade"};
+            int[] col = {0xFF8090FF, 0xFF70E070, 0xFF90D8FF};
+            for (int k = 0; k < 3; k++) {
+                if (tm[k] <= 0) continue;
+                int sec = (int) tm[k];
+                p.rect(20 * s, ey - 24 * s, 250 * s, 32 * s, 0x90000000);
+                p.text(nm[k] + "  " + sec / 60 + ":" + (sec % 60 < 10 ? "0" : "") + sec % 60, 32 * s, ey, 20 * s, col[k], 0);
+                ey += 38 * s;
+            }
         }
         // relogio: hora do dia, dia e aviso da noite
         if (held == Items.CLOCK) {
@@ -2544,6 +2575,9 @@ public final class Ui {
                     "  (fundo das cavernas).",
                     "  Ouro: ferramentas rapidíssimas mas frágeis,",
                     "  encantam pela metade. Relógio: 4 ouro + carvão.",
+                    "  Trilhos (ferro) e trilho elétrico (ouro) +",
+                    "  vagonete. Cenoura e melancia: plante na terra",
+                    "  arada. Poções: suporte + frasco de água.",
                     "  Ferramentas gastam: veja a barrinha no item.",
                     "  Tochas (carvão + graveto) iluminam cavernas",
                     "  e impedem que Sombras apareçam.",

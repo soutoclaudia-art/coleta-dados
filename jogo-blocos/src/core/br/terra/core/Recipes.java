@@ -105,6 +105,17 @@ public final class Recipes {
         l.add(new Recipe(true, Items.GOLD_BAR, 1, Items.GOLD_NUGGET, 9));
         l.add(new Recipe(true, Items.CLOCK, 1, Items.GOLD_BAR, 4, Items.COAL, 1));
         l.add(new Recipe(true, Items.GOLDEN_APPLE, 1, Items.APPLE, 1, Items.GOLD_NUGGET, 8));
+        // 2.9: trilhos, plantacao e pocoes
+        l.add(new Recipe(true, Blocks.RAIL, 16, Items.IRON_BAR, 6, Items.STICK, 1));
+        l.add(new Recipe(true, Blocks.POWERED_RAIL, 6, Items.GOLD_BAR, 6, Items.STICK, 1, Items.COAL, 1));
+        l.add(new Recipe(true, Items.MINECART, 1, Items.IRON_BAR, 5));
+        l.add(new Recipe(true, Items.GOLDEN_CARROT, 1, Items.CARROT, 1, Items.GOLD_NUGGET, 8));
+        l.add(new Recipe(true, Items.GLISTERING_MELON, 1, Items.MELON_SLICE, 1, Items.GOLD_NUGGET, 8));
+        l.add(new Recipe(false, Items.MELON_SEEDS, 1, Items.MELON_SLICE, 1));
+        l.add(new Recipe(true, Blocks.MELON, 1, Items.MELON_SLICE, 9));
+        l.add(new Recipe(false, Items.SUGAR, 3, Items.HONEY, 1));
+        l.add(new Recipe(true, Items.BOTTLE, 3, Blocks.GLASS, 3));
+        l.add(new Recipe(true, Blocks.BREWING_STAND, 1, Items.IRON_BAR, 1, Blocks.COBBLE, 3));
         l.add(new Recipe(true, Items.SADDLE, 1, Items.LEATHER, 5, Items.IRON_BAR, 1, Items.STRING, 2));
         l.add(new Recipe(true, Items.SADDLE, 1, Items.LEATHER, 5, Items.COPPER_BAR, 2));
         l.add(new Recipe(true, Blocks.SANDSTONE, 1, Blocks.SAND, 4));

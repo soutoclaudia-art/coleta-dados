@@ -66,6 +66,12 @@ public final class Tex {
     public static final int I_RAW_IRON = 328, I_RAW_GOLD = 329, I_RAW_COPPER = 330;
     /** 2.8: ouro. */
     public static final int I_GOLD_TOOLS = 331, I_GOLD_ARMOR = 335, I_GOLD_NUGGET = 339, I_CLOCK = 340;
+    /** 2.9: trilhos (reto NS/EW e 4 curvas), plantacao, pocoes, vagonete. */
+    public static final int RAIL_NS = 341, RAIL_EW = 342, RAIL_C0 = 343, PRAIL_NS = 347, PRAIL_EW = 348,
+            CARROT0 = 349, STEM0 = 353, STEM1 = 354, MELON_SIDE = 355, MELON_TOP = 356, BREW_TOP = 357,
+            BREW_SIDE = 358, I_MINECART = 359, I_CARROT = 360, I_GOLDEN_CARROT = 361, I_MELON_SLICE = 362,
+            I_MELON_SEEDS = 363, I_GLIST_MELON = 364, I_RABBIT_FOOT = 365, I_SUGAR = 366, I_BOTTLE = 367,
+            I_BOTTLE_WATER = 368, I_POTION0 = 369, I_BREW = 373, CART_SIDE = 374, BREW_ROD = 375;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1023,6 +1029,154 @@ public final class Tex {
             }
     }
 
+    // ---------------------------------------------------------------- 2.9: rostos mais expressivos
+    private static final int EYE_W = 0xFFF8F8F4;
+
+    /** Olho 3x2: branco do lado de fora, pupila 2x2 com brilho. left = olho esquerdo da textura. */
+    private void eye3(int t, int x, int y, int iris, boolean left) {
+        int wx = left ? x : x + 2, px = left ? x + 1 : x;
+        set(t, wx, y, EYE_W); set(t, wx, y + 1, EYE_W);
+        set(t, px, y, iris); set(t, px + 1, y, iris);
+        set(t, px, y + 1, shade(iris, 0.55f)); set(t, px + 1, y + 1, shade(iris, 0.55f));
+        set(t, left ? px + 1 : px, y, rgb(255, 255, 255)); // brilho do lado de dentro
+    }
+
+    /** Pupila escura com iris colorida (gato, raposa, cabra). */
+    private void slitEye(int t, int x, int y, int iris, int pupil) {
+        rect(t, x, y, x + 2, y + 1, iris, 0);
+        set(t, x + 1, y, pupil); set(t, x + 1, y + 1, pupil);
+        set(t, x, y, shade(iris, 1.25f));
+    }
+
+    /** Sombra suave acima dos olhos (sobrancelha). */
+    private void brow(int t, int x0, int x1, int y, float f) {
+        for (int x = x0; x <= x1; x++) set(t, x, y, shade(get(t, x, y), f));
+    }
+
+    private void faces29() {
+        int black = rgb(22, 20, 20), dark = rgb(45, 30, 25);
+        // capivara: olhos pequenos e altos, focinho largo e escuro com narinas e boca
+        copy(CAPY_FUR, CAPY_FACE);
+        rect(CAPY_FACE, 2, 8, 13, 15, rgb(105, 70, 45), 0.05f);
+        rect(CAPY_FACE, 3, 7, 12, 7, rgb(120, 82, 52), 0.04f);
+        eye3(CAPY_FACE, 2, 4, dark, true); eye3(CAPY_FACE, 11, 4, dark, false);
+        brow(CAPY_FACE, 2, 5, 3, 0.8f); brow(CAPY_FACE, 10, 13, 3, 0.8f);
+        rect(CAPY_FACE, 5, 9, 6, 10, rgb(45, 28, 18), 0); rect(CAPY_FACE, 9, 9, 10, 10, rgb(45, 28, 18), 0);
+        for (int x = 5; x <= 10; x++) set(CAPY_FACE, x, 13, rgb(60, 38, 25));
+        set(CAPY_FACE, 7, 12, rgb(60, 38, 25)); set(CAPY_FACE, 8, 12, rgb(60, 38, 25));
+        // galinha: olhos nas laterais, bico de duas cores e barbela vermelha
+        copy(CHICKEN_BODY, CHICKEN_FACE);
+        eye3(CHICKEN_FACE, 1, 4, black, true); eye3(CHICKEN_FACE, 12, 4, black, false);
+        rect(CHICKEN_FACE, 5, 6, 10, 7, rgb(245, 175, 40), 0.03f);
+        rect(CHICKEN_FACE, 6, 8, 9, 8, rgb(215, 140, 30), 0.03f);
+        set(CHICKEN_FACE, 6, 6, rgb(255, 215, 110));
+        rect(CHICKEN_FACE, 7, 9, 8, 12, rgb(215, 35, 35), 0.05f);
+        set(CHICKEN_FACE, 7, 12, rgb(170, 25, 25));
+        // cachorro: focinho claro, nariz preto com brilho, olhos castanhos, boca
+        copy(DOG_FUR, DOG_FACE);
+        rect(DOG_FACE, 4, 8, 11, 14, rgb(232, 226, 214), 0.03f);
+        eye3(DOG_FACE, 2, 5, rgb(90, 55, 30), true); eye3(DOG_FACE, 11, 5, rgb(90, 55, 30), false);
+        brow(DOG_FACE, 2, 5, 4, 0.82f); brow(DOG_FACE, 10, 13, 4, 0.82f);
+        rect(DOG_FACE, 6, 8, 9, 9, black, 0); set(DOG_FACE, 6, 8, rgb(110, 110, 115));
+        set(DOG_FACE, 7, 10, rgb(60, 50, 45)); set(DOG_FACE, 8, 10, rgb(60, 50, 45));
+        for (int x = 5; x <= 10; x++) if (x != 7 && x != 8) set(DOG_FACE, x, 11, rgb(60, 50, 45));
+        set(DOG_FACE, 8, 12, rgb(220, 110, 120)); set(DOG_FACE, 7, 12, rgb(220, 110, 120));
+        // ovelha: rosto liso, olhos com brilho, focinho rosado
+        noise(SHEEP_FACE, rgb(215, 192, 172), 0.05f);
+        eye3(SHEEP_FACE, 2, 5, black, true); eye3(SHEEP_FACE, 11, 5, black, false);
+        rect(SHEEP_FACE, 5, 9, 10, 13, rgb(235, 200, 190), 0.03f);
+        set(SHEEP_FACE, 6, 10, rgb(150, 90, 90)); set(SHEEP_FACE, 9, 10, rgb(150, 90, 90));
+        for (int x = 6; x <= 9; x++) set(SHEEP_FACE, x, 12, rgb(160, 110, 100));
+        set(SHEEP_FACE, 7, 11, rgb(160, 110, 100)); set(SHEEP_FACE, 8, 11, rgb(160, 110, 100));
+        // vaca: mancha branca, olhos, focinho rosado grande com narinas
+        noise(COW_FACE, rgb(45, 38, 36), 0.05f);
+        rect(COW_FACE, 6, 0, 9, 6, rgb(240, 238, 232), 0.03f);
+        rect(COW_FACE, 7, 7, 8, 8, rgb(240, 238, 232), 0.03f);
+        eye3(COW_FACE, 2, 4, black, true); eye3(COW_FACE, 11, 4, black, false);
+        rect(COW_FACE, 3, 9, 12, 15, rgb(215, 175, 160), 0.04f);
+        rect(COW_FACE, 4, 11, 5, 12, rgb(90, 55, 50), 0); rect(COW_FACE, 10, 11, 11, 12, rgb(90, 55, 50), 0);
+        for (int x = 5; x <= 10; x++) set(COW_FACE, x, 14, rgb(160, 115, 105));
+        // porco: olhos, bochechas, focinho com narinas
+        copy(PIG_SKIN, PIG_FACE);
+        eye3(PIG_FACE, 2, 4, black, true); eye3(PIG_FACE, 11, 4, black, false);
+        brow(PIG_FACE, 2, 5, 3, 0.88f); brow(PIG_FACE, 10, 13, 3, 0.88f);
+        rect(PIG_FACE, 4, 8, 11, 13, rgb(235, 140, 150), 0.03f);
+        rect(PIG_FACE, 4, 8, 11, 8, rgb(245, 165, 172), 0.02f);
+        rect(PIG_FACE, 5, 10, 6, 11, rgb(120, 50, 60), 0); rect(PIG_FACE, 9, 10, 10, 11, rgb(120, 50, 60), 0);
+        set(PIG_FACE, 1, 9, rgb(245, 150, 160)); set(PIG_FACE, 14, 9, rgb(245, 150, 160));
+        // cavalo: estrela branca na testa, olhos, focinho escuro com narinas
+        noise(HORSE_FACE, rgb(140, 90, 50), 0.06f);
+        rect(HORSE_FACE, 6, 0, 9, 3, rgb(240, 235, 225), 0.03f);
+        rect(HORSE_FACE, 7, 4, 8, 7, rgb(240, 235, 225), 0.03f);
+        eye3(HORSE_FACE, 1, 3, rgb(40, 25, 15), true); eye3(HORSE_FACE, 12, 3, rgb(40, 25, 15), false);
+        rect(HORSE_FACE, 3, 10, 12, 15, rgb(95, 62, 40), 0.04f);
+        rect(HORSE_FACE, 4, 12, 5, 13, black, 0); rect(HORSE_FACE, 10, 12, 11, 13, black, 0);
+        for (int x = 6; x <= 9; x++) set(HORSE_FACE, x, 15, rgb(60, 38, 25));
+        // gato: olhos verdes de pupila fina, nariz rosa, focinho branco e bigodes
+        copy(CAT_FUR, CAT_FACE);
+        slitEye(CAT_FACE, 3, 5, rgb(110, 210, 80), black); slitEye(CAT_FACE, 10, 5, rgb(110, 210, 80), black);
+        rect(CAT_FACE, 5, 9, 10, 13, rgb(248, 236, 218), 0.03f);
+        rect(CAT_FACE, 7, 9, 8, 9, rgb(235, 120, 135), 0);
+        set(CAT_FACE, 7, 10, rgb(120, 80, 70)); set(CAT_FACE, 8, 10, rgb(120, 80, 70));
+        set(CAT_FACE, 6, 11, rgb(120, 80, 70)); set(CAT_FACE, 9, 11, rgb(120, 80, 70));
+        for (int x = 1; x <= 3; x++) { set(CAT_FACE, x, 10, rgb(250, 250, 250)); set(CAT_FACE, 15 - x, 10, rgb(250, 250, 250)); }
+        set(CAT_FACE, 2, 12, rgb(250, 250, 250)); set(CAT_FACE, 13, 12, rgb(250, 250, 250));
+        // raposa: mascara branca, olhos ambar de pupila fina, nariz preto
+        copy(FOX_FUR, FOX_FACE);
+        rect(FOX_FACE, 0, 9, 15, 15, rgb(245, 240, 230), 0.03f);
+        rect(FOX_FACE, 1, 8, 3, 8, rgb(245, 240, 230), 0.03f); rect(FOX_FACE, 12, 8, 14, 8, rgb(245, 240, 230), 0.03f);
+        slitEye(FOX_FACE, 2, 5, rgb(235, 160, 40), black); slitEye(FOX_FACE, 11, 5, rgb(235, 160, 40), black);
+        brow(FOX_FACE, 2, 4, 4, 0.75f); brow(FOX_FACE, 11, 13, 4, 0.75f);
+        rect(FOX_FACE, 7, 10, 8, 11, black, 0); set(FOX_FACE, 7, 10, rgb(90, 90, 95));
+        set(FOX_FACE, 6, 13, rgb(140, 120, 110)); set(FOX_FACE, 9, 13, rgb(140, 120, 110));
+        set(FOX_FACE, 7, 12, rgb(140, 120, 110)); set(FOX_FACE, 8, 12, rgb(140, 120, 110));
+        // coelho: olhos grandes e brilhantes, focinho branco, nariz rosa e dentinhos
+        copy(RABBIT_FUR, RABBIT_FACE);
+        eye3(RABBIT_FACE, 2, 5, black, true); eye3(RABBIT_FACE, 11, 5, black, false);
+        set(RABBIT_FACE, 3, 7, black); set(RABBIT_FACE, 12, 7, black);
+        rect(RABBIT_FACE, 5, 9, 10, 13, rgb(245, 240, 232), 0.03f);
+        rect(RABBIT_FACE, 7, 9, 8, 9, rgb(235, 130, 145), 0);
+        set(RABBIT_FACE, 7, 10, rgb(120, 90, 80)); set(RABBIT_FACE, 8, 10, rgb(120, 90, 80));
+        set(RABBIT_FACE, 7, 11, rgb(255, 255, 255)); set(RABBIT_FACE, 8, 11, rgb(255, 255, 255));
+        set(RABBIT_FACE, 7, 12, rgb(200, 195, 190));
+        // cabra: olhos ambar de pupila deitada, focinho e barbicha
+        copy(GOAT_FUR, GOAT_FACE);
+        rect(GOAT_FACE, 1, 5, 4, 6, rgb(215, 170, 60), 0); rect(GOAT_FACE, 11, 5, 14, 6, rgb(215, 170, 60), 0);
+        rect(GOAT_FACE, 2, 5, 3, 5, black, 0); rect(GOAT_FACE, 12, 5, 13, 5, black, 0);
+        rect(GOAT_FACE, 4, 9, 11, 12, rgb(205, 200, 190), 0.04f);
+        set(GOAT_FACE, 5, 10, rgb(70, 60, 55)); set(GOAT_FACE, 10, 10, rgb(70, 60, 55));
+        for (int x = 6; x <= 9; x++) set(GOAT_FACE, x, 12, rgb(120, 110, 100));
+        rect(GOAT_FACE, 6, 13, 9, 15, rgb(235, 232, 225), 0.05f);
+        // lhama: olhos com cilios, focinho mais escuro, boca
+        copy(LLAMA_FUR, LLAMA_FACE);
+        eye3(LLAMA_FACE, 2, 4, black, true); eye3(LLAMA_FACE, 11, 4, black, false);
+        rect(LLAMA_FACE, 4, 9, 11, 14, shade(rgb(225, 210, 180), 0.85f), 0.04f);
+        set(LLAMA_FACE, 5, 10, rgb(90, 70, 55)); set(LLAMA_FACE, 10, 10, rgb(90, 70, 55));
+        for (int x = 6; x <= 9; x++) set(LLAMA_FACE, x, 13, rgb(110, 85, 65));
+        set(LLAMA_FACE, 7, 12, rgb(110, 85, 65)); set(LLAMA_FACE, 8, 12, rgb(110, 85, 65));
+        // tartaruga: olhos grandes com brilho, bochechas e sorriso
+        copy(TURTLE_SKIN, TURTLE_FACE);
+        eye3(TURTLE_FACE, 2, 5, black, true); eye3(TURTLE_FACE, 11, 5, black, false);
+        set(TURTLE_FACE, 2, 7, shade(get(TURTLE_FACE, 2, 7), 0.8f)); set(TURTLE_FACE, 13, 7, shade(get(TURTLE_FACE, 13, 7), 0.8f));
+        for (int x = 4; x <= 11; x++) set(TURTLE_FACE, x, 11, rgb(40, 80, 40));
+        set(TURTLE_FACE, 3, 10, rgb(40, 80, 40)); set(TURTLE_FACE, 12, 10, rgb(40, 80, 40));
+        set(TURTLE_FACE, 7, 9, rgb(40, 80, 40)); set(TURTLE_FACE, 8, 9, rgb(40, 80, 40));
+        // abelha: olhos grandes com brilho azul, sorriso
+        noise(BEE_FACE, rgb(240, 195, 40), 0.05f);
+        rect(BEE_FACE, 2, 4, 5, 8, black, 0); rect(BEE_FACE, 10, 4, 13, 8, black, 0);
+        set(BEE_FACE, 3, 5, rgb(140, 200, 255)); set(BEE_FACE, 11, 5, rgb(140, 200, 255));
+        set(BEE_FACE, 4, 5, rgb(255, 255, 255)); set(BEE_FACE, 12, 5, rgb(255, 255, 255));
+        for (int x = 6; x <= 9; x++) set(BEE_FACE, x, 12, rgb(70, 45, 15));
+        set(BEE_FACE, 5, 11, rgb(70, 45, 15)); set(BEE_FACE, 10, 11, rgb(70, 45, 15));
+        // lula: olhos grandes com pupila e brilho, boca
+        copy(SQUID_SKIN, SQUID_FACE);
+        rect(SQUID_FACE, 2, 4, 5, 7, EYE_W, 0); rect(SQUID_FACE, 10, 4, 13, 7, EYE_W, 0);
+        rect(SQUID_FACE, 3, 5, 5, 7, black, 0); rect(SQUID_FACE, 10, 5, 12, 7, black, 0);
+        set(SQUID_FACE, 4, 5, rgb(255, 255, 255)); set(SQUID_FACE, 11, 5, rgb(255, 255, 255));
+        rect(SQUID_FACE, 6, 11, 9, 13, shade(get(SQUID_SKIN, 7, 12), 0.6f), 0);
+        rect(SQUID_FACE, 7, 12, 8, 12, rgb(230, 120, 140), 0);
+    }
+
     /** Copia um icone de ferro trocando o metal cinza por ouro. */
     private void toGold(int from, int to) {
         for (int y = 0; y < LT; y++)
@@ -1037,7 +1191,204 @@ public final class Tex {
             }
     }
 
+
+    // ---------------------------------------------------------------- 2.9: trilhos, plantacao, pocoes
+    /** Trilho reto: dormentes de madeira e dois trilhos de metal. alongZ = corre ao longo de z (linhas da textura). */
+    private void railStraight(int t, boolean alongZ, int metal, int stripe) {
+        clear(t);
+        int wood = rgb(120, 85, 50);
+        for (int k = 1; k < LT; k += 4)
+            for (int a = 1; a <= 14; a++)
+                for (int d = 0; d < 2; d++) {
+                    int x = alongZ ? a : k + d, y = alongZ ? k + d : a;
+                    set(t, x, y, shade(wood, 0.9f + rnd.nextFloat() * 0.2f));
+                }
+        for (int a = 0; a < LT; a++)
+            for (int r = 0; r < 2; r++) {
+                int off = r == 0 ? 3 : 11;
+                for (int w = 0; w < 2; w++) {
+                    int x = alongZ ? off + w : a, y = alongZ ? a : off + w;
+                    set(t, x, y, w == 0 ? shade(metal, 1.2f) : metal);
+                }
+            }
+        if (stripe != 0)
+            for (int a = 0; a < LT; a++) {
+                if (a % 4 == 0) continue;
+                set(t, alongZ ? 7 : a, alongZ ? a : 7, stripe);
+                set(t, alongZ ? 8 : a, alongZ ? a : 8, shade(stripe, 0.75f));
+            }
+    }
+
+    /** Trilho em curva com o centro da curva no canto (cx, cy) da textura. */
+    private void railCurve(int t, float cx, float cy) {
+        clear(t);
+        int wood = rgb(120, 85, 50), metal = rgb(150, 150, 158);
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                double dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.sqrt(dx * dx + dy * dy);
+                double ang = Math.atan2(Math.abs(dy), Math.abs(dx));
+                double tie = (ang / (Math.PI / 2)) * 4;
+                if (d > 1.5 && d < 14.5 && Math.abs(tie - Math.round(tie)) < 0.17) set(t, x, y, shade(wood, 0.9f + rnd.nextFloat() * 0.2f));
+            }
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                double dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.sqrt(dx * dx + dy * dy);
+                if (Math.abs(d - 4.5) < 0.95 || Math.abs(d - 12.5) < 0.95) set(t, x, y, d % 8 < 4.5 ? shade(metal, 1.15f) : metal);
+            }
+    }
+
+    private void bottle(int t, int liquid) {
+        clear(t);
+        int glass = rgb(200, 225, 240);
+        disc(t, 8, 10.5f, 4.6f, 4.3f, glass, 0.02f);
+        rect(t, 7, 3, 8, 6, glass, 0);
+        rect(t, 6, 2, 9, 2, rgb(150, 110, 70), 0);
+        if (liquid != 0)
+            for (int y = 8; y < LT; y++)
+                for (int x = 0; x < LT; x++)
+                    if ((get(t, x, y) >>> 24) != 0) set(t, x, y, shade(liquid, 0.85f + (y - 8) * 0.0f + rnd.nextFloat() * 0.1f));
+        outline(t, rgb(60, 70, 90));
+        set(t, 6, 9, rgb(255, 255, 255));
+        set(t, 6, 10, rgb(240, 250, 255));
+    }
+
+    private void generate29() {
+        int iron = rgb(150, 150, 158);
+        railStraight(RAIL_NS, true, iron, 0);
+        railStraight(RAIL_EW, false, iron, 0);
+        // curvas: 0 = +Z e +X, 1 = +X e -Z, 2 = -Z e -X, 3 = -X e +Z (x da textura = +X, linha = +Z)
+        railCurve(RAIL_C0, 16, 16);
+        railCurve(RAIL_C0 + 1, 16, 0);
+        railCurve(RAIL_C0 + 2, 0, 0);
+        railCurve(RAIL_C0 + 3, 0, 16);
+        railStraight(PRAIL_NS, true, rgb(235, 190, 50), rgb(210, 40, 30));
+        railStraight(PRAIL_EW, false, rgb(235, 190, 50), rgb(210, 40, 30));
+        // cenoura: brotos crescendo; ultimo estagio mostra a cenoura laranja
+        for (int st = 0; st < 4; st++) {
+            int t = CARROT0 + st;
+            clear(t);
+            int h = 4 + st * 3;
+            for (int k = 0; k < 3; k++) {
+                int bx = 3 + k * 5;
+                for (int y = 0; y < h; y++) {
+                    int x = bx + (y % 3 == 0 ? 1 : 0) - (k == 1 ? 0 : (y / 4) * (k == 0 ? 1 : -1) / 2);
+                    set(t, Math.max(0, Math.min(15, x)), 15 - y, shade(rgb(70, 160, 50), 0.85f + rnd.nextFloat() * 0.3f));
+                    if (y > 2 && y % 2 == 0) set(t, Math.max(0, Math.min(15, x + 1)), 15 - y, rgb(90, 185, 60));
+                }
+                if (st == 3) {
+                    set(t, bx, 15, rgb(240, 130, 30)); set(t, bx + 1, 15, rgb(240, 130, 30));
+                    set(t, bx, 14, rgb(250, 150, 40));
+                }
+            }
+        }
+        // pe de melancia: caule fino; maduro fica mais escuro e curvado
+        clear(STEM0);
+        for (int y = 6; y < LT; y++) set(STEM0, 7 + (y % 4 == 0 ? 1 : 0), y, rgb(110, 170, 60));
+        set(STEM0, 6, 7, rgb(100, 165, 60)); set(STEM0, 9, 9, rgb(100, 165, 60));
+        clear(STEM1);
+        for (int y = 2; y < LT; y++) set(STEM1, 7 + (y < 6 ? (6 - y) / 2 : 0), y, rgb(140, 130, 50));
+        for (int x = 4; x <= 11; x++) set(STEM1, x, 4 + Math.abs(x - 8) / 3, rgb(90, 150, 50));
+        set(STEM1, 5, 3, rgb(70, 140, 45)); set(STEM1, 10, 3, rgb(70, 140, 45));
+        // melancia
+        noise(MELON_SIDE, rgb(95, 165, 45), 0.06f);
+        for (int x = 1; x < LT; x += 4)
+            for (int y = 0; y < LT; y++) set(MELON_SIDE, x + (y % 5 == 0 ? 1 : 0), y, rgb(45, 105, 30));
+        noise(MELON_TOP, rgb(110, 175, 55), 0.06f);
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                double d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+                if (((int) d) % 3 == 0) set(MELON_TOP, x, y, rgb(60, 120, 35));
+            }
+        set(MELON_TOP, 7, 7, rgb(120, 100, 50)); set(MELON_TOP, 8, 8, rgb(120, 100, 50));
+        // suporte de pocoes
+        noise(BREW_TOP, rgb(110, 110, 115), 0.08f);
+        noise(BREW_SIDE, rgb(90, 90, 95), 0.08f);
+        noise(BREW_ROD, rgb(230, 190, 70), 0.05f);
+        clear(I_BREW);
+        rect(I_BREW, 2, 13, 13, 14, rgb(110, 110, 115), 0.05f);
+        rect(I_BREW, 7, 3, 8, 12, rgb(230, 190, 70), 0);
+        rect(I_BREW, 3, 7, 12, 7, rgb(200, 160, 60), 0);
+        disc(I_BREW, 3.5f, 10.5f, 1.6f, 1.8f, rgb(210, 60, 60), 0); disc(I_BREW, 12.5f, 10.5f, 1.6f, 1.8f, rgb(70, 110, 220), 0);
+        outline(I_BREW, rgb(40, 40, 45));
+        // vagonete
+        noise(CART_SIDE, rgb(125, 128, 135), 0.08f);
+        for (int x = 0; x < LT; x++) { set(CART_SIDE, x, 0, rgb(90, 92, 98)); set(CART_SIDE, x, 15, rgb(80, 82, 88)); }
+        for (int y = 0; y < LT; y++) { set(CART_SIDE, 0, y, rgb(90, 92, 98)); set(CART_SIDE, 15, y, rgb(80, 82, 88)); }
+        set(CART_SIDE, 2, 2, rgb(60, 60, 65)); set(CART_SIDE, 13, 2, rgb(60, 60, 65));
+        set(CART_SIDE, 2, 13, rgb(60, 60, 65)); set(CART_SIDE, 13, 13, rgb(60, 60, 65));
+        clear(I_MINECART);
+        for (int y = 5; y <= 11; y++)
+            for (int x = 2 + (y - 5) / 3; x <= 13 - (y - 5) / 3; x++) set(I_MINECART, x, y, y == 5 ? rgb(170, 172, 180) : rgb(125, 128, 135));
+        rect(I_MINECART, 3, 6, 12, 7, rgb(60, 60, 66), 0);
+        disc(I_MINECART, 5f, 12.5f, 1.6f, 1.6f, rgb(50, 50, 55), 0); disc(I_MINECART, 11f, 12.5f, 1.6f, 1.6f, rgb(50, 50, 55), 0);
+        outline(I_MINECART, rgb(35, 35, 40));
+        // cenoura e cenoura dourada
+        for (int k = 0; k < 2; k++) {
+            int t = k == 0 ? I_CARROT : I_GOLDEN_CARROT;
+            int c = k == 0 ? rgb(240, 130, 30) : rgb(245, 200, 50);
+            clear(t);
+            for (int i = 0; i < 9; i++) {
+                float cx = 5 + i * 0.85f, cy = 11 - i * 0.85f, r = 2.4f - i * 0.22f;
+                disc(t, cx, cy, Math.max(0.6f, r), Math.max(0.6f, r), c, 0.05f);
+            }
+            set(t, 6, 10, shade(c, 0.7f)); set(t, 8, 8, shade(c, 0.7f));
+            set(t, 3, 13, rgb(70, 160, 50)); set(t, 2, 14, rgb(70, 160, 50)); set(t, 3, 14, rgb(90, 185, 60)); set(t, 4, 14, rgb(70, 160, 50));
+            outline(t, k == 0 ? rgb(120, 55, 10) : rgb(130, 90, 10));
+            if (k == 1) { set(t, 7, 9, rgb(255, 250, 200)); set(t, 10, 6, rgb(255, 250, 200)); }
+        }
+        // fatia de melancia e reluzente
+        for (int k = 0; k < 2; k++) {
+            int t = k == 0 ? I_MELON_SLICE : I_GLIST_MELON;
+            clear(t);
+            for (int y = 0; y < LT; y++)
+                for (int x = 0; x < LT; x++) {
+                    double dx = x + 0.5 - 8, dy = y + 0.5 - 4, d = Math.sqrt(dx * dx + dy * dy);
+                    if (dy > 0 && d < 9) set(t, x, y, d > 7.6 ? rgb(70, 140, 40) : d > 6.8 ? rgb(235, 240, 200) : rgb(230, 60, 60));
+                }
+            set(t, 6, 8, rgb(30, 20, 20)); set(t, 9, 9, rgb(30, 20, 20)); set(t, 8, 6, rgb(30, 20, 20));
+            if (k == 1) {
+                for (int y = 4; y < LT; y++)
+                    for (int x = 0; x < LT; x++) {
+                        int c = get(t, x, y);
+                        if ((c >>> 24) != 0 && ((x * 7 + y * 3) % 5 == 0)) set(t, x, y, rgb(255, 225, 80));
+                    }
+            }
+            outline(t, rgb(40, 80, 25));
+        }
+        // sementes de melancia
+        clear(I_MELON_SEEDS);
+        int[][] sd = {{5, 6}, {9, 5}, {7, 9}, {11, 10}, {4, 11}};
+        for (int[] q : sd) {
+            rect(I_MELON_SEEDS, q[0], q[1], q[0] + 1, q[1] + 2, rgb(40, 32, 25), 0);
+            set(I_MELON_SEEDS, q[0], q[1], rgb(90, 75, 55));
+        }
+        outline(I_MELON_SEEDS, rgb(15, 12, 10));
+        // pe de coelho
+        clear(I_RABBIT_FOOT);
+        disc(I_RABBIT_FOOT, 8, 10, 3.4f, 4.2f, rgb(160, 120, 85), 0.08f);
+        rect(I_RABBIT_FOOT, 6, 3, 9, 6, rgb(225, 215, 200), 0.04f);
+        set(I_RABBIT_FOOT, 6, 13, rgb(235, 200, 190)); set(I_RABBIT_FOOT, 9, 13, rgb(235, 200, 190));
+        outline(I_RABBIT_FOOT, rgb(70, 50, 35));
+        // acucar
+        clear(I_SUGAR);
+        for (int i = 0; i < 26; i++) {
+            int x = 3 + rnd.nextInt(10), y = 8 + rnd.nextInt(6);
+            set(I_SUGAR, x, y, rgb(248, 248, 252));
+        }
+        for (int x = 4; x <= 11; x++) set(I_SUGAR, x, 13, rgb(235, 235, 245));
+        outline(I_SUGAR, rgb(150, 150, 165));
+        // frascos e pocoes: cura vermelha, visao azul escura, salto verde, velocidade azul clara
+        bottle(I_BOTTLE, 0);
+        bottle(I_BOTTLE_WATER, rgb(60, 110, 230));
+        bottle(I_POTION0, rgb(235, 50, 60));
+        bottle(I_POTION0 + 1, rgb(40, 50, 160));
+        bottle(I_POTION0 + 2, rgb(90, 220, 80));
+        bottle(I_POTION0 + 3, rgb(130, 210, 245));
+    }
+
     private void generate28() {
+        faces29();
+        generate29();
         for (int k = 0; k < 4; k++) toGold(I_TOOLS + k * 4 + 2, I_GOLD_TOOLS + k);
         for (int k = 0; k < 4; k++) toGold(I_ARMOR + 4 + k, I_GOLD_ARMOR + k);
         // pepita

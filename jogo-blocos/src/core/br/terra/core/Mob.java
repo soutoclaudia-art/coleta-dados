@@ -5,7 +5,7 @@ public final class Mob extends Entity {
     public static final int CAPY = 0, SHADOW = 1, ARCHER = 2, BOOMER = 3, CHICKEN = 4,
             DOG = 5, SHEEP = 6, VILLAGER = 7, BOAT = 8, BOSS = 9,
             COW = 10, PIG = 11, HORSE = 12, CAT = 13, FOX = 14, RABBIT = 15, GOAT = 16, LLAMA = 17,
-            TURTLE = 18, BEE = 19, FISH = 20, SQUID = 21, SPIDER = 22, FROST = 23, DROWNED = 24;
+            TURTLE = 18, BEE = 19, FISH = 20, SQUID = 21, SPIDER = 22, FROST = 23, DROWNED = 24, MINECART = 25;
     /** Cavalo e lhama: domado e com sela (pode montar); lhama com bau. */
     public boolean saddled;
     public Container box;
@@ -65,6 +65,9 @@ public final class Mob extends Entity {
                 break;
             case VILLAGER:
                 w = 0.6f; h = 1.9f; health = maxHealth = 20;
+                break;
+            case MINECART:
+                w = 0.98f; h = 0.7f; health = maxHealth = 6;
                 break;
             case BOAT:
                 w = 1.3f; h = 0.6f; health = maxHealth = 6;
@@ -135,7 +138,7 @@ public final class Mob extends Entity {
 
     /** Nao some quando o jogador se afasta (barco, cachorro domado, morador). */
     public boolean persistent() {
-        return type == BOAT || ((type == DOG || type == CAT || type == HORSE || type == LLAMA) && tamed) || type == VILLAGER;
+        return type == BOAT || type == MINECART || ((type == DOG || type == CAT || type == HORSE || type == LLAMA) && tamed) || type == VILLAGER;
     }
 
     public void makeBaby() {
