@@ -17,12 +17,12 @@ public class Entity {
     public int xp;
     /** Pescaria (so jogadores): boia na agua, espera e fisgada. */
     public boolean fishing;
-    public float fishWait, fishBite;
+    public float fishWait, fishBite, fishAng;
     public double bobX, bobY, bobZ;
     public float health = 20, maxHealth = 20, hurtTime;
 
     private static final double E = 1e-7;
-    private final float[] bx = new float[24];
+    private final float[] bx = new float[64];
     // caixas solidas na regiao varrida (reaproveitado entre chamadas)
     private double[] boxes = new double[6 * 64];
     private int boxN;

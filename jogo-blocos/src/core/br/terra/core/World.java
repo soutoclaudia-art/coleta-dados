@@ -194,7 +194,7 @@ public final class World {
         public double hx, hy, hz;
     }
 
-    private final float[] rbox = new float[24];
+    private final float[] rbox = new float[64];
     private final int[] rnorm = new int[3];
 
     /** Percorre a grade (DDA) ate achar um bloco que nao seja ar nem agua. */

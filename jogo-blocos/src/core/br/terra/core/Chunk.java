@@ -24,7 +24,7 @@ public final class Chunk {
 
     public static int idx(int x, int y, int z) { return (y * W + z) * W + x; }
 
-    public int get(int x, int y, int z) { return b[(y * W + z) * W + x]; }
+    public int get(int x, int y, int z) { return b[(y * W + z) * W + x] & 255; }
 
     public int meta(int x, int y, int z) { return m[(y * W + z) * W + x] & 255; }
 

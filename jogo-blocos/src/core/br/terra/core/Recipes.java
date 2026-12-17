@@ -34,6 +34,20 @@ public final class Recipes {
         }
     }
 
+    /** Tinta de cada cor (mesma ordem da la): pares item, quantidade. */
+    private static final int[][] DYE = {
+            {Items.BONE, 1}, {Blocks.FLOWER_RED, 1}, {Blocks.FLOWER_RED, 1, Blocks.FLOWER_YELLOW, 1}, {Blocks.FLOWER_YELLOW, 1},
+            {Blocks.CACTUS, 1}, {Blocks.FLOWER_BLUE, 1}, {Blocks.FLOWER_RED, 1, Blocks.FLOWER_BLUE, 1}, {Items.COAL, 1}};
+
+    /** 8 blocos base + tinta = 8 blocos coloridos. */
+    private static Recipe dyed(int out, int base, int[] dye) {
+        int[] p = new int[2 + dye.length];
+        p[0] = base;
+        p[1] = 8;
+        System.arraycopy(dye, 0, p, 2, dye.length);
+        return new Recipe(true, out, 8, p);
+    }
+
     public static final Recipe[] ALL = build();
 
     private static Recipe[] build() {
@@ -131,6 +145,21 @@ public final class Recipes {
         l.add(new Recipe(true, W + 5, 1, W, 1, Blocks.FLOWER_BLUE, 1));
         l.add(new Recipe(true, W + 6, 2, W, 2, Blocks.FLOWER_RED, 1, Blocks.FLOWER_BLUE, 1));
         l.add(new Recipe(true, W + 7, 1, W, 1, Items.COAL, 1));
+        // 3.0: construcao
+        l.add(new Recipe(true, Blocks.FENCE, 3, Blocks.PLANKS, 4, Items.STICK, 2));
+        l.add(new Recipe(true, Blocks.FENCE_GATE, 1, Blocks.PLANKS, 2, Items.STICK, 4));
+        l.add(new Recipe(true, Blocks.BRICK, 1, Items.BRICK_ITEM, 4));
+        l.add(new Recipe(true, Blocks.BOOKSHELF, 1, Blocks.PLANKS, 6, Items.LEATHER, 3));
+        l.add(new Recipe(true, Blocks.LANTERN, 1, Items.IRON_BAR, 1, Blocks.TORCH, 1));
+        l.add(new Recipe(true, Blocks.FLOWER_POT, 1, Items.BRICK_ITEM, 3));
+        l.add(new Recipe(true, Blocks.ANVIL, 1, Items.IRON_BAR, 10));
+        l.add(new Recipe(true, Blocks.CLAY, 1, Items.CLAY_BALL, 4));
+        for (int i = 0; i < Blocks.WOOL_COLORS; i++) {
+            int[] d = DYE[i];
+            l.add(dyed(Blocks.GLASS_C + i, Blocks.GLASS, d));
+            l.add(dyed(Blocks.TERRA_C + i, Blocks.TERRACOTTA, d));
+            l.add(new Recipe(true, Blocks.CARPET + i, 3, Blocks.WOOL + i, 2));
+        }
         return l.toArray(new Recipe[0]);
     }
 

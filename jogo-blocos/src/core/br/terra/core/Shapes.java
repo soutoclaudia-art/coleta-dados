@@ -76,6 +76,41 @@ public final class Shapes {
             }
             case Blocks.S_ENCHANT:
                 return put(o, 0, 0, 0, 0, 1, 0.75f, 1);
+            case Blocks.S_FENCE: {
+                int n = put(o, 0, 0.375f, 0, 0.375f, 0.625f, 1, 0.625f);
+                for (int d = 0; d < 4; d++) {
+                    if ((meta & (1 << d)) == 0) continue;
+                    n = arm(o, n, d, 0.375f, 0.5625f, 0.4375f, 0.5625f);
+                    n = arm(o, n, d, 0.75f, 0.9375f, 0.4375f, 0.5625f);
+                }
+                return n;
+            }
+            case Blocks.S_GATE: {
+                boolean ax = (meta & 1) != 0, open = (meta & 4) != 0;
+                int n = sw(o, 0, ax, 0, 0.3125f, 0.4375f, 0.125f, 1, 0.5625f);
+                n = sw(o, n, ax, 0.875f, 0.3125f, 0.4375f, 1, 1, 0.5625f);
+                if (open) {
+                    n = sw(o, n, ax, 0, 0.375f, 0.5625f, 0.125f, 0.9375f, 1);
+                    return sw(o, n, ax, 0.875f, 0.375f, 0.5625f, 1, 0.9375f, 1);
+                }
+                n = sw(o, n, ax, 0.125f, 0.375f, 0.4375f, 0.875f, 0.5625f, 0.5625f);
+                n = sw(o, n, ax, 0.125f, 0.75f, 0.4375f, 0.875f, 0.9375f, 0.5625f);
+                return sw(o, n, ax, 0.4375f, 0.5625f, 0.4375f, 0.5625f, 0.75f, 0.5625f);
+            }
+            case Blocks.S_CARPET:
+                return put(o, 0, 0, 0, 0, 1, 0.0625f, 1);
+            case Blocks.S_LANTERN: {
+                int n = put(o, 0, 0.3125f, 0, 0.3125f, 0.6875f, 0.5625f, 0.6875f);
+                return put(o, n, 0.375f, 0.5625f, 0.375f, 0.625f, 0.6875f, 0.625f);
+            }
+            case Blocks.S_POT:
+                return put(o, 0, 0.3125f, 0, 0.3125f, 0.6875f, 0.375f, 0.6875f);
+            case Blocks.S_ANVIL: {
+                boolean ax = (meta & 1) != 0;
+                int n = sw(o, 0, ax, 0.125f, 0, 0.125f, 0.875f, 0.25f, 0.875f);
+                n = sw(o, n, ax, 0.25f, 0.25f, 0.3125f, 0.75f, 0.625f, 0.6875f);
+                return sw(o, n, ax, 0, 0.625f, 0.1875f, 1, 1, 0.8125f);
+            }
             case Blocks.S_SIGN: {
                 // poste + tabua virada para o jogador que colocou
                 int n = put(o, 0, 0.44f, 0, 0.44f, 0.56f, 0.5f, 0.56f);
@@ -87,9 +122,33 @@ public final class Shapes {
         }
     }
 
-    /** Caixas de colisao: vazio para blocos nao solidos. */
+    /** Barra da cerca do centro ate o lado d (0 +Z, 1 +X, 2 -Z, 3 -X). */
+    private static int arm(float[] o, int n, int d, float y0, float y1, float a, float b) {
+        switch (d) {
+            case 0: return put(o, n, a, y0, 0.625f, b, y1, 1);
+            case 1: return put(o, n, 0.625f, y0, a, 1, y1, b);
+            case 2: return put(o, n, a, y0, 0, b, y1, 0.375f);
+            default: return put(o, n, 0, y0, a, 0.375f, y1, b);
+        }
+    }
+
+    /** Caixa com x e z trocados quando swap (bloco girado 90 graus). */
+    private static int sw(float[] o, int n, boolean swap, float x0, float y0, float z0, float x1, float y1, float z1) {
+        return swap ? put(o, n, z0, y0, x0, z1, y1, x1) : put(o, n, x0, y0, z0, x1, y1, z1);
+    }
+
+    /** Caixas de colisao: vazio para blocos nao solidos. Cercas e portoes fechados tem 1,5 de altura. */
     public static int collision(int b, int meta, float[] o) {
         if (!Blocks.SOLID[b]) return 0;
+        if (Blocks.SHAPE[b] == Blocks.S_FENCE) {
+            int n = put(o, 0, 0.375f, 0, 0.375f, 0.625f, 1.5f, 0.625f);
+            for (int d = 0; d < 4; d++) if ((meta & (1 << d)) != 0) n = arm(o, n, d, 0, 1.5f, 0.375f, 0.625f);
+            return n;
+        }
+        if (Blocks.SHAPE[b] == Blocks.S_GATE) {
+            if ((meta & 4) != 0) return 0;
+            return sw(o, 0, (meta & 1) != 0, 0, 0, 0.375f, 1, 1.5f, 0.625f);
+        }
         return boxes(b, meta, o);
     }
 

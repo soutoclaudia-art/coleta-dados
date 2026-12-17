@@ -13,15 +13,21 @@ public final class Blocks {
             LAVA = 53, SAPLING = 54, WOOL = 55, FLOWER_BLUE = 63, EMERALD_ORE = 64, SPAWNER = 65,
             ENCHANT_TABLE = 66, SIGN = 67, COPPER_ORE = 68, COPPER_BLOCK = 69, BEEHIVE = 70, SANDSTONE = 71,
             RAIL = 72, POWERED_RAIL = 73, CARROTS = 74, MELON_STEM = 75, MELON = 76, BREWING_STAND = 77;
+    /** 3.0: blocos novos ficam de 220 em diante (100..219 sao itens). Cores seguem a ordem da la. */
+    public static final int FENCE = 220, FENCE_GATE = 221, GLASS_C = 222, CARPET = 230, CLAY = 238, TERRACOTTA = 239,
+            TERRA_C = 240, BOOKSHELF = 248, LANTERN = 249, FLOWER_POT = 250, ANVIL = 251;
     /** La: WOOL + cor (0 branca, 1 vermelha, 2 laranja, 3 amarela, 4 verde, 5 azul, 6 roxa, 7 preta). */
     public static final int WOOL_COLORS = 8;
     public static final String[] WOOL_NAME = {"branca", "vermelha", "laranja", "amarela", "verde", "azul", "roxa", "preta"};
-    public static final int COUNT = 78;
+    public static final String[] GLASS_NAME = {"branco", "vermelho", "laranja", "amarelo", "verde", "azul", "roxo", "preto"};
+    public static final String[] CARPET_NAME = GLASS_NAME;
+    public static final int COUNT = 256;
 
     public static final int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_AXE = 2, TOOL_SWORD = 3, TOOL_SHOVEL = 4;
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
             S_LADDER = 6, S_BED = 7, S_FARMLAND = 8, S_SIGN = 9, S_ENCHANT = 10,
-            S_RAIL = 11, S_BREW = 12;
+            S_RAIL = 11, S_BREW = 12, S_FENCE = 13, S_GATE = 14, S_CARPET = 15, S_LANTERN = 16, S_POT = 17,
+            S_ANVIL = 18;
 
     public static final String[] NAME = new String[COUNT];
     public static final int[] TOP = new int[COUNT], SIDE = new int[COUNT], BOTTOM = new int[COUNT], FRONT = new int[COUNT];
@@ -183,7 +189,37 @@ public final class Blocks {
         def(BREWING_STAND, "Suporte de poções", Tex.BREW_TOP, Tex.BREW_SIDE, Tex.BREW_TOP, 1f, TOOL_PICK, 0);
         shape(BREWING_STAND, S_BREW, true);
         EMIT[BREWING_STAND] = 3;
+        // 3.0: construcao
+        def(FENCE, "Cerca", Tex.PLANKS, 2f, TOOL_AXE, 0);
+        shape(FENCE, S_FENCE, true);
+        def(FENCE_GATE, "Portão", Tex.PLANKS, 2f, TOOL_AXE, 0);
+        shape(FENCE_GATE, S_GATE, true);
+        for (int i = 0; i < WOOL_COLORS; i++) {
+            def(GLASS_C + i, "Vidro " + GLASS_NAME[i], Tex.GLASS_C0 + i, 0.3f, TOOL_NONE, 0);
+            OPAQUE[GLASS_C + i] = false;
+            LIGHT_COST[GLASS_C + i] = 0;
+            def(CARPET + i, "Tapete " + CARPET_NAME[i], Tex.WOOL0 + i, 0.1f, TOOL_NONE, 0);
+            shape(CARPET + i, S_CARPET, false);
+            def(TERRA_C + i, "Terracota " + WOOL_NAME[i], Tex.TERRA_C0 + i, 1.25f, TOOL_PICK, 1);
+        }
+        def(CLAY, "Argila", Tex.CLAY, 0.6f, TOOL_SHOVEL, 0);
+        def(TERRACOTTA, "Terracota", Tex.TERRACOTTA, 1.25f, TOOL_PICK, 1);
+        def(BOOKSHELF, "Estante", Tex.PLANKS, Tex.BOOKSHELF, Tex.PLANKS, 1.5f, TOOL_AXE, 0);
+        def(LANTERN, "Lanterna", Tex.LANTERN, 0.5f, TOOL_PICK, 0);
+        shape(LANTERN, S_LANTERN, false);
+        EMIT[LANTERN] = 15;
+        def(FLOWER_POT, "Vaso", Tex.POT, 0.1f, TOOL_NONE, 0);
+        shape(FLOWER_POT, S_POT, false);
+        def(ANVIL, "Bigorna", Tex.ANVIL_TOP, Tex.ANVIL, Tex.ANVIL, 5f, TOOL_PICK, 1);
+        shape(ANVIL, S_ANVIL, true);
     }
+
+    public static boolean isStainedGlass(int b) { return b >= GLASS_C && b < GLASS_C + WOOL_COLORS; }
+
+    public static boolean isCarpet(int b) { return b >= CARPET && b < CARPET + WOOL_COLORS; }
+
+    /** Cercas e portoes ligam entre si e em blocos cheios. */
+    public static boolean fenceLinks(int b) { return b == FENCE || b == FENCE_GATE || (OPAQUE[b] && SHAPE[b] == S_CUBE); }
 
     public static boolean isRail(int b) { return b == RAIL || b == POWERED_RAIL; }
 
@@ -204,14 +240,14 @@ public final class Blocks {
     /** Plantas, tochas e escadas de mao: caem quando o bloco de baixo some. */
     public static boolean needsSupport(int b) {
         int s = SHAPE[b];
-        return s == S_CROSS || s == S_TORCH || s == S_RAIL || b == DOOR || b == SIGN;
+        return s == S_CROSS || s == S_TORCH || s == S_RAIL || s == S_CARPET || s == S_POT || b == DOOR || b == SIGN;
     }
 
     public static boolean falls(int b) { return b == SAND || b == GRAVEL; }
 
     public static boolean usable(int b) {
         return b == TABLE || b == FURNACE || b == CHEST || b == BED || b == DOOR || b == ENCHANT_TABLE || b == SIGN
-                || b == BEEHIVE || b == BREWING_STAND;
+                || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL;
     }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */

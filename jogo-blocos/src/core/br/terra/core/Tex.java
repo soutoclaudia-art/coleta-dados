@@ -72,6 +72,11 @@ public final class Tex {
             BREW_SIDE = 358, I_MINECART = 359, I_CARROT = 360, I_GOLDEN_CARROT = 361, I_MELON_SLICE = 362,
             I_MELON_SEEDS = 363, I_GLIST_MELON = 364, I_RABBIT_FOOT = 365, I_SUGAR = 366, I_BOTTLE = 367,
             I_BOTTLE_WATER = 368, I_POTION0 = 369, I_BREW = 373, CART_SIDE = 374, BREW_ROD = 375;
+    /** 3.0: construcao, pesca e bigorna. */
+    public static final int GLASS_C0 = 376, TERRA_C0 = 384, CLAY = 392, TERRACOTTA = 393, BOOKSHELF = 394, LANTERN = 395,
+            POT = 396, ANVIL = 397, ANVIL_TOP = 398, I_FENCE = 399, I_GATE = 400, I_LANTERN = 401, I_POT = 402,
+            I_ANVIL = 403, I_CLAY_BALL = 404, I_BRICK = 405, I_SALMON_RAW = 406, I_SALMON_COOKED = 407, I_PUFFER = 408,
+            POT_SOIL = 409;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1384,6 +1389,126 @@ public final class Tex {
         bottle(I_POTION0 + 1, rgb(40, 50, 160));
         bottle(I_POTION0 + 2, rgb(90, 220, 80));
         bottle(I_POTION0 + 3, rgb(130, 210, 245));
+        generate30();
+    }
+
+    // ---------------------------------------------------------------- 3.0: construcao
+    private void generate30() {
+        // vidro colorido: moldura escura e centro tingido (desenhado semitransparente)
+        for (int k = 0; k < 8; k++) {
+            int t = GLASS_C0 + k, c = WOOL_RGB[k];
+            int light = rgb(((c >> 16) & 255) / 2 + 110, ((c >> 8) & 255) / 2 + 110, (c & 255) / 2 + 110);
+            for (int y = 0; y < LT; y++)
+                for (int x = 0; x < LT; x++) {
+                    boolean edge = x == 0 || y == 0 || x == 15 || y == 15;
+                    set(t, x, y, edge ? shade(c, 0.75f) : shade(light, 0.97f + rnd.nextFloat() * 0.05f));
+                }
+            line(t, 3, 6, 6, 3, 1, shade(light, 1.18f));
+            line(t, 4, 9, 9, 4, 1, shade(light, 1.18f));
+        }
+        // argila e terracota
+        noise(CLAY, rgb(160, 166, 180), 0.05f);
+        specks(CLAY, rgb(140, 146, 160), 10, 2);
+        noise(TERRACOTTA, rgb(152, 94, 68), 0.05f);
+        for (int k = 0; k < 8; k++) {
+            int t = TERRA_C0 + k, c = WOOL_RGB[k];
+            int m = rgb((((c >> 16) & 255) * 3 + 152) / 4, (((c >> 8) & 255) * 3 + 94) / 4, ((c & 255) * 3 + 68) / 4);
+            noise(t, shade(m, 0.85f), 0.04f);
+        }
+        // estante: tabuas em cima e embaixo, livros coloridos no meio
+        copy(PLANKS, BOOKSHELF);
+        int[] book = {rgb(170, 40, 40), rgb(50, 80, 160), rgb(60, 130, 60), rgb(150, 110, 50), rgb(110, 50, 120)};
+        for (int row = 0; row < 2; row++) {
+            int y0 = row == 0 ? 1 : 9, y1 = y0 + 5;
+            rect(BOOKSHELF, 1, y0, 14, y1, rgb(50, 32, 18), 0);
+            int x = 1;
+            while (x < 15) {
+                int w = 1 + rnd.nextInt(2), c = book[rnd.nextInt(book.length)];
+                int top = y0 + rnd.nextInt(2);
+                for (int xx = x; xx < Math.min(15, x + w); xx++)
+                    for (int yy = top; yy <= y1; yy++) set(BOOKSHELF, xx, yy, shade(c, yy == top + 1 ? 1.25f : 0.95f));
+                x += w;
+            }
+            for (int xx = 0; xx < LT; xx++) set(BOOKSHELF, xx, y1 + 1, shade(rgb(160, 120, 70), 0.75f));
+        }
+        // lanterna: grade de ferro escuro com luz amarela dentro
+        clear(LANTERN);
+        rect(LANTERN, 3, 2, 12, 15, rgb(60, 60, 68), 0.05f);
+        rect(LANTERN, 5, 5, 10, 13, rgb(255, 210, 90), 0.08f);
+        rect(LANTERN, 6, 7, 9, 11, rgb(255, 245, 190), 0.03f);
+        for (int x = 3; x <= 12; x++) { set(LANTERN, x, 4, rgb(40, 40, 46)); set(LANTERN, x, 14, rgb(40, 40, 46)); }
+        // vaso de barro e terra
+        noise(POT, rgb(150, 80, 55), 0.06f);
+        for (int x = 0; x < LT; x++) set(POT, x, 1, rgb(120, 60, 40));
+        noise(POT_SOIL, rgb(85, 58, 35), 0.1f);
+        // bigorna: ferro escuro
+        noise(ANVIL, rgb(70, 70, 76), 0.06f);
+        for (int x = 0; x < LT; x++) { set(ANVIL, x, 0, rgb(100, 100, 108)); set(ANVIL, x, 15, rgb(40, 40, 44)); }
+        noise(ANVIL_TOP, rgb(88, 88, 95), 0.04f);
+        for (int y = 2; y < 14; y++) set(ANVIL_TOP, 7 + (y % 5 == 0 ? 1 : 0), y, rgb(110, 110, 118));
+        // icones
+        int wood = rgb(170, 128, 75);
+        clear(I_FENCE);
+        rect(I_FENCE, 2, 2, 4, 15, wood, 0.08f);
+        rect(I_FENCE, 11, 2, 13, 15, wood, 0.08f);
+        rect(I_FENCE, 0, 5, 15, 6, shade(wood, 0.9f), 0.05f);
+        rect(I_FENCE, 0, 10, 15, 11, shade(wood, 0.9f), 0.05f);
+        outline(I_FENCE, rgb(70, 45, 20));
+        clear(I_GATE);
+        rect(I_GATE, 0, 3, 2, 14, wood, 0.08f);
+        rect(I_GATE, 13, 3, 15, 14, wood, 0.08f);
+        rect(I_GATE, 3, 5, 12, 6, shade(wood, 0.9f), 0.05f);
+        rect(I_GATE, 3, 10, 12, 11, shade(wood, 0.9f), 0.05f);
+        rect(I_GATE, 7, 5, 8, 11, shade(wood, 0.95f), 0.05f);
+        outline(I_GATE, rgb(70, 45, 20));
+        clear(I_LANTERN);
+        rect(I_LANTERN, 5, 0, 10, 1, rgb(50, 50, 56), 0);
+        rect(I_LANTERN, 4, 3, 11, 15, rgb(60, 60, 68), 0.05f);
+        rect(I_LANTERN, 6, 5, 9, 13, rgb(255, 215, 100), 0.06f);
+        outline(I_LANTERN, rgb(25, 25, 30));
+        clear(I_POT);
+        for (int y = 6; y < LT; y++) {
+            int hw = y < 8 ? 5 : 4 - (y - 8) / 4;
+            for (int x = 8 - hw; x < 8 + hw; x++) set(I_POT, x, y, shade(rgb(150, 80, 55), 0.9f + rnd.nextFloat() * 0.15f));
+        }
+        rect(I_POT, 4, 6, 11, 6, rgb(110, 55, 35), 0);
+        line(I_POT, 8, 5, 8, 1, 0.5f, rgb(60, 150, 45));
+        disc(I_POT, 8, 2, 1.8f, 1.6f, rgb(220, 50, 60), 0.1f);
+        outline(I_POT, rgb(60, 30, 20));
+        clear(I_ANVIL);
+        rect(I_ANVIL, 1, 3, 14, 6, rgb(90, 90, 98), 0.05f);
+        rect(I_ANVIL, 6, 7, 10, 11, rgb(70, 70, 78), 0.05f);
+        rect(I_ANVIL, 3, 12, 13, 15, rgb(60, 60, 66), 0.05f);
+        outline(I_ANVIL, rgb(25, 25, 30));
+        clear(I_CLAY_BALL);
+        disc(I_CLAY_BALL, 8, 8.5f, 5f, 4.5f, rgb(160, 166, 182), 0.08f);
+        set(I_CLAY_BALL, 6, 6, rgb(200, 205, 215));
+        outline(I_CLAY_BALL, rgb(80, 84, 95));
+        clear(I_BRICK);
+        for (int y = 5; y <= 11; y++)
+            for (int x = 2; x <= 13; x++) set(I_BRICK, x, y, shade(rgb(170, 80, 55), y == 5 ? 1.2f : 0.9f + rnd.nextFloat() * 0.15f));
+        outline(I_BRICK, rgb(80, 35, 20));
+        // salmao (cru rosado, assado dourado) e baiacu redondo com espinhos
+        int[] sal = {rgb(225, 120, 100), rgb(205, 130, 70)};
+        int[] salT = {I_SALMON_RAW, I_SALMON_COOKED};
+        for (int k = 0; k < 2; k++) {
+            int t = salT[k];
+            clear(t);
+            disc(t, 7, 8, 5.5f, 3f, sal[k], 0.08f);
+            for (int y = 5; y <= 11; y++) for (int x = 12; x <= 15; x++) if (Math.abs(y - 8) <= x - 11) set(t, x, y, shade(sal[k], 0.8f));
+            for (int x = 3; x <= 10; x++) set(t, x, 7, shade(sal[k], 1.15f));
+            set(t, 3, 7, rgb(20, 20, 20));
+            outline(t, shade(sal[k], 0.4f));
+        }
+        clear(I_PUFFER);
+        disc(I_PUFFER, 8, 8, 5.5f, 5.5f, rgb(230, 200, 60), 0.08f);
+        for (int a = 0; a < 8; a++) {
+            double ang = a * Math.PI / 4;
+            set(I_PUFFER, 8 + (int) Math.round(Math.cos(ang) * 7), 8 + (int) Math.round(Math.sin(ang) * 7), rgb(240, 240, 220));
+        }
+        disc(I_PUFFER, 8, 10, 3f, 1.5f, rgb(245, 240, 210), 0.03f);
+        set(I_PUFFER, 5, 6, rgb(20, 20, 20)); set(I_PUFFER, 10, 6, rgb(20, 20, 20));
+        outline(I_PUFFER, rgb(110, 90, 20));
     }
 
     private void generate28() {

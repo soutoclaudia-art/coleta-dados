@@ -358,7 +358,7 @@ public final class Ui {
         renderer.setLooks(looks[0], looks[1]);
         if (palette == null) {
             int n = 0;
-            int[] tmp = new int[Items.LAST + 1];
+            int[] tmp = new int[512];
             for (int i = 1; i < Blocks.COUNT; i++)
                 if (Items.placeable(i) && i != Blocks.CHECKPOINT && i != Blocks.GOAL) tmp[n++] = i;
             for (int i = Items.STICK; i <= Items.LAST; i++) if (Items.valid(i)) tmp[n++] = i;
@@ -421,6 +421,7 @@ public final class Ui {
                 else if (k.equals("personagem2")) looks[1] = Look.decode(v, looks[1]);
                 else if (k.equals("musica")) musicOn = v.equals("1");
                 else if (k.equals("sons")) soundsOn = v.equals("1");
+                else if (k.equals("minimapa")) minimapOn = v.equals("1");
                 else if (k.startsWith("pad.")) pad.put(Integer.parseInt(k.substring(4)), Integer.parseInt(v));
             }
             if (!pad.isEmpty()) {
@@ -445,6 +446,7 @@ public final class Ui {
             w.write("personagem2=" + looks[1].encode() + "\n");
             w.write("musica=" + (musicOn ? 1 : 0) + "\n");
             w.write("sons=" + (soundsOn ? 1 : 0) + "\n");
+            w.write("minimapa=" + (minimapOn ? 1 : 0) + "\n");
             for (Map.Entry<Integer, Integer> e : padMap.entrySet()) w.write("pad." + e.getKey() + "=" + e.getValue() + "\n");
         } catch (IOException e) {
             // sem salvar: segue com a configuracao em memoria
@@ -1026,7 +1028,7 @@ public final class Ui {
                         "Gráficos: " + (Renderer.fancy ? "completos" : "leves"),
                         "Música: " + (musicOn ? "ligada" : "desligada"), "Sons: " + (soundsOn ? "ligados" : "desligados"),
                         game != null && game.mode == Game.SURVIVAL ? "Conquistas (" + game.achCount() + "/" + Game.ACH_NAME.length + ")" : "Conquistas",
-                        "Configurar controle", "Como jogar", "Salvar e sair"};
+                        "Minimapa: " + (minimapOn ? "ligado" : "desligado"), "Configurar controle", "Como jogar", "Salvar e sair"};
                 if (!coop()) return base;
                 String[] c = new String[base.length + 1];
                 System.arraycopy(base, 0, c, 0, base.length - 1);
@@ -1191,6 +1193,9 @@ public final class Ui {
             openInv();
         } else if (s.startsWith("Distância")) {
             setDistance((distIdx + 1) % DIST.length);
+            saveSettings();
+        } else if (s.startsWith("Minimapa")) {
+            minimapOn = !minimapOn;
             saveSettings();
         } else if (s.startsWith("Gráficos")) {
             setGraphics(!Renderer.fancy);
@@ -1472,6 +1477,9 @@ public final class Ui {
         } else if (u == Game.UI_BREW) {
             releaseAll();
             openList(3, PLAY);
+        } else if (u == Game.UI_ANVIL) {
+            releaseAll();
+            openList(4, PLAY);
         } else if (u == Game.UI_SIGN) {
             releaseAll();
             signBuf = game.signText(game.signX, game.signY, game.signZ);
@@ -1529,6 +1537,20 @@ public final class Ui {
             r[Game.BREWS.length] = "Fechar";
             return r;
         }
+        if (listKind == 4) {
+            int[] sl = game.anvilSlots();
+            String[] r = new String[sl.length + 1];
+            for (int i = 0; i < sl.length; i++) {
+                int s = sl[i], id = game.inv.id[s], max = Items.maxDurability(id);
+                int pct = max > 0 ? Math.round(100f * (max - game.inv.wearOf(s)) / max) : 100;
+                int mat = Game.repairMaterial(id), u = game.repairUnits(s);
+                boolean can = game.creative || (game.inv.total(mat) > 0 && game.xpLevel() >= Game.ANVIL_LEVELS);
+                r[i] = Items.name(id) + " (" + pct + "%)  ←  " + u + " " + Items.name(mat) + " + " + Game.ANVIL_LEVELS + " nível"
+                        + (can ? "" : "   (falta)");
+            }
+            r[sl.length] = sl.length == 0 ? "Nada gasto para consertar · Fechar" : "Fechar";
+            return r;
+        }
         return new String[]{"Voltar"};
     }
 
@@ -1539,6 +1561,7 @@ public final class Ui {
             return job + " · você tem " + game.inv.total(Items.EMERALD) + " esmeraldas";
         }
         if (listKind == 3) return "Suporte de poções · " + game.inv.total(Items.BOTTLE_WATER) + " frascos de água";
+        if (listKind == 4) return "Bigorna · nível " + game.xpLevel();
         int held = game.selectedItem();
         String item = held == 0 ? "nada na mão" : Items.name(held);
         int e = game.inv.ench(game.selected);
@@ -1560,6 +1583,12 @@ public final class Ui {
         } else if (listKind == 1) {
             String err = game.enchant(i + 1);
             showToast(err == null ? "Encantado! +" + (i + 1) : err);
+        } else if (listKind == 4) {
+            int[] sl = game.anvilSlots();
+            if (i >= sl.length) return;
+            String name = Items.name(game.inv.id[sl[i]]);
+            String err = game.anvilRepair(sl[i]);
+            showToast(err == null ? name + " consertado" : err);
         } else if (listKind == 3) {
             String err = game.brew(i);
             showToast(err == null ? "Pronto: " + Items.name(Game.BREWS[i][1]) : err);
@@ -1714,6 +1743,11 @@ public final class Ui {
 
     // ---------------------------------------------------------------- 2.6: HUD extra
     private final int[] mapCol = new int[33 * 33];
+    /** 3.0: minimapa no canto (um por jogador). */
+    public boolean minimapOn = true;
+    private final int[][] miniCol = new int[2][21 * 21];
+    private final float[] miniTimer = {99, 99};
+    private final int[] miniCx = {Integer.MIN_VALUE, Integer.MIN_VALUE}, miniCz = new int[2];
     private float mapTimer = 99;
     private int mapCx = Integer.MIN_VALUE, mapCz;
 
@@ -1728,6 +1762,13 @@ public final class Ui {
             case Blocks.LOG: case Blocks.PLANKS: return 0xFF8A6238;
             case Blocks.DIRT: return 0xFF7A5634;
             case Blocks.AIR: return 0xFF101418;
+            case Blocks.SNOW_GRASS: return 0xFFDDE8EE;
+            case Blocks.SWAMP_GRASS: return 0xFF4D7A3A;
+            case Blocks.SANDSTONE: return 0xFFD8C484;
+            case Blocks.CLAY: return 0xFFA0A6B4;
+            case Blocks.ICE: return 0xFF9CC8F0;
+            case Blocks.TALL_GRASS: case Blocks.FLOWER_RED: case Blocks.FLOWER_YELLOW: case Blocks.FLOWER_BLUE: return 0xFF5DA03A;
+            case Blocks.FARMLAND: case Blocks.WHEAT: case Blocks.CARROTS: return 0xFF8A6A30;
             default: return Blocks.isWool(b) ? 0xFFD0D0D0 : 0xFF888890;
         }
     }
@@ -1800,6 +1841,36 @@ public final class Ui {
             float left = night ? 0 : ((t < 0.65f ? 0.65f : 1.65f) - t) * Game.DAY_LENGTH;
             p.text(night ? "Noite: cuidado!" : (left < 60 ? "Anoitece em " + (int) left + " s" : "Anoitece em " + (int) (left / 60) + " min"),
                     cx, cy + 50 * s, 18 * s, night ? 0xFFFF8080 : TEXT, 1);
+        }
+        // minimapa: canto superior direito, quando a mao nao tem mapa, bussola ou relogio
+        if (minimapOn && state == PLAY && held != Items.MAP && held != Items.COMPASS && held != Items.CLOCK) {
+            int who = Math.max(0, Math.min(1, g.cur));
+            int[] col = miniCol[who];
+            int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z);
+            miniTimer[who] += 1 / 30f;
+            if (miniTimer[who] > 1f || Math.abs(px - miniCx[who]) > 2 || Math.abs(pz - miniCz[who]) > 2) {
+                miniTimer[who] = 0;
+                miniCx[who] = px;
+                miniCz[who] = pz;
+                for (int j = 0; j < 21; j++)
+                    for (int i = 0; i < 21; i++) {
+                        int wx = px + (i - 10) * 2, wz = pz + (j - 10) * 2;
+                        int ty = g.world.top(wx, wz);
+                        col[j * 21 + i] = ty < 0 ? 0xFF101418 : mapColor(g.world.get(wx, ty, wz));
+                    }
+            }
+            float cs = 6 * s, size = 21 * cs, mx = W - size - 20 * s, my = 34 * s;
+            p.rect(mx - 4 * s, my - 4 * s, size + 8 * s, size + 8 * s, 0xC0302418);
+            for (int j = 0; j < 21; j++)
+                for (int i = 0; i < 21; i++) p.rect(mx + i * cs, my + j * cs, cs, cs, col[j * 21 + i]);
+            // jogador no centro e um ponto mostrando para onde olha
+            float ccx = mx + 10.5f * cs, ccy = my + 10.5f * cs;
+            p.rect(ccx - cs * 0.8f, ccy - cs * 0.8f, cs * 1.6f, cs * 1.6f, 0xFFFF3030);
+            float lx = (float) -Math.sin(g.p.yaw), lz = (float) -Math.cos(g.p.yaw);
+            p.rect(ccx + lx * cs * 2.2f - cs * 0.45f, ccy + lz * cs * 2.2f - cs * 0.45f, cs * 0.9f, cs * 0.9f, 0xFFFFFFFF);
+            int sx = (int) Math.round((g.spawnX - px) / 2.0) + 10, sz = (int) Math.round((g.spawnZ - pz) / 2.0) + 10;
+            if (sx >= 0 && sx < 21 && sz >= 0 && sz < 21) p.rect(mx + sx * cs, my + sz * cs, cs, cs, 0xFFFFE060);
+            p.text("N", mx + size / 2, my - 8 * s, 16 * s, TEXT, 1);
         }
         // mapa: arredores vistos de cima
         if (held == Items.MAP) {
@@ -2578,6 +2649,9 @@ public final class Ui {
                     "  Trilhos (ferro) e trilho elétrico (ouro) +",
                     "  vagonete. Cenoura e melancia: plante na terra",
                     "  arada. Poções: suporte + frasco de água.",
+                    "  Trilho ao lado de outro 1 bloco acima vira rampa.",
+                    "  Bigorna (10 ferro): conserta com o material.",
+                    "  Argila (fundo dos rios): tijolo e terracota.",
                     "  Ferramentas gastam: veja a barrinha no item.",
                     "  Tochas (carvão + graveto) iluminam cavernas",
                     "  e impedem que Sombras apareçam.",

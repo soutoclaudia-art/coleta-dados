@@ -32,6 +32,9 @@ public final class Container {
             case Blocks.SAND: return Blocks.GLASS;
             case Items.MEAT_RAW: return Items.MEAT_COOKED;
             case Items.FISH_RAW: return Items.FISH_COOKED;
+            case Items.SALMON_RAW: return Items.SALMON_COOKED;
+            case Items.CLAY_BALL: return Items.BRICK_ITEM;
+            case Blocks.CLAY: return Blocks.TERRACOTTA;
             case Blocks.CACTUS: return Blocks.GREEN;
             case Blocks.COBBLE: return Blocks.STONE;
             case Blocks.LOG: return Items.COAL;

@@ -12,7 +12,8 @@ public final class Items {
             RAW_IRON = 178, RAW_GOLD = 179, RAW_COPPER = 180, GOLD_NUGGET = 189, CLOCK = 190,
             MINECART = 191, CARROT = 192, GOLDEN_CARROT = 193, MELON_SLICE = 194, MELON_SEEDS = 195,
             GLISTERING_MELON = 196, RABBIT_FOOT = 197, SUGAR = 198, BOTTLE = 199, BOTTLE_WATER = 200,
-            POTION_HEAL = 201, POTION_NIGHT = 202, POTION_JUMP = 203, POTION_SPEED = 204;
+            POTION_HEAL = 201, POTION_NIGHT = 202, POTION_JUMP = 203, POTION_SPEED = 204,
+            CLAY_BALL = 205, BRICK_ITEM = 206, SALMON_RAW = 207, SALMON_COOKED = 208, PUFFERFISH = 209;
     /** 2.8: ferramentas de ouro GOLD_TOOL + tipo e armaduras GOLD_ARMOR + peca. */
     public static final int GOLD_TOOL = 181, GOLD_ARMOR = 185;
     /** 2.7: ferramentas de cobre COPPER_TOOL + tipo (0 picareta .. 3 pa) e armaduras COPPER_ARMOR + peca. */
@@ -22,7 +23,7 @@ public final class Items {
     /** Armaduras: ARMOR_BASE + material*4 + peca. Material: 0 couro, 1 ferro, 2 diamante. Peca: 0 capacete .. 3 botas. */
     public static final int ARMOR_BASE = 140;
     public static final int ARMOR_LAST = 151;
-    public static final int LAST = 204;
+    public static final int LAST = 209;
 
     public static boolean isPotion(int id) { return id >= POTION_HEAL && id <= POTION_SPEED; }
 
@@ -47,11 +48,11 @@ public final class Items {
     public static int armor(int material, int piece) { return ARMOR_BASE + material * 4 + piece; }
 
     public static boolean valid(int id) {
-        return (id > 0 && id < Blocks.COUNT) || (id >= STICK && id <= FISH_RAW) || (id >= FISH_COOKED && id <= LAST)
+        return isBlock(id) || (id >= STICK && id <= FISH_RAW) || (id >= FISH_COOKED && id <= LAST)
                 || isTool(id) || isArmor(id);
     }
 
-    public static boolean isBlock(int id) { return id > 0 && id < Blocks.COUNT; }
+    public static boolean isBlock(int id) { return id > 0 && id < Blocks.COUNT && Blocks.NAME[id] != null; }
 
     public static boolean placeable(int id) {
         return isBlock(id) && id != Blocks.WATER && id != Blocks.LAVA && id != Blocks.WHEAT && id != Blocks.FARMLAND
@@ -137,6 +138,11 @@ public final class Items {
             case POTION_NIGHT: return "Poção de visão noturna";
             case POTION_JUMP: return "Poção de salto";
             case POTION_SPEED: return "Poção de velocidade";
+            case CLAY_BALL: return "Bola de argila";
+            case BRICK_ITEM: return "Tijolo";
+            case SALMON_RAW: return "Salmão cru";
+            case SALMON_COOKED: return "Salmão assado";
+            case PUFFERFISH: return "Baiacu";
         }
         return "?";
     }
@@ -152,6 +158,11 @@ public final class Items {
             if (id == Blocks.RAIL) return Tex.RAIL_NS;
             if (id == Blocks.POWERED_RAIL) return Tex.PRAIL_NS;
             if (id == Blocks.BREWING_STAND) return Tex.I_BREW;
+            if (id == Blocks.FENCE) return Tex.I_FENCE;
+            if (id == Blocks.FENCE_GATE) return Tex.I_GATE;
+            if (id == Blocks.LANTERN) return Tex.I_LANTERN;
+            if (id == Blocks.FLOWER_POT) return Tex.I_POT;
+            if (id == Blocks.ANVIL) return Tex.I_ANVIL;
             if (Blocks.SHAPE[id] == Blocks.S_CROSS) return Blocks.TOP[id];
             if (Blocks.FRONT[id] >= 0) return Blocks.FRONT[id];
             return Blocks.SIDE[id];
@@ -218,6 +229,11 @@ public final class Items {
             case BOTTLE_WATER: return Tex.I_BOTTLE_WATER;
             case POTION_HEAL: case POTION_NIGHT: case POTION_JUMP: case POTION_SPEED:
                 return Tex.I_POTION0 + (id - POTION_HEAL);
+            case CLAY_BALL: return Tex.I_CLAY_BALL;
+            case BRICK_ITEM: return Tex.I_BRICK;
+            case SALMON_RAW: return Tex.I_SALMON_RAW;
+            case SALMON_COOKED: return Tex.I_SALMON_COOKED;
+            case PUFFERFISH: return Tex.I_PUFFER;
         }
         return Tex.WHITE;
     }
@@ -297,6 +313,9 @@ public final class Items {
             case CARROT: return 3;
             case GOLDEN_CARROT: return 8;
             case MELON_SLICE: return 2;
+            case SALMON_RAW: return 2;
+            case SALMON_COOKED: return 7;
+            case PUFFERFISH: return 1;
         }
         return 0;
     }

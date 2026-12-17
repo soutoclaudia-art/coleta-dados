@@ -19,7 +19,7 @@ public final class Mesher {
     private final int[] full = new int[RR];
     private static final int QN = 1 << 19, QM = QN - 1;
     private final int[] queue = new int[QN];
-    private final float[] bx = new float[24];
+    private final float[] bx = new float[64];
 
     private Chunk c;
 
@@ -67,7 +67,7 @@ public final class Mesher {
                         int dst = (y * R + z + bz0) * R + bx0;
                         System.arraycopy(n.b, src + sx0, ids, dst + sx0, sx1 - sx0);
                         for (int x = sx0; x < sx1; x++) {
-                            int id = n.b[src + x];
+                            int id = n.b[src + x] & 255;
                             if (id != 0 && Blocks.EMIT[id] + (id == Blocks.FURNACE ? 1 : 0) > 0) {
                                 int e = Blocks.emit(id, n.m[src + x] & 255);
                                 if (e > 0) {
@@ -86,7 +86,7 @@ public final class Mesher {
                 boolean fullRun = true;
                 for (int y = y1; y >= 0; y--) {
                     int i = ri(x, y, z);
-                    int cost = Blocks.LIGHT_COST[ids[i]];
+                    int cost = Blocks.LIGHT_COST[ids[i] & 255];
                     if (cost >= 15) l = 0;
                     else if (cost > 0) l = Math.max(0, l - cost);
                     if (fullRun) {
@@ -144,7 +144,7 @@ public final class Mesher {
                 int nx = x + DIR[f][0], ny = y + DIR[f][1], nz = z + DIR[f][2];
                 if (nx < 0 || nz < 0 || nx >= R || nz >= R || ny < 0 || ny > yTopTmp) continue;
                 int n = ri(nx, ny, nz);
-                int cost = Blocks.LIGHT_COST[ids[n]];
+                int cost = Blocks.LIGHT_COST[ids[n] & 255];
                 if (cost >= 15) continue;
                 int nl = l - 1 - cost;
                 if (nl > L[n]) {
@@ -181,7 +181,7 @@ public final class Mesher {
     private int at(int x, int y, int z) {
         if (y < 0) return Blocks.BEDROCK;
         if (y >= H) return Blocks.AIR;
-        return ids[ri(x + M, y, z + M)];
+        return ids[ri(x + M, y, z + M)] & 255;
     }
 
     // ---------------------------------------------------------------- malha
@@ -226,6 +226,15 @@ public final class Mesher {
                         continue;
                     }
                     int meta = c.meta(x, y, z);
+                    if (Blocks.isStainedGlass(b)) {
+                        float lt = lightAt(x, y, z);
+                        for (int f = 0; f < 6; f++) {
+                            int n = at(x + DIR[f][0], y + DIR[f][1], z + DIR[f][2]);
+                            if (n == b || Blocks.OPAQUE[n]) continue;
+                            emitTrans(f, x, y, z, Blocks.SIDE[b], lightAt(x + DIR[f][0], y + DIR[f][1], z + DIR[f][2]));
+                        }
+                        continue;
+                    }
                     int shape = Blocks.SHAPE[b];
                     if (shape == Blocks.S_CUBE) cube(b, meta, x, y, z);
                     else if (shape == Blocks.S_CROSS) cross(b, meta, x, y, z);
@@ -276,9 +285,14 @@ public final class Mesher {
     }
 
     private void shaped(int b, int meta, int x, int y, int z, int shape) {
+        if (shape == Blocks.S_RAIL && meta >= 6) {
+            ramp(b, meta, x, y, z);
+            return;
+        }
         int n = shape == Blocks.S_TORCH ? torchBox() : Shapes.boxes(b, meta, bx);
         float own = lightAt(x, y, z);
-        boolean emis = b == Blocks.TORCH;
+        boolean emis = b == Blocks.TORCH || b == Blocks.LANTERN;
+        if (b == Blocks.FLOWER_POT && meta > 0) potPlant(meta, x, y, z, own);
         for (int i = 0; i < n; i += 6) {
             float x0 = bx[i], y0 = bx[i + 1], z0 = bx[i + 2], x1 = bx[i + 3], y1 = bx[i + 4], z1 = bx[i + 5];
             for (int f = 0; f < 6; f++) {
@@ -293,9 +307,11 @@ public final class Mesher {
                 int tile;
                 if (b == Blocks.DOOR) tile = (meta & 8) != 0 ? Tex.DOOR_TOP : Tex.DOOR_BOTTOM;
                 else if (b == Blocks.SIGN) tile = i > 0 && f >= 2 ? Tex.SIGN_FACE : Tex.PLANKS;
-                else if (b == Blocks.RAIL) tile = Tex.RAIL_NS + Math.min(5, meta & 7);
+                else if (b == Blocks.RAIL) tile = Tex.RAIL_NS + Math.min(5, meta & 15);
                 else if (b == Blocks.POWERED_RAIL) tile = Tex.PRAIL_NS + (meta & 1);
                 else if (b == Blocks.BREWING_STAND) tile = i == 0 ? (f == 0 ? Tex.BREW_TOP : Tex.BREW_SIDE) : Tex.BREW_ROD;
+                else if (b == Blocks.FLOWER_POT) tile = f == 0 ? Tex.POT_SOIL : Tex.POT;
+                else if (b == Blocks.LANTERN) tile = i > 0 || f <= 1 ? Tex.ANVIL : Tex.LANTERN;
                 else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
                 ensureOp();
                 opN = quad(op, opN, f, x, y, z, x0, y0, z0, x1, y1, z1, tile, emis ? 2f : SHADE[f], lt);
@@ -363,6 +379,60 @@ public final class Mesher {
             float[] n = new float[op.length * 2];
             System.arraycopy(op, 0, n, 0, opN);
             op = n;
+        }
+    }
+
+    /** Face semitransparente (vidro colorido): vai para a mesma passada da agua. */
+    private void emitTrans(int f, int x, int y, int z, int tile, float lt) {
+        if (waN + 4 * FLOATS > wa.length) {
+            float[] n = new float[wa.length * 2];
+            System.arraycopy(wa, 0, n, 0, waN);
+            wa = n;
+        }
+        waN = quad(wa, waN, f, x, y, z, 0, 0, 0, 1, 1, 1, tile, SHADE[f], lt);
+    }
+
+    /** Trilho em rampa: sobe 1 bloco para o lado (meta - 6), na ordem 0 +Z, 1 +X, 2 -Z, 3 -X. */
+    private void ramp(int b, int meta, int x, int y, int z) {
+        int r = (meta - 6) & 3;
+        int tile = (b == Blocks.POWERED_RAIL ? Tex.PRAIL_NS : Tex.RAIL_NS) + (r & 1);
+        float tu = (tile % Tex.PER_ROW) * Tex.INV, tv = (tile / Tex.PER_ROW) * Tex.INV;
+        float lt = Math.max(lightAt(x, y, z), lightAt(x, y + 1, z));
+        float[] cx = {0, 1, 1, 0}, cz = {0, 0, 1, 1};
+        for (int pass = 0; pass < 2; pass++) {
+            ensureOp();
+            for (int k = 0; k < 4; k++) {
+                int i = pass == 0 ? k : 3 - k;
+                float h;
+                if (r == 0) h = cz[i];
+                else if (r == 1) h = cx[i];
+                else if (r == 2) h = 1 - cz[i];
+                else h = 1 - cx[i];
+                float u = Math.max(EPS * 16, Math.min(1 - EPS * 16, cx[i])), v = Math.max(EPS * 16, Math.min(1 - EPS * 16, cz[i]));
+                opN = vtx(op, opN, x + cx[i], y + 0.0625f + h, z + cz[i], tu + u * Tex.INV, tv + v * Tex.INV, 1f, lt);
+            }
+        }
+    }
+
+    /** Flor (ou muda/cacto) plantada no vaso: cruz pequena em cima da terra. */
+    private void potPlant(int meta, int x, int y, int z, float lt) {
+        int[] tiles = {0, Tex.FLOWER_RED, Tex.FLOWER_YELLOW, Tex.FLOWER_BLUE, Tex.SAPLING, Tex.CACTUS_SIDE};
+        int tile = tiles[Math.min(tiles.length - 1, meta)];
+        float u0 = (tile % Tex.PER_ROW) * Tex.INV + EPS, v0 = (tile / Tex.PER_ROW) * Tex.INV + EPS;
+        float u1 = u0 + Tex.INV - 2 * EPS, v1 = v0 + Tex.INV - 2 * EPS;
+        float a = 0.28f, bb = 0.72f, y0 = y + 0.3f, y1 = y + 0.95f;
+        float[][] diag = {{a, a, bb, bb}, {a, bb, bb, a}};
+        for (int d = 0; d < 2; d++) {
+            float x0 = x + diag[d][0], z0 = z + diag[d][1], x1 = x + diag[d][2], z1 = z + diag[d][3];
+            for (int side = 0; side < 2; side++) {
+                ensureOp();
+                float ax = side == 0 ? x0 : x1, az = side == 0 ? z0 : z1;
+                float cx = side == 0 ? x1 : x0, cz = side == 0 ? z1 : z0;
+                opN = vtx(op, opN, ax, y0, az, u0, v1, 0.85f, lt);
+                opN = vtx(op, opN, ax, y1, az, u0, v0, 0.85f, lt);
+                opN = vtx(op, opN, cx, y1, cz, u1, v0, 0.85f, lt);
+                opN = vtx(op, opN, cx, y0, cz, u1, v1, 0.85f, lt);
+            }
         }
     }
 

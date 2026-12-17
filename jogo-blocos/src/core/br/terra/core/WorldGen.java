@@ -125,7 +125,11 @@ public final class WorldGen {
                 int h = hm[(lz + 2) * 20 + lx + 2];
                 int top, fill;
                 int bi = biome(wx, wz);
-                if (h < SEA && bi == SWAMP) {
+                if (h < SEA && Noise.hash2(seed ^ 0xC1A7L, wx >> 2, wz >> 2) < 0.14) {
+                    // 3.0: manchas de argila no fundo de rios, lagos e pantanos
+                    top = Blocks.CLAY;
+                    fill = Blocks.CLAY;
+                } else if (h < SEA && bi == SWAMP) {
                     top = Blocks.DIRT;
                     fill = Blocks.DIRT;
                 } else if (h < SEA) {

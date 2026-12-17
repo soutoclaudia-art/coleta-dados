@@ -1364,7 +1364,7 @@ public final class Renderer {
 
     private final float[] walk = new float[2];
 
-    private final float[] obox = new float[24];
+    private final float[] obox = new float[64];
 
     private int outline(Game g, int n, double cx, double cy, double cz) {
         float e = 0.004f;

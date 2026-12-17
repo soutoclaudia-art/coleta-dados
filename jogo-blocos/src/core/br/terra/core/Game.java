@@ -17,7 +17,7 @@ public final class Game {
     public static final float DAY_LENGTH = 600f; // segundos por ciclo dia+noite
     public static final float EYE = 1.62f;
     public static final int CREATIVE = 0, SURVIVAL = 1, PARKOUR = 2;
-    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3, UI_TRADE = 4, UI_ENCHANT = 5, UI_SIGN = 6, UI_BREW = 7;
+    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3, UI_TRADE = 4, UI_ENCHANT = 5, UI_SIGN = 6, UI_BREW = 7, UI_ANVIL = 8;
 
     /** Morador com quem o jogador esta negociando. */
     public Mob tradeMob;
@@ -886,6 +886,7 @@ public final class Game {
             case Blocks.LAVA: return 0;
             case Blocks.SPAWNER: return 0;
             case Blocks.GLASS: return 0;
+            case Blocks.CLAY: return Items.CLAY_BALL;
             case Blocks.WATER: return 0;
             case Blocks.BEDROCK: return 0;
             case Blocks.GRAVEL: return rnd.nextFloat() < 0.12f ? Items.FLINT : Blocks.GRAVEL;
@@ -931,8 +932,10 @@ public final class Game {
             spawnDrop(Items.MELON_SLICE, 3 + rnd.nextInt(5), 0, cx, cy, cz);
             return;
         }
-        // cobre solta 2 a 4 pepitas, como no genero
-        spawnDrop(dropOf(b, meta), b == Blocks.COPPER_ORE ? 2 + rnd.nextInt(3) : 1, 0, cx, cy, cz);
+        if (Blocks.isStainedGlass(b)) return;
+        if (b == Blocks.FLOWER_POT && meta > 0) spawnDrop(POT_PLANTS[Math.min(POT_PLANTS.length - 1, meta)], 1, 0, cx, cy, cz);
+        // cobre solta 2 a 4 pepitas, como no genero; argila solta 4 bolas
+        spawnDrop(dropOf(b, meta), b == Blocks.COPPER_ORE ? 2 + rnd.nextInt(3) : b == Blocks.CLAY ? 4 : 1, 0, cx, cy, cz);
     }
 
     /** Remove o bloco do mundo (com efeitos: conteudo, apoio, gravidade, agua). */
@@ -961,6 +964,7 @@ public final class Game {
             world.set(x, y, z, Blocks.WATER);
         neighborsChanged(x, y, z, drops);
         if (Blocks.isRail(b)) refreshRailsAround(x, y, z);
+        refreshFencesAround(x, y, z);
     }
 
     /** Depois de remover um bloco: o que dependia dele cai ou se solta. */
@@ -1117,6 +1121,14 @@ public final class Game {
             this.food = Math.min(20, this.food + foodV);
             if (held == Items.GOLDEN_APPLE) p.health = Math.min(p.maxHealth, p.health + 8);
             inv.takeOne(selected);
+            if (held == Items.PUFFERFISH) {
+                // baiacu faz mal: perde vida e fica lento um tempo
+                p.health = Math.max(1, p.health - 4);
+                p.slowTime = Math.max(p.slowTime, 8);
+                sfx(Audio.HURT);
+                say("Ui! Baiacu faz mal...");
+                return;
+            }
             if (held == Items.BUCKET_MILK) {
                 p.slowTime = 0;
                 if (inv.id[selected] == 0) {
@@ -1540,6 +1552,23 @@ public final class Game {
             case Blocks.S_STAIRS:
                 meta = f;
                 break;
+            case Blocks.S_FENCE:
+                meta = fenceMeta(x, y, z);
+                break;
+            case Blocks.S_GATE:
+                meta = f & 1;
+                break;
+            case Blocks.S_ANVIL:
+                meta = (f & 1) ^ 1;
+                break;
+            case Blocks.S_CARPET:
+            case Blocks.S_POT:
+            case Blocks.S_LANTERN:
+                if (!Blocks.SOLID[below]) {
+                    say("Precisa de chão firme embaixo");
+                    return;
+                }
+                break;
             case Blocks.S_RAIL:
                 if (!Blocks.SOLID[below] || Blocks.SHAPE[below] == Blocks.S_RAIL) {
                     say("O trilho precisa de chão firme");
@@ -1554,6 +1583,7 @@ public final class Game {
         if (held == Blocks.FURNACE || held == Blocks.CHEST) containers.put(key(x, y, z), new Container(held, x, y, z));
         if (held == Blocks.SAPLING) crops.add(key(x, y, z));
         if (Blocks.isRail(held)) refreshRailsAround(x, y, z);
+        refreshFencesAround(x, y, z);
         if (held == Blocks.LAVA || held == Blocks.WATER) lavaMeetsWater(x, y, z);
         if (held == Blocks.SIGN) {
             signX = x;
@@ -1603,6 +1633,32 @@ public final class Game {
                 sfx(Audio.DOOR);
                 return true;
             }
+            case Blocks.FENCE_GATE:
+                world.setMeta(hit.x, hit.y, hit.z, hit.meta ^ 4);
+                sfx(Audio.DOOR);
+                return true;
+            case Blocks.FLOWER_POT: {
+                int held = selectedItem();
+                if (hit.meta > 0) {
+                    spawnDrop(POT_PLANTS[Math.min(POT_PLANTS.length - 1, hit.meta)], 1, 0, hit.x + 0.5, hit.y + 0.6, hit.z + 0.5);
+                    world.setMeta(hit.x, hit.y, hit.z, 0);
+                    sfx(Audio.PICKUP);
+                    return true;
+                }
+                for (int k = 1; k < POT_PLANTS.length; k++)
+                    if (POT_PLANTS[k] == held) {
+                        world.setMeta(hit.x, hit.y, hit.z, k);
+                        if (!creative) inv.takeOne(selected);
+                        sfx(Audio.PLACE);
+                        return true;
+                    }
+                say("Segure uma flor, muda ou cacto para plantar no vaso");
+                return true;
+            }
+            case Blocks.ANVIL:
+                openUi = UI_ANVIL;
+                sfx(Audio.CLICK);
+                return true;
             case Blocks.BREWING_STAND:
                 openUi = UI_BREW;
                 sfx(Audio.CLICK);
@@ -2046,6 +2102,14 @@ public final class Game {
 
     /** Solta um item no chao ja pronto para pegar (testes). */
     /** Testes 2.9. */
+    /** Testes 3.0: coloca um bloco com as mesmas atualizacoes de vizinhos do jogo. */
+    public void placeTest(int x, int y, int z, int b, int meta) {
+        if (b == Blocks.FENCE) meta = fenceMeta(x, y, z);
+        world.set(x, y, z, b, meta);
+        if (Blocks.isRail(b)) refreshRailsAround(x, y, z);
+        refreshFencesAround(x, y, z);
+    }
+
     public void placeRailTest(int x, int y, int z, int b) {
         world.set(x, y, z, b, railMetaFor(x, y, z, b, 1));
         refreshRailsAround(x, y, z);
@@ -2313,10 +2377,11 @@ public final class Game {
         if (p.fishing) {
             p.fishing = false;
             if (p.fishBite > 0) {
-                float r = rnd.nextFloat();
-                int item = r < 0.8f ? Items.FISH_RAW : r < 0.9f ? Items.LEATHER : r < 0.97f ? Items.FEATHER : Items.GOLD_BAR;
+                int item = fishCatch(rnd.nextFloat());
                 if (inv.add(item, 1) > 0) spawnDrop(item, 1, 0, p.x, p.y + 1, p.z);
-                say("Pegou: " + Items.name(item));
+                boolean treasure = isTreasure(item);
+                say((treasure ? "Tesouro! " : "Pegou: ") + Items.name(item));
+                if (treasure) addXp(5);
                 sfx(Audio.SPLASH);
                 addXp(3);
             } else say("Recolheu a linha");
@@ -2336,6 +2401,7 @@ public final class Game {
                 p.bobZ = bz + 0.5;
                 p.fishWait = 4 + rnd.nextFloat() * 10;
                 p.fishBite = 0;
+                p.fishAng = rnd.nextFloat() * 6.283f;
                 sfx(Audio.SPLASH);
                 say("Espere o peixe morder...");
                 return;
@@ -2343,6 +2409,26 @@ public final class Game {
             if (Blocks.SOLID[b]) break;
         }
         say("Mire na água");
+    }
+
+    /** Sorteio da pesca: peixes, um pouco de lixo e tesouros raros. */
+    public static int fishCatch(float r) {
+        if (r < 0.55f) return Items.FISH_RAW;
+        if (r < 0.75f) return Items.SALMON_RAW;
+        if (r < 0.83f) return Items.PUFFERFISH;
+        if (r < 0.86f) return Items.LEATHER;
+        if (r < 0.89f) return Items.STICK;
+        if (r < 0.91f) return Items.BONE;
+        if (r < 0.93f) return Items.STRING;
+        if (r < 0.95f) return Items.SADDLE;
+        if (r < 0.97f) return Items.BOW;
+        if (r < 0.985f) return Items.EMERALD;
+        if (r < 0.995f) return Items.GOLD_BAR;
+        return Items.DIAMOND;
+    }
+
+    public static boolean isTreasure(int item) {
+        return item == Items.SADDLE || item == Items.BOW || item == Items.EMERALD || item == Items.GOLD_BAR || item == Items.DIAMOND;
     }
 
     private void fishTick(float dt) {
@@ -2361,6 +2447,20 @@ public final class Game {
             return;
         }
         p.fishWait -= dt * (raining ? 1.4f : 1f);
+        // o peixe chegando: rastro de bolhas na agua indo ate a boia
+        if (p.fishWait < 1.6f && particlesOn && rnd.nextFloat() < 0.6f && particles.size() < 300) {
+            double dist = p.fishWait * 2.2;
+            Particle q = new Particle();
+            q.x = p.bobX + Math.cos(p.fishAng) * dist + (rnd.nextFloat() - 0.5f) * 0.2f;
+            q.z = p.bobZ + Math.sin(p.fishAng) * dist + (rnd.nextFloat() - 0.5f) * 0.2f;
+            q.y = p.bobY + 0.05;
+            q.vy = 0.6f;
+            q.life = 0.35f;
+            q.size = 0.07f;
+            q.tile = Tex.WATER;
+            q.smoke = true;
+            particles.add(q);
+        }
         if (p.fishWait <= 0) {
             p.fishBite = 1.3f;
             sfx(Audio.SPLASH);
@@ -3283,10 +3383,17 @@ public final class Game {
 
     /** Forma do trilho conforme os trilhos vizinhos (curva so no trilho comum). */
     public int railMetaFor(int x, int y, int z, int b, int fallback) {
+        // rampa: ha trilho um bloco acima, logo ao lado (meta 6 + lado que sobe)
+        for (int d = 0; d < 4; d++) {
+            int ax = x + D4[d][0], az = z + D4[d][1];
+            if (Blocks.isRail(world.get(ax, y + 1, az)) && !Blocks.isRail(world.get(ax, y, az))
+                    && !Blocks.SOLID[world.get(x, y + 1, z)]) return 6 + d;
+        }
         boolean[] c = new boolean[4];
         int n = 0;
         for (int d = 0; d < 4; d++) {
-            c[d] = Blocks.isRail(world.get(x + D4[d][0], y, z + D4[d][1]));
+            int ax = x + D4[d][0], az = z + D4[d][1];
+            c[d] = Blocks.isRail(world.get(ax, y, az)) || rampUpTo(ax, y - 1, az, d);
             if (c[d]) n++;
         }
         if (n == 0) return fallback;
@@ -3304,16 +3411,101 @@ public final class Game {
         return fallback <= 1 ? fallback : 0;
     }
 
-    /** Recalcula a forma do trilho em (x,y,z) e dos trilhos ao redor. */
-    private void refreshRailsAround(int x, int y, int z) {
+    // ---------------------------------------------------------------- 3.0: cercas, vaso, bigorna
+    /** Plantas do vaso por meta (0 = vazio). */
+    public static final int[] POT_PLANTS = {0, Blocks.FLOWER_RED, Blocks.FLOWER_YELLOW, Blocks.FLOWER_BLUE, Blocks.SAPLING, Blocks.CACTUS};
+
+    /** Ligacoes da cerca (bit d = vizinho no lado d). */
+    public int fenceMeta(int x, int y, int z) {
+        int m = 0;
+        for (int d = 0; d < 4; d++)
+            if (Blocks.fenceLinks(world.get(x + D4[d][0], y, z + D4[d][1]))) m |= 1 << d;
+        return m;
+    }
+
+    private void refreshFencesAround(int x, int y, int z) {
         for (int k = -1; k < 4; k++) {
             int ax = k < 0 ? x : x + D4[k][0], az = k < 0 ? z : z + D4[k][1];
-            int rb = world.get(ax, y, az);
-            if (!Blocks.isRail(rb)) continue;
-            int cur = world.meta(ax, y, az) & 7;
-            int nm = railMetaFor(ax, y, az, rb, cur <= 1 ? cur : 0);
-            if (nm != cur) world.setMeta(ax, y, az, nm);
+            if (world.get(ax, y, az) != Blocks.FENCE) continue;
+            int nm = fenceMeta(ax, y, az);
+            if (nm != world.meta(ax, y, az)) world.setMeta(ax, y, az, nm);
         }
+    }
+
+    /** Material que conserta o item na bigorna (0 = nao conserta). */
+    public static int repairMaterial(int id) {
+        if (Items.isCopperTool(id) || Items.isCopperArmor(id)) return Items.COPPER_BAR;
+        if (Items.isGold(id)) return Items.GOLD_BAR;
+        if (id >= Items.TOOL_BASE && id <= Items.TOOL_LAST) {
+            int tier = Items.toolTier(id);
+            return tier == 1 ? Blocks.PLANKS : tier == 2 ? Blocks.COBBLE : tier == 3 ? Items.IRON_BAR : Items.DIAMOND;
+        }
+        if (id >= Items.ARMOR_BASE && id <= Items.ARMOR_LAST) {
+            int mat = (id - Items.ARMOR_BASE) / 4;
+            return mat == 0 ? Items.LEATHER : mat == 1 ? Items.IRON_BAR : Items.DIAMOND;
+        }
+        switch (id) {
+            case Items.BOW: case Items.FISHING_ROD: return Items.STRING;
+            case Items.SHEARS: return Items.IRON_BAR;
+            case Items.SHIELD: case Items.HOE: return Blocks.PLANKS;
+        }
+        return 0;
+    }
+
+    /** Unidades de material para consertar: cada uma devolve 1/4 da durabilidade. */
+    public int repairUnits(int slot) {
+        int id = inv.id[slot], max = Items.maxDurability(id);
+        if (max <= 0) return 0;
+        return (int) Math.ceil(inv.wearOf(slot) * 4.0 / max);
+    }
+
+    /** Espacos da mochila (e armadura vestida) com itens gastos que a bigorna conserta. */
+    public int[] anvilSlots() {
+        int[] tmp = new int[inv.size()];
+        int n = 0;
+        for (int i = 0; i < inv.size(); i++)
+            if (inv.id[i] != 0 && repairMaterial(inv.id[i]) != 0 && inv.wearOf(i) > 0) tmp[n++] = i;
+        int[] r = new int[n];
+        System.arraycopy(tmp, 0, r, 0, n);
+        return r;
+    }
+
+    public static final int ANVIL_LEVELS = 1;
+
+    /** Conserta na bigorna; devolve null ou a mensagem de erro. */
+    public String anvilRepair(int slot) {
+        int id = inv.id[slot], mat = repairMaterial(id);
+        if (id == 0 || mat == 0 || inv.wearOf(slot) == 0) return "Nada para consertar";
+        int units = repairUnits(slot), have = creative ? units : inv.total(mat);
+        if (have <= 0) return "Falta " + Items.name(mat);
+        if (!creative && xpLevel() < ANVIL_LEVELS) return "Precisa de " + ANVIL_LEVELS + " nível de experiência";
+        int use = Math.min(units, have);
+        int max = Items.maxDurability(id);
+        inv.setWear(slot, Math.max(0, inv.wearOf(slot) - (int) Math.ceil(use * max / 4.0)));
+        if (!creative) {
+            inv.remove(mat, use);
+            spendLevels(ANVIL_LEVELS);
+        }
+        sfx(Audio.CRAFT);
+        return null;
+    }
+
+    /** Recalcula a forma do trilho em (x,y,z) e dos trilhos ao redor. */
+    private void refreshRailsAround(int x, int y, int z) {
+        for (int dy = -1; dy <= 1; dy++)
+            for (int k = -1; k < 4; k++) {
+                int ax = k < 0 ? x : x + D4[k][0], az = k < 0 ? z : z + D4[k][1], ay = y + dy;
+                int rb = world.get(ax, ay, az);
+                if (!Blocks.isRail(rb)) continue;
+                int cur = world.meta(ax, ay, az) & 15;
+                int nm = railMetaFor(ax, ay, az, rb, cur <= 1 ? cur : (cur >= 6 ? (cur - 6) & 1 : 0));
+                if (nm != cur) world.setMeta(ax, ay, az, nm);
+            }
+    }
+
+    /** Ha uma rampa em (x,y,z) que sobe para o lado oposto de d (ou seja, chega ao bloco de onde se olha na direcao d)? */
+    private boolean rampUpTo(int x, int y, int z, int d) {
+        return Blocks.isRail(world.get(x, y, z)) && (world.meta(x, y, z) & 15) == 6 + ((d + 2) & 3);
     }
 
     /** Jogador empurra o vagonete na direcao do trilho. */
@@ -3322,7 +3514,9 @@ public final class Game {
         double ax = -Math.sin(p.yaw) * c.moveF, az = -Math.cos(p.yaw) * c.moveF;
         double old = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
         int bx = (int) Math.floor(b.x), by = (int) Math.floor(b.y + 0.1), bz = (int) Math.floor(b.z);
-        int rm = Blocks.isRail(world.get(bx, by, bz)) ? world.meta(bx, by, bz) & 7 : -1;
+        if (!Blocks.isRail(world.get(bx, by, bz)) && Blocks.isRail(world.get(bx, by - 1, bz))) by--;
+        int rm = Blocks.isRail(world.get(bx, by, bz)) ? world.meta(bx, by, bz) & 15 : -1;
+        if (rm >= 6) rm = (rm - 6) & 1;
         if (rm == 0) b.vz += az * 7 * dt;
         else if (rm == 1) b.vx += ax * 7 * dt;
         else if (old > 0.1) {
@@ -3347,6 +3541,10 @@ public final class Game {
         }
         int bx = (int) Math.floor(m.x), by = (int) Math.floor(m.y + 0.1), bz = (int) Math.floor(m.z);
         int rb = world.get(bx, by, bz);
+        if (!Blocks.isRail(rb) && Blocks.isRail(world.get(bx, by - 1, bz)) && (world.meta(bx, by - 1, bz) & 15) >= 6) {
+            by--;
+            rb = world.get(bx, by, bz);
+        }
         m.vy -= 26 * dt;
         if (!Blocks.isRail(rb)) {
             m.vx *= Math.max(0, 1 - dt * 4);
@@ -3356,8 +3554,10 @@ public final class Game {
         }
         // saiu da curva em que ja virou: libera para a proxima passagem
         if ((int) m.homeX != bx || (int) m.homeZ != bz || (int) m.homeY != by) m.homeY = -999;
-        int meta = world.meta(bx, by, bz) & 7;
-        if (rb == Blocks.POWERED_RAIL) meta &= 1;
+        int meta = world.meta(bx, by, bz) & 15;
+        int ramp = meta >= 6 ? (meta - 6) & 3 : -1;
+        if (ramp >= 0) meta = ramp & 1;
+        else if (rb == Blocks.POWERED_RAIL) meta &= 1;
         else if (meta > 5) meta = 0;
         double sp = Math.sqrt(m.vx * m.vx + m.vz * m.vz);
         double cx = bx + 0.5, cz = bz + 0.5;
@@ -3391,11 +3591,23 @@ public final class Game {
         }
         if (rb == Blocks.POWERED_RAIL && sp > 0.05) sp = Math.min(9, sp + 10 * dt);
         else sp *= Math.max(0, 1 - 0.3 * dt);
+        // rampa: subindo perde velocidade (e volta se parar), descendo ganha
+        if (ramp >= 0) {
+            if (d == ramp) {
+                sp -= 9 * dt;
+                if (sp < 0.3) {
+                    d = (d + 2) & 3;
+                    sp = 0.3;
+                }
+            } else if (d == ((ramp + 2) & 3)) sp = Math.min(12, sp + 9 * dt);
+        }
         if (sp < 0.04) sp = 0;
         // fim da linha: para no centro do ultimo trilho
         int nx = bx + D4[d][0], nz = bz + D4[d][1];
         double past = (d == 0 || d == 2) ? (m.z - cz) * D4[d][1] : (m.x - cx) * D4[d][0];
-        if (sp > 0 && past >= 0 && !Blocks.isRail(world.get(nx, by, nz)) && meta <= 1) {
+        boolean next = Blocks.isRail(world.get(nx, by, nz)) || rampUpTo(nx, by - 1, nz, d)
+                || (ramp >= 0 && d == ramp && Blocks.isRail(world.get(nx, by + 1, nz)));
+        if (sp > 0 && past >= 0 && !next && meta <= 1) {
             sp = 0;
             m.x = cx;
             m.z = cz;
@@ -3403,6 +3615,19 @@ public final class Game {
         m.vx = D4[d][0] * sp;
         m.vz = D4[d][1] * sp;
         if (sp > 0.1) m.yaw = (float) Math.atan2(-m.vx, -m.vz);
+        if (ramp >= 0) {
+            // na rampa o vagonete segue a inclinacao, sem colidir com o bloco de apoio
+            m.x += m.vx * dt;
+            m.z += m.vz * dt;
+            double t;
+            if (ramp == 0) t = m.z - bz;
+            else if (ramp == 1) t = m.x - bx;
+            else if (ramp == 2) t = 1 - (m.z - bz);
+            else t = 1 - (m.x - bx);
+            m.y = by + Math.max(0, Math.min(1, t)) + 0.05;
+            m.vy = 0;
+            return false;
+        }
         m.move(world, m.vx * dt, m.vy * dt, m.vz * dt);
         if (m.hitH) {
             m.vx = m.vz = 0;

@@ -290,6 +290,7 @@ public final class Harness {
         tests26(g2, data);
         tests27(g2);
         tests29(g2);
+        tests30(g2);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -1053,6 +1054,121 @@ public final class Harness {
                 if (g.hitsNeeded(sb, h) > g.hitsNeeded(Blocks.STONE, h)) soft = false;
         expect(soft && g.hitsNeeded(Blocks.SAND, 0) == 2 && g.hitsNeeded(Blocks.SAND, Items.tool(0, 3)) == 1,
                 "areia e terra quebram mais rápido que pedra");
+    }
+
+    static void tests30(Game g) throws Exception {
+        System.out.println("--- novidades 3.0 ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y);
+        int ty = Math.min(gy + 16, Chunk.H - 12);
+        for (int x = px - 10; x <= px + 16; x++)
+            for (int z = pz - 10; z <= pz + 14; z++) {
+                w.set(x, ty - 1, z, Blocks.GRASS);
+                for (int y = ty; y <= ty + 7; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz - 6.5; g.p.vx = g.p.vy = g.p.vz = 0;
+        run(3);
+        // ids acima de 127 sobrevivem no chunk
+        w.set(px, ty + 5, pz, Blocks.ANVIL);
+        expect(w.get(px, ty + 5, pz) == Blocks.ANVIL && Items.isBlock(Blocks.ANVIL) && !Items.isBlock(Items.CLAY_BALL)
+                && Items.valid(Items.PUFFERFISH) && Items.valid(Blocks.CARPET + 3), "ids novos de bloco e item");
+        w.set(px, ty + 5, pz, Blocks.AIR);
+        // cerca liga com vizinhos e tem 1,5 de altura
+        for (int k = 0; k < 3; k++) g.placeTest(px + k, ty, pz, Blocks.FENCE, 0);
+        g.placeTest(px + 1, ty, pz + 1, Blocks.STONE, 0);
+        int fm = w.meta(px + 1, ty, pz);
+        expect((fm & 2) != 0 && (fm & 8) != 0 && (fm & 1) != 0 && (fm & 4) == 0, "cerca liga nas cercas e no bloco ao lado");
+        float[] bx = new float[64];
+        int n = Shapes.collision(Blocks.FENCE, fm, bx);
+        expect(n >= 6 && bx[4] > 1.4f, "cerca tem 1,5 de altura (animais não pulam)");
+        // portao abre e fecha
+        g.placeTest(px + 3, ty, pz, Blocks.FENCE_GATE, 0);
+        expect(Shapes.collision(Blocks.FENCE_GATE, 0, bx) > 0 && Shapes.collision(Blocks.FENCE_GATE, 4, bx) == 0,
+                "portão bloqueia fechado e libera aberto");
+        expect((w.meta(px + 2, ty, pz) & 2) != 0, "cerca liga no portão");
+        // receitas e fornalha
+        boolean fe = false, ga = false, sg = false, tc = false, cp = false, an = false, br = false, bk = false, ln = false, pt = false;
+        for (Recipes.Recipe r : Recipes.ALL) {
+            if (r.out == Blocks.FENCE) fe = true;
+            if (r.out == Blocks.FENCE_GATE) ga = true;
+            if (r.out == Blocks.GLASS_C + 1) sg = true;
+            if (r.out == Blocks.TERRA_C + 5) tc = true;
+            if (r.out == Blocks.CARPET + 7) cp = true;
+            if (r.out == Blocks.ANVIL) an = true;
+            if (r.out == Blocks.BRICK && r.in[0] == Items.BRICK_ITEM) br = true;
+            if (r.out == Blocks.BOOKSHELF) bk = true;
+            if (r.out == Blocks.LANTERN) ln = true;
+            if (r.out == Blocks.FLOWER_POT) pt = true;
+        }
+        expect(fe && ga && sg && tc && cp && an && br && bk && ln && pt, "receitas de construção");
+        expect(Container.smelt(Items.CLAY_BALL) == Items.BRICK_ITEM && Container.smelt(Blocks.CLAY) == Blocks.TERRACOTTA
+                && Container.smelt(Items.SALMON_RAW) == Items.SALMON_COOKED, "fornalha: argila, terracota e salmão");
+        expect(g.dropOfTest(Blocks.CLAY) == Items.CLAY_BALL, "argila solta bolas de argila");
+        // bigorna conserta com material + 1 nivel
+        g.inv.clear();
+        int pick = Items.tool(0, 3);
+        g.inv.add(pick, 1, Items.maxDurability(pick) / 2);
+        g.inv.add(Items.IRON_BAR, 5);
+        g.p.xp = 200;
+        int lv = g.xpLevel();
+        int[] sl = g.anvilSlots();
+        expect(sl.length == 1, "bigorna lista o item gasto");
+        String err = g.anvilRepair(sl[0]);
+        expect(err == null && g.inv.wearOf(sl[0]) == 0 && g.inv.total(Items.IRON_BAR) == 3 && g.xpLevel() == lv - 1,
+                "bigorna conserta (2 barras + 1 nível)");
+        g.inv.clear();
+        // pescaria
+        expect(Game.fishCatch(0.1f) == Items.FISH_RAW && Game.fishCatch(0.6f) == Items.SALMON_RAW
+                && Game.fishCatch(0.8f) == Items.PUFFERFISH && Game.isTreasure(Game.fishCatch(0.999f))
+                && !Game.isTreasure(Game.fishCatch(0.5f)), "pescaria: salmão, baiacu e tesouros");
+        // rampa: trilho sobe um bloco e o vagonete sobe e desce
+        int rz = pz + 4;
+        for (int k = 0; k <= 4; k++) g.placeTest(px + k, ty, rz, Blocks.RAIL, 1);
+        g.placeTest(px + 5, ty, rz, Blocks.STONE, 0);
+        g.placeTest(px + 6, ty, rz, Blocks.STONE, 0);
+        g.placeTest(px + 5, ty + 1, rz, Blocks.RAIL, 1);
+        g.placeTest(px + 6, ty + 1, rz, Blocks.RAIL, 1);
+        expect((w.meta(px + 4, ty, rz) & 15) == 7, "trilho vira rampa subindo para +X (meta " + (w.meta(px + 4, ty, rz) & 15) + ")");
+        Mob cart = new Mob(Mob.MINECART, px + 0.5, ty + 0.05, rz + 0.5);
+        g.mobs.add(cart);
+        cart.vx = 8;
+        double maxY = 0;
+        for (int i = 0; i < 200; i++) { run(1); maxY = Math.max(maxY, cart.y); }
+        System.out.println("   vagonete: x=" + String.format("%.2f y=%.2f", cart.x - px, cart.y - ty));
+        expect(maxY > ty + 0.95, "vagonete sobe a rampa");
+        // descida: solta no alto indo para -X
+        cart.x = px + 6.5; cart.y = ty + 1.05; cart.z = rz + 0.5; cart.vx = -2; cart.vz = 0;
+        double vmax = 0;
+        for (int i = 0; i < 150; i++) { run(1); vmax = Math.max(vmax, Math.abs(cart.vx)); }
+        System.out.println("   descida: x=" + String.format("%.2f y=%.2f v=%.1f", cart.x - px, cart.y - ty, vmax));
+        expect(cart.y < ty + 0.5 && cart.x < px + 4 && vmax > 2, "vagonete desce a rampa e ganha velocidade");
+        g.mobs.remove(cart);
+        // cena para a foto: casa com vidro colorido, tapete, estante, lanterna, vaso e bigorna
+        int hz = pz - 2;
+        for (int k = 0; k < 8; k++) {
+            g.placeTest(px - 4 + k, ty, hz + 3, k % 3 == 1 ? Blocks.GLASS_C + k : Blocks.TERRA_C + k, 0);
+            g.placeTest(px - 4 + k, ty + 1, hz + 3, Blocks.GLASS_C + k, 0);
+            g.placeTest(px - 4 + k, ty, hz + 2, Blocks.CARPET + k, 0);
+        }
+        g.placeTest(px - 4, ty, hz + 1, Blocks.BOOKSHELF, 0);
+        g.placeTest(px - 3, ty, hz + 1, Blocks.LANTERN, 0);
+        g.placeTest(px - 2, ty, hz + 1, Blocks.FLOWER_POT, 1);
+        g.placeTest(px - 1, ty, hz + 1, Blocks.FLOWER_POT, 4);
+        g.placeTest(px + 1, ty, hz + 1, Blocks.ANVIL, 0);
+        g.placeTest(px + 3, ty, hz + 1, Blocks.CLAY, 0);
+        g.placeTest(px + 4, ty, hz + 1, Blocks.TERRACOTTA, 0);
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz - 3.5;
+        g.p.yaw = (float) Math.PI;
+        g.pitch = -0.35f;
+        g.time = Game.DAY_LENGTH * 0.1;
+        run(12);
+        shot("78_construcao_minimapa");
+        g.p.x = px + 3.5; g.p.z = rz + 5.5; g.p.yaw = 0;
+        g.pitch = -0.3f;
+        run(6);
+        shot("79_cerca_rampa");
     }
 
     static void tests27(Game g) throws Exception {
@@ -1851,7 +1967,7 @@ public final class Harness {
         // J2 sai pela pausa dele
         pad(D2, Ui.AK_START);
         expect(ui.stateOf(1) == Ui.PAUSE, "pausa do J2");
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 10; i++) {
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }
