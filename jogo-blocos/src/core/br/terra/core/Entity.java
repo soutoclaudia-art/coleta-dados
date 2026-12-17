@@ -11,6 +11,8 @@ public class Entity {
     public boolean sprinting, sneaking;
     /** Lentidao (flecha de gelo). */
     public float slowTime;
+    /** Veneno da aranha da caverna: tira meio coracao por segundo. */
+    public float poison, poisonTick;
     /** 2.9: efeitos de pocao (segundos restantes). */
     public float nightVision, jumpBoost, speedBoost;
     /** Pontos de experiencia (so jogadores). */

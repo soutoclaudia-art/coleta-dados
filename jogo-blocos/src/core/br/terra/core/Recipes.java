@@ -153,6 +153,7 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.LANTERN, 1, Items.IRON_BAR, 1, Blocks.TORCH, 1));
         l.add(new Recipe(true, Blocks.FLOWER_POT, 1, Items.BRICK_ITEM, 3));
         l.add(new Recipe(true, Blocks.ANVIL, 1, Items.IRON_BAR, 10));
+        l.add(new Recipe(true, Blocks.BELL, 1, Items.GOLD_BAR, 4, Items.STICK, 1));
         l.add(new Recipe(true, Blocks.CLAY, 1, Items.CLAY_BALL, 4));
         for (int i = 0; i < Blocks.WOOL_COLORS; i++) {
             int[] d = DYE[i];

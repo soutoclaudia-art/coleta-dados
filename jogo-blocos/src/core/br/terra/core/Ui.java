@@ -1558,7 +1558,7 @@ public final class Ui {
     private String listTitle() {
         if (listKind == 0) {
             Mob v = game.tradeMob;
-            String job = v == null ? "Morador" : Game.JOB_NAME[Math.max(0, Math.min(2, v.job))];
+            String job = v == null ? "Morador" : Game.JOB_NAME[Math.max(0, Math.min(Game.JOB_NAME.length - 1, v.job))];
             return job + " · você tem " + game.inv.total(Items.EMERALD) + " esmeraldas";
         }
         if (listKind == 3) return "Suporte de poções · " + game.inv.total(Items.BOTTLE_WATER) + " frascos de água";

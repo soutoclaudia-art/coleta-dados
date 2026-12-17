@@ -77,6 +77,12 @@ public final class Tex {
             POT = 396, ANVIL = 397, ANVIL_TOP = 398, I_FENCE = 399, I_GATE = 400, I_LANTERN = 401, I_POT = 402,
             I_ANVIL = 403, I_CLAY_BALL = 404, I_BRICK = 405, I_SALMON_RAW = 406, I_SALMON_COOKED = 407, I_PUFFER = 408,
             POT_SOIL = 409;
+    /** 3.2: animais novos, aranha da caverna, armadura dos monstros e sino. */
+    public static final int WOLF_FUR = 410, WOLF_FACE = 411, POLAR_FUR = 412, POLAR_FACE = 413, PANDA_W = 414,
+            PANDA_B = 415, PANDA_FACE = 416, PARROT_FACE = 417, DOLPHIN_SKIN = 418, DOLPHIN_FACE = 419, FROG_SKIN = 420,
+            FROG_FACE = 421, ARMA_SHELL = 422, ARMA_FACE = 423, CAMEL_FUR = 424, CAMEL_FACE = 425, DONKEY_FUR = 426,
+            DONKEY_FACE = 427, BAT_FUR = 428, BAT_FACE = 429, CSPIDER_BODY = 430, CSPIDER_FACE = 431, ARMOR_COPPER = 432,
+            ARMOR_IRON = 433, BELL = 434, I_BELL = 435, PARROT_R = 436, PARROT_B = 437, PARROT_G = 438, BEAK = 439;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1509,6 +1515,118 @@ public final class Tex {
         disc(I_PUFFER, 8, 10, 3f, 1.5f, rgb(245, 240, 210), 0.03f);
         set(I_PUFFER, 5, 6, rgb(20, 20, 20)); set(I_PUFFER, 10, 6, rgb(20, 20, 20));
         outline(I_PUFFER, rgb(110, 90, 20));
+        generate32();
+    }
+
+    private void generate32() {
+        int black = rgb(22, 20, 20);
+        // lobo: cinza claro com dorso mais escuro, focinho claro e olhos ambar
+        noise(WOLF_FUR, rgb(170, 168, 165), 0.09f);
+        for (int x = 0; x < LT; x++) for (int y = 0; y < 4; y++) set(WOLF_FUR, x, y, shade(get(WOLF_FUR, x, y), 0.82f));
+        copy(WOLF_FUR, WOLF_FACE);
+        rect(WOLF_FACE, 4, 8, 11, 14, rgb(225, 222, 215), 0.03f);
+        slitEye(WOLF_FACE, 2, 5, rgb(230, 170, 50), black);
+        slitEye(WOLF_FACE, 11, 5, rgb(230, 170, 50), black);
+        brow(WOLF_FACE, 2, 5, 4, 0.75f); brow(WOLF_FACE, 10, 13, 4, 0.75f);
+        rect(WOLF_FACE, 6, 8, 9, 9, black, 0); set(WOLF_FACE, 6, 8, rgb(110, 110, 115));
+        for (int x = 5; x <= 10; x++) if (x != 7 && x != 8) set(WOLF_FACE, x, 11, rgb(70, 60, 55));
+        set(WOLF_FACE, 7, 10, rgb(70, 60, 55)); set(WOLF_FACE, 8, 10, rgb(70, 60, 55));
+        // urso polar: branco creme, focinho mais claro com nariz preto, olhos pequenos
+        noise(POLAR_FUR, rgb(238, 236, 228), 0.05f);
+        copy(POLAR_FUR, POLAR_FACE);
+        rect(POLAR_FACE, 4, 8, 11, 14, rgb(250, 248, 240), 0.02f);
+        eye3(POLAR_FACE, 2, 5, black, true); eye3(POLAR_FACE, 11, 5, black, false);
+        rect(POLAR_FACE, 6, 8, 9, 10, black, 0); set(POLAR_FACE, 6, 8, rgb(100, 100, 105));
+        for (int x = 6; x <= 9; x++) set(POLAR_FACE, x, 13, rgb(70, 65, 60));
+        set(POLAR_FACE, 7, 12, rgb(70, 65, 60)); set(POLAR_FACE, 8, 12, rgb(70, 65, 60));
+        // panda: branco e preto, manchas pretas em volta dos olhos
+        noise(PANDA_W, rgb(242, 242, 238), 0.04f);
+        noise(PANDA_B, rgb(35, 34, 36), 0.08f);
+        copy(PANDA_W, PANDA_FACE);
+        rect(PANDA_FACE, 1, 4, 5, 8, rgb(35, 34, 36), 0.05f);
+        rect(PANDA_FACE, 10, 4, 14, 8, rgb(35, 34, 36), 0.05f);
+        eye3(PANDA_FACE, 2, 5, rgb(60, 40, 30), true); eye3(PANDA_FACE, 11, 5, rgb(60, 40, 30), false);
+        rect(PANDA_FACE, 6, 10, 9, 11, black, 0);
+        for (int x = 6; x <= 9; x++) set(PANDA_FACE, x, 13, rgb(70, 65, 60));
+        // papagaio: penas lisas de 3 cores, rosto branco com olho e bico curvo
+        noise(PARROT_R, rgb(220, 40, 35), 0.07f);
+        noise(PARROT_B, rgb(40, 90, 220), 0.07f);
+        noise(PARROT_G, rgb(60, 180, 60), 0.07f);
+        for (int y = 10; y < LT; y++) for (int x = 0; x < LT; x++) {
+            set(PARROT_R, x, y, shade(rgb(250, 210, 40), 0.95f + rnd.nextFloat() * 0.1f));
+            set(PARROT_G, x, y, shade(rgb(40, 110, 220), 0.95f + rnd.nextFloat() * 0.1f));
+        }
+        noise(PARROT_FACE, rgb(245, 245, 240), 0.03f);
+        eye3(PARROT_FACE, 2, 5, black, true); eye3(PARROT_FACE, 11, 5, black, false);
+        noise(BEAK, rgb(60, 55, 55), 0.08f);
+        // golfinho: cinza azulado com barriga clara, olhos e sorriso
+        noise(DOLPHIN_SKIN, rgb(110, 125, 145), 0.05f);
+        for (int y = 11; y < LT; y++) for (int x = 0; x < LT; x++) set(DOLPHIN_SKIN, x, y, shade(rgb(205, 212, 220), 0.97f + rnd.nextFloat() * 0.06f));
+        copy(DOLPHIN_SKIN, DOLPHIN_FACE);
+        eye3(DOLPHIN_FACE, 2, 5, black, true); eye3(DOLPHIN_FACE, 11, 5, black, false);
+        for (int x = 4; x <= 11; x++) set(DOLPHIN_FACE, x, 10 + (x == 4 || x == 11 ? -1 : 0), rgb(70, 80, 95));
+        // sapo: verde com pintas, olhos grandes no alto e boca larga
+        noise(FROG_SKIN, rgb(110, 160, 60), 0.08f);
+        for (int k = 0; k < 7; k++) set(FROG_SKIN, rnd.nextInt(LT), rnd.nextInt(LT), rgb(70, 110, 35));
+        copy(FROG_SKIN, FROG_FACE);
+        rect(FROG_FACE, 1, 1, 5, 5, rgb(240, 235, 200), 0.02f); rect(FROG_FACE, 10, 1, 14, 5, rgb(240, 235, 200), 0.02f);
+        rect(FROG_FACE, 2, 2, 4, 4, black, 0); rect(FROG_FACE, 11, 2, 13, 4, black, 0);
+        set(FROG_FACE, 2, 2, rgb(255, 255, 255)); set(FROG_FACE, 11, 2, rgb(255, 255, 255));
+        for (int x = 2; x <= 13; x++) set(FROG_FACE, x, 11, rgb(60, 80, 30));
+        rect(FROG_FACE, 3, 12, 12, 14, rgb(220, 210, 150), 0.03f);
+        // tatu: casco rosado em faixas, rosto pequeno
+        noise(ARMA_SHELL, rgb(185, 125, 120), 0.05f);
+        for (int y = 1; y < LT; y += 3) for (int x = 0; x < LT; x++) set(ARMA_SHELL, x, y, rgb(130, 80, 78));
+        noise(ARMA_FACE, rgb(215, 160, 150), 0.04f);
+        eye3(ARMA_FACE, 2, 5, black, true); eye3(ARMA_FACE, 11, 5, black, false);
+        rect(ARMA_FACE, 6, 10, 9, 11, rgb(120, 70, 70), 0);
+        // camelo: areia, rosto com olhos de cilios longos e beicos
+        noise(CAMEL_FUR, rgb(200, 160, 100), 0.06f);
+        copy(CAMEL_FUR, CAMEL_FACE);
+        eye3(CAMEL_FACE, 2, 4, black, true); eye3(CAMEL_FACE, 11, 4, black, false);
+        brow(CAMEL_FACE, 1, 5, 3, 0.6f); brow(CAMEL_FACE, 10, 14, 3, 0.6f);
+        rect(CAMEL_FACE, 3, 10, 12, 15, rgb(170, 130, 80), 0.04f);
+        rect(CAMEL_FACE, 4, 11, 5, 12, rgb(70, 45, 30), 0); rect(CAMEL_FACE, 10, 11, 11, 12, rgb(70, 45, 30), 0);
+        for (int x = 5; x <= 10; x++) set(CAMEL_FACE, x, 14, rgb(110, 75, 50));
+        // burro: cinza amarronzado, focinho claro
+        noise(DONKEY_FUR, rgb(130, 115, 100), 0.07f);
+        copy(DONKEY_FUR, DONKEY_FACE);
+        eye3(DONKEY_FACE, 1, 3, rgb(40, 25, 15), true); eye3(DONKEY_FACE, 12, 3, rgb(40, 25, 15), false);
+        rect(DONKEY_FACE, 3, 9, 12, 15, rgb(205, 195, 180), 0.04f);
+        rect(DONKEY_FACE, 4, 11, 5, 12, black, 0); rect(DONKEY_FACE, 10, 11, 11, 12, black, 0);
+        for (int x = 6; x <= 9; x++) set(DONKEY_FACE, x, 14, rgb(90, 75, 65));
+        // morcego: marrom escuro, olhos pequenos e presas
+        noise(BAT_FUR, rgb(70, 55, 45), 0.08f);
+        copy(BAT_FUR, BAT_FACE);
+        set(BAT_FACE, 4, 6, rgb(10, 10, 10)); set(BAT_FACE, 5, 6, rgb(10, 10, 10));
+        set(BAT_FACE, 10, 6, rgb(10, 10, 10)); set(BAT_FACE, 11, 6, rgb(10, 10, 10));
+        set(BAT_FACE, 6, 11, rgb(240, 240, 235)); set(BAT_FACE, 9, 11, rgb(240, 240, 235));
+        // aranha da caverna: azul-petroleo escura com olhos vermelhos
+        noise(CSPIDER_BODY, rgb(35, 60, 70), 0.1f);
+        copy(CSPIDER_BODY, CSPIDER_FACE);
+        for (int k = 0; k < 4; k++) {
+            set(CSPIDER_FACE, 3 + k * 3, 5, rgb(230, 40, 30));
+            set(CSPIDER_FACE, 4 + k * 3 - (k > 1 ? 1 : 0), 7, rgb(200, 30, 25));
+        }
+        // armaduras dos monstros
+        noise(ARMOR_COPPER, rgb(200, 120, 75), 0.07f);
+        for (int x = 0; x < LT; x++) { set(ARMOR_COPPER, x, 0, rgb(240, 170, 120)); set(ARMOR_COPPER, x, 15, rgb(140, 75, 45)); }
+        noise(ARMOR_IRON, rgb(190, 192, 200), 0.05f);
+        for (int x = 0; x < LT; x++) { set(ARMOR_IRON, x, 0, rgb(240, 240, 248)); set(ARMOR_IRON, x, 15, rgb(110, 110, 120)); }
+        // sino: dourado com faixa e brilho
+        noise(BELL, rgb(230, 185, 55), 0.05f);
+        for (int x = 0; x < LT; x++) { set(BELL, x, 12, rgb(180, 130, 30)); set(BELL, x, 13, rgb(180, 130, 30)); }
+        for (int y = 2; y < 10; y++) set(BELL, 4, y, rgb(255, 235, 150));
+        clear(I_BELL);
+        for (int y = 3; y <= 12; y++) {
+            int hw = 2 + (y - 3) / 2;
+            for (int x = 8 - hw; x <= 7 + hw; x++) set(I_BELL, x, y, shade(rgb(230, 185, 55), 0.9f + rnd.nextFloat() * 0.15f));
+        }
+        for (int x = 2; x <= 13; x++) set(I_BELL, x, 13, rgb(180, 130, 30));
+        rect(I_BELL, 6, 1, 9, 2, rgb(90, 70, 50), 0);
+        set(I_BELL, 7, 14, rgb(120, 90, 30)); set(I_BELL, 8, 14, rgb(120, 90, 30));
+        for (int y = 5; y <= 10; y++) set(I_BELL, 6, y, rgb(255, 235, 150));
+        outline(I_BELL, rgb(110, 80, 20));
     }
 
     private void generate28() {

@@ -315,6 +315,7 @@ public final class Mesher {
                 else if (b == Blocks.BREWING_STAND) tile = i == 0 ? (f == 0 ? Tex.BREW_TOP : Tex.BREW_SIDE) : Tex.BREW_ROD;
                 else if (b == Blocks.FLOWER_POT) tile = f == 0 ? Tex.POT_SOIL : Tex.POT;
                 else if (b == Blocks.LANTERN) tile = i > 0 || f <= 1 ? Tex.ANVIL : Tex.LANTERN;
+                else if (b == Blocks.BELL) tile = i == 0 ? Tex.LOG_SIDE : Tex.BELL;
                 else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
                 ensureOp();
                 opN = quad(op, opN, f, x, y, z, x0, y0, z0, x1, y1, z1, tile, emis ? 2f : SHADE[f], lt);

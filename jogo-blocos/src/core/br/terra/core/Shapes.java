@@ -103,6 +103,12 @@ public final class Shapes {
                 int n = put(o, 0, 0.3125f, 0, 0.3125f, 0.6875f, 0.5625f, 0.6875f);
                 return put(o, n, 0.375f, 0.5625f, 0.375f, 0.625f, 0.6875f, 0.625f);
             }
+            case Blocks.S_BELL: {
+                // trave de madeira no alto e o sino pendurado
+                int n = put(o, 0, 0.0625f, 0.8125f, 0.4375f, 0.9375f, 0.9375f, 0.5625f);
+                n = put(o, n, 0.3125f, 0.25f, 0.3125f, 0.6875f, 0.75f, 0.6875f);
+                return put(o, n, 0.25f, 0.1875f, 0.25f, 0.75f, 0.3125f, 0.75f);
+            }
             case Blocks.S_POT:
                 return put(o, 0, 0.3125f, 0, 0.3125f, 0.6875f, 0.375f, 0.6875f);
             case Blocks.S_ANVIL: {

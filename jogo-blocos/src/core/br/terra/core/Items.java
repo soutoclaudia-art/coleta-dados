@@ -161,6 +161,7 @@ public final class Items {
             if (id == Blocks.FENCE) return Tex.I_FENCE;
             if (id == Blocks.FENCE_GATE) return Tex.I_GATE;
             if (id == Blocks.LANTERN) return Tex.I_LANTERN;
+            if (id == Blocks.BELL) return Tex.I_BELL;
             if (id == Blocks.FLOWER_POT) return Tex.I_POT;
             if (id == Blocks.ANVIL) return Tex.I_ANVIL;
             if (Blocks.SHAPE[id] == Blocks.S_CROSS) return Blocks.TOP[id];

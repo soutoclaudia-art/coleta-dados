@@ -5,7 +5,17 @@ public final class Mob extends Entity {
     public static final int CAPY = 0, SHADOW = 1, ARCHER = 2, BOOMER = 3, CHICKEN = 4,
             DOG = 5, SHEEP = 6, VILLAGER = 7, BOAT = 8, BOSS = 9,
             COW = 10, PIG = 11, HORSE = 12, CAT = 13, FOX = 14, RABBIT = 15, GOAT = 16, LLAMA = 17,
-            TURTLE = 18, BEE = 19, FISH = 20, SQUID = 21, SPIDER = 22, FROST = 23, DROWNED = 24, MINECART = 25;
+            TURTLE = 18, BEE = 19, FISH = 20, SQUID = 21, SPIDER = 22, FROST = 23, DROWNED = 24, MINECART = 25,
+            WOLF = 26, POLAR = 27, PANDA = 28, PARROT = 29, DOLPHIN = 30, FROG = 31, ARMADILLO = 32, CAMEL = 33,
+            DONKEY = 34, BAT = 35, CAVE_SPIDER = 36;
+    /** 3.2: monstro com armadura (0 nenhuma, 1 cobre, 2 ferro): leva menos dano e larga itens melhores. */
+    public int armor;
+    /** Tatu enrolado (leva pouco dano). */
+    public float rolled;
+    /** Morador dormindo e tempo de "reuniao" pelo sino. */
+    public boolean sleeping;
+    public float bellTime;
+    public double bellX, bellZ;
     /** Cavalo e lhama: domado e com sela (pode montar); lhama com bau. */
     public boolean saddled;
     public Container box;
@@ -114,6 +124,39 @@ public final class Mob extends Entity {
             case SPIDER:
                 w = 1.2f; h = 0.9f; health = maxHealth = 16;
                 break;
+            case CAVE_SPIDER:
+                w = 0.7f; h = 0.5f; health = maxHealth = 12;
+                break;
+            case WOLF:
+                w = 0.6f; h = 0.85f; health = maxHealth = 16;
+                break;
+            case POLAR:
+                w = 1.3f; h = 1.4f; health = maxHealth = 30;
+                break;
+            case PANDA:
+                w = 1.2f; h = 1.25f; health = maxHealth = 20;
+                break;
+            case PARROT:
+                w = 0.5f; h = 0.8f; health = maxHealth = 6;
+                break;
+            case DOLPHIN:
+                w = 0.9f; h = 0.6f; health = maxHealth = 10;
+                break;
+            case FROG:
+                w = 0.5f; h = 0.5f; health = maxHealth = 10;
+                break;
+            case ARMADILLO:
+                w = 0.6f; h = 0.6f; health = maxHealth = 12;
+                break;
+            case CAMEL:
+                w = 1.4f; h = 2.3f; health = maxHealth = 32;
+                break;
+            case DONKEY:
+                w = 1.0f; h = 1.4f; health = maxHealth = 20;
+                break;
+            case BAT:
+                w = 0.5f; h = 0.6f; health = maxHealth = 6;
+                break;
             default:
                 w = 0.6f; h = 1.9f; health = maxHealth = type == ARCHER ? 14 : 16;
         }
@@ -121,24 +164,35 @@ public final class Mob extends Entity {
 
     public boolean hostile() {
         return type == SHADOW || type == ARCHER || type == BOOMER || type == BOSS || type == SPIDER || type == FROST
-                || type == DROWNED;
+                || type == DROWNED || type == CAVE_SPIDER;
     }
 
+    /** Neutro: so ataca depois de apanhar (lobo e urso polar). */
+    public boolean neutral() { return type == WOLF || type == POLAR; }
+
+    /** Voa (morcego, papagaio, abelha). */
+    public boolean flier() { return type == BAT || type == PARROT || type == BEE; }
+
+    /** Montaria com bau (lhama e burro). */
+    public boolean chestMount() { return type == LLAMA || type == DONKEY; }
+
     /** Vive na agua (peixe e lula): nada, nao anda. */
-    public boolean aquatic() { return type == FISH || type == SQUID; }
+    public boolean aquatic() { return type == FISH || type == SQUID || type == DOLPHIN; }
 
     /** Montaria (cavalo e lhama). */
-    public boolean mount() { return type == HORSE || type == LLAMA; }
+    public boolean mount() { return type == HORSE || type == LLAMA || type == DONKEY || type == CAMEL; }
 
     /** Animais de criacao (contam no limite e se reproduzem com trigo). */
     public boolean animal() {
         return type == CAPY || type == CHICKEN || type == SHEEP || type == COW || type == PIG || type == HORSE
-                || type == RABBIT || type == GOAT || type == LLAMA || type == TURTLE;
+                || type == RABBIT || type == GOAT || type == LLAMA || type == TURTLE || type == POLAR || type == PANDA
+                || type == FROG || type == ARMADILLO || type == CAMEL || type == DONKEY;
     }
 
     /** Nao some quando o jogador se afasta (barco, cachorro domado, morador). */
     public boolean persistent() {
-        return type == BOAT || type == MINECART || ((type == DOG || type == CAT || type == HORSE || type == LLAMA) && tamed) || type == VILLAGER;
+        return type == BOAT || type == MINECART || ((type == DOG || type == CAT || type == HORSE || type == LLAMA || type == DONKEY || type == CAMEL
+                || type == PARROT) && tamed) || type == VILLAGER;
     }
 
     public void makeBaby() {

@@ -308,6 +308,8 @@ public final class WorldGen {
         if (Noise.hash2(hs, 3, 7) < 0.5) c.set(9, base + 1, z0 + 1, Blocks.CHEST, LOOT_META);
         else c.set(9, base + 1, z0 + 1, Blocks.FURNACE, 0);
         c.set(x0 + 1, base + 1, z0 + 1, Blocks.TORCH);
+        // 3.2: algumas casas tem um sino na frente
+        if (Noise.hash2(hs, 5, 9) < 0.35) c.set(4, base + 1, z0 - 1, Blocks.BELL);
     }
 
     // ---------------------------------------------------------------- masmorras

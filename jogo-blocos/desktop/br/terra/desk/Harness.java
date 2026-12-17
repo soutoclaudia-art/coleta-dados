@@ -292,6 +292,7 @@ public final class Harness {
         tests29(g2);
         tests30(g2);
         tests31(g2);
+        tests32(g2);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -1220,6 +1221,132 @@ public final class Harness {
         g.time = Game.DAY_LENGTH * 0.12;
         run(10);
         shot("81_dia_agua");
+    }
+
+    static void tests32(Game g) throws Exception {
+        System.out.println("--- novidades 3.2 ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), py = (int) Math.floor(g.p.y);
+        for (int x = px - 12; x <= px + 12; x++)
+            for (int z = pz - 4; z <= pz + 12; z++) {
+                w.set(x, py - 1, z, Blocks.GRASS);
+                for (int y = py; y <= py + 5; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        int[] types = {Mob.WOLF, Mob.POLAR, Mob.PANDA, Mob.PARROT, Mob.FROG, Mob.ARMADILLO, Mob.CAMEL, Mob.DONKEY, Mob.BAT, Mob.CAVE_SPIDER};
+        boolean flags = !new Mob(Mob.WOLF, 0, 0, 0).hostile() && new Mob(Mob.WOLF, 0, 0, 0).neutral()
+                && new Mob(Mob.CAVE_SPIDER, 0, 0, 0).hostile() && new Mob(Mob.DOLPHIN, 0, 0, 0).aquatic()
+                && new Mob(Mob.CAMEL, 0, 0, 0).mount() && new Mob(Mob.DONKEY, 0, 0, 0).chestMount()
+                && new Mob(Mob.BAT, 0, 0, 0).flier();
+        expect(flags, "tipos novos: neutros, montarias, voadores e aquaticos");
+        // lobo revida e chama a matilha
+        Mob wolf = new Mob(Mob.WOLF, px + 3.5, py, pz + 0.5), wolf2 = new Mob(Mob.WOLF, px + 5.5, py, pz + 0.5);
+        g.mobs.add(wolf); g.mobs.add(wolf2);
+        g.p.health = 20;
+        g.attackTest(wolf, 1);
+        run(120);
+        expect(wolf.angry && wolf2.angry && g.p.health < 20, "lobo bravo revida e a matilha ajuda (vida " + g.p.health + ")");
+        g.mobs.clear();
+        g.p.health = 20;
+        g.p.x = px + 0.5; g.p.y = py; g.p.z = pz + 0.5;
+        g.p.vx = g.p.vy = g.p.vz = 0;
+        run(5);
+        // tatu se enrola e leva pouco dano
+        Mob arma = new Mob(Mob.ARMADILLO, px + 2.5, py, pz + 0.5);
+        g.mobs.add(arma);
+        run(10);
+        float hp = arma.health;
+        g.attackTest(arma, 4);
+        System.out.printf("tatu: rolled=%.2f hp %.2f -> %.2f dist=%.2f dy=%.2f sneak=%b%n", arma.rolled, hp, arma.health, Math.hypot(arma.x - g.p.x, arma.z - g.p.z), g.p.y - arma.y, g.p.sneaking);
+        expect(arma.rolled > 0 && hp - arma.health <= 1.01f, "tatu se enrola e leva so 1/4 do dano");
+        g.mobs.clear();
+        // armadura nos monstros a partir do dia 7
+        g.time = Game.DAY_LENGTH * 9.1;
+        int armored = 0;
+        for (int k = 0; k < 60; k++) {
+            Mob s = new Mob(Mob.SHADOW, 0, 0, 0);
+            g.giveArmorTest(s);
+            if (s.armor > 0) armored++;
+            if (s.armor > 0 && s.maxHealth <= 16) armored = -999;
+        }
+        Mob tank = new Mob(Mob.SHADOW, px + 20, py, pz);
+        tank.armor = 2;
+        float before = tank.health;
+        g.attackTest(tank, 10);
+        expect(armored > 8 && armored < 45 && Math.abs(before - tank.health - 6) < 0.01f,
+                "monstros com armadura no dia 9 (" + armored + "/60) e ferro absorve 40%");
+        g.time = Game.DAY_LENGTH * 0.1;
+        // morador: dorme a noite, acorda com o sino
+        Mob v = new Mob(Mob.VILLAGER, px + 2.5, py, pz + 6.5);
+        v.job = 4;
+        g.mobs.add(v);
+        g.time = Game.DAY_LENGTH * 0.8;
+        run(20);
+        boolean slept = v.sleeping;
+        g.placeTest(px + 8, py, pz + 6, Blocks.BELL, 0);
+        v.bellTime = 25; v.bellX = px + 8.5; v.bellZ = pz + 6.5;
+        run(200);
+        double bd = Math.hypot(v.x - (px + 8.5), v.z - (pz + 6.5));
+        expect(slept && !v.sleeping && bd < 3.5, "morador dorme a noite e vai ate o sino (" + String.format("%.1f", bd) + ")");
+        expect(Game.JOB_NAME.length == 6 && g.offers(v).length == 6 && g.offers(v)[5][2] == Blocks.ENCHANT_TABLE,
+                "6 profissoes com trocas proprias (bibliotecario vende mesa de encantamento)");
+        g.time = Game.DAY_LENGTH * 0.1;
+        g.mobs.clear();
+        // papagaio domado segue o dono voando
+        Mob par = new Mob(Mob.PARROT, px + 1.5, py + 1, pz + 1.5);
+        g.mobs.add(par);
+        g.useOnMobTest(par, Items.SEEDS);
+        for (int k = 0; k < 20 && !par.tamed; k++) g.useOnMobTest(par, Items.SEEDS);
+        g.p.x += 8;
+        run(200);
+        double pd = Math.hypot(par.x - g.p.x, par.z - g.p.z);
+        g.p.x -= 8;
+        expect(par.tamed && pd < 5, "papagaio domado segue o dono (" + String.format("%.1f", pd) + ")");
+        g.mobs.clear();
+        // camelo: domar com cacto, sela e montar
+        Mob camel = new Mob(Mob.CAMEL, px + 3.5, py, pz + 3.5);
+        g.mobs.add(camel);
+        for (int k = 0; k < 30 && !camel.tamed; k++) g.useOnMobTest(camel, Blocks.CACTUS);
+        g.useOnMobTest(camel, Items.SADDLE);
+        g.useOnMobTest(camel, 0);
+        expect(camel.tamed && camel.saddled && camel.rider == 0, "camelo domado com cacto, selado e montado");
+        g.mobs.clear();
+        g.p.x = px + 0.5; g.p.y = py; g.p.z = pz + 0.5;
+        g.p.vx = g.p.vy = g.p.vz = 0;
+        // desfile para a foto
+        g.time = Game.DAY_LENGTH * 0.1;
+        for (int k = 0; k < types.length; k++) {
+            double mx = px - 9 + k * 2.1, mz = pz + 7.5;
+            Mob m = new Mob(types[k], mx + 0.5, types[k] == Mob.BAT || types[k] == Mob.PARROT ? py + 2.5 : py, mz);
+            m.yaw = 0;
+            m.homeX = m.x; m.homeY = m.y; m.homeZ = m.z;
+            m.aiTimer = 999;
+            if (types[k] == Mob.CAVE_SPIDER) m.armor = 0;
+            g.mobs.add(m);
+        }
+        g.p.z = pz - 3.5;
+        g.p.yaw = (float) Math.PI;
+        g.pitch = -0.12f;
+        g.say("");
+        run(3);
+        shot("82_animais_novos");
+        g.mobs.clear();
+        // monstros com armadura e moradores das 6 profissoes
+        for (int k = 0; k < 6; k++) {
+            Mob v2 = new Mob(Mob.VILLAGER, px - 6.5 + k * 2.2, py, pz + 8.5);
+            v2.job = k; v2.yaw = 0; v2.aiTimer = 999;
+            g.mobs.add(v2);
+        }
+        int[] mon = {Mob.SHADOW, Mob.ARCHER, Mob.DROWNED, Mob.FROST};
+        for (int k = 0; k < 4; k++) {
+            Mob a2 = new Mob(mon[k], px - 4.5 + k * 2.6, py, pz + 4.5);
+            a2.armor = 1 + (k & 1); a2.yaw = 0; a2.aiTimer = 999;
+            g.mobs.add(a2);
+        }
+        run(2);
+        shot("83_armadura_profissoes");
+        g.mobs.clear();
     }
 
     static void tests27(Game g) throws Exception {

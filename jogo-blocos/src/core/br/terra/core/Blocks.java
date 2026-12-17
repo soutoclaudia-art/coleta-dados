@@ -15,7 +15,7 @@ public final class Blocks {
             RAIL = 72, POWERED_RAIL = 73, CARROTS = 74, MELON_STEM = 75, MELON = 76, BREWING_STAND = 77;
     /** 3.0: blocos novos ficam de 220 em diante (100..219 sao itens). Cores seguem a ordem da la. */
     public static final int FENCE = 220, FENCE_GATE = 221, GLASS_C = 222, CARPET = 230, CLAY = 238, TERRACOTTA = 239,
-            TERRA_C = 240, BOOKSHELF = 248, LANTERN = 249, FLOWER_POT = 250, ANVIL = 251;
+            TERRA_C = 240, BOOKSHELF = 248, LANTERN = 249, FLOWER_POT = 250, ANVIL = 251, BELL = 252;
     /** La: WOOL + cor (0 branca, 1 vermelha, 2 laranja, 3 amarela, 4 verde, 5 azul, 6 roxa, 7 preta). */
     public static final int WOOL_COLORS = 8;
     public static final String[] WOOL_NAME = {"branca", "vermelha", "laranja", "amarela", "verde", "azul", "roxa", "preta"};
@@ -27,7 +27,7 @@ public final class Blocks {
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
             S_LADDER = 6, S_BED = 7, S_FARMLAND = 8, S_SIGN = 9, S_ENCHANT = 10,
             S_RAIL = 11, S_BREW = 12, S_FENCE = 13, S_GATE = 14, S_CARPET = 15, S_LANTERN = 16, S_POT = 17,
-            S_ANVIL = 18;
+            S_ANVIL = 18, S_BELL = 19;
 
     public static final String[] NAME = new String[COUNT];
     public static final int[] TOP = new int[COUNT], SIDE = new int[COUNT], BOTTOM = new int[COUNT], FRONT = new int[COUNT];
@@ -212,6 +212,8 @@ public final class Blocks {
         shape(FLOWER_POT, S_POT, false);
         def(ANVIL, "Bigorna", Tex.ANVIL_TOP, Tex.ANVIL, Tex.ANVIL, 5f, TOOL_PICK, 1);
         shape(ANVIL, S_ANVIL, true);
+        def(BELL, "Sino", Tex.BELL, 2f, TOOL_PICK, 0);
+        shape(BELL, S_BELL, true);
     }
 
     public static boolean isStainedGlass(int b) { return b >= GLASS_C && b < GLASS_C + WOOL_COLORS; }
@@ -247,7 +249,7 @@ public final class Blocks {
 
     public static boolean usable(int b) {
         return b == TABLE || b == FURNACE || b == CHEST || b == BED || b == DOOR || b == ENCHANT_TABLE || b == SIGN
-                || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL;
+                || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL;
     }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */
