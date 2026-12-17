@@ -827,7 +827,7 @@ public final class Game {
         float speed = 1;
         if (Blocks.TOOL[b] != Blocks.TOOL_NONE && tt == Blocks.TOOL[b]) {
             float[] sp = {1, 2.5f, 4.5f, 7f, 10f};
-            speed = Items.isCopperTool(held) ? 5.7f : sp[tier];
+            speed = Items.isCopperTool(held) ? 5.7f : Items.isGoldTool(held) ? 12f : sp[tier];
         }
         if (tt == Blocks.TOOL_SWORD && b == Blocks.LEAVES) speed = 3;
         return speed;
@@ -840,7 +840,7 @@ public final class Game {
         float speed = 1;
         if (Blocks.TOOL[b] != Blocks.TOOL_NONE && tt == Blocks.TOOL[b]) {
             float[] sp = {1, 2.5f, 4.5f, 7f, 10f};
-            speed = Items.isCopperTool(held) ? 5.7f : sp[tier];
+            speed = Items.isCopperTool(held) ? 5.7f : Items.isGoldTool(held) ? 12f : sp[tier];
         }
         if (tt == Blocks.TOOL_SWORD && b == Blocks.LEAVES) speed = 3;
         float t = hard * 1.5f / speed;
@@ -3495,11 +3495,17 @@ public final class Game {
     /** Niveis de XP para o encantamento de nivel lvl. */
     public static int enchantCost(int lvl) { return lvl == 1 ? 3 : lvl == 2 ? 6 : 10; }
 
+    /** Ouro encanta pela metade do custo. */
+    public static int enchantCost(int lvl, int item) {
+        int c = enchantCost(lvl);
+        return Items.isGold(item) ? (c + 1) / 2 : c;
+    }
+
     public String enchant(int lvl) {
         int held = selectedItem();
         if (!Items.enchantable(held)) return "Segure uma ferramenta, arma ou armadura";
         if (inv.ench(selected) >= lvl) return "Este item já tem esse encantamento";
-        int cost = enchantCost(lvl);
+        int cost = enchantCost(lvl, held);
         if (!creative && xpLevel() < cost) return "Precisa de " + cost + " níveis de experiência";
         if (!creative) spendLevels(cost);
         inv.setEnch(selected, lvl);

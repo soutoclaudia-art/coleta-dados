@@ -20,6 +20,8 @@ public final class Container {
 
     /** Resultado da fundicao, ou 0 se o item nao funde. */
     public static int smelt(int item) {
+        // ferramentas e armaduras de ouro gastas viram pepita
+        if (Items.isGold(item)) return Items.GOLD_NUGGET;
         switch (item) {
             case Blocks.IRON_ORE: return Items.IRON_BAR;
             case Blocks.GOLD_ORE: return Items.GOLD_BAR;

@@ -97,6 +97,14 @@ public final class Recipes {
         for (int pc = 0; pc < 4; pc++) l.add(new Recipe(true, Items.COPPER_ARMOR + pc, 1, Items.COPPER_BAR, acost[pc]));
         l.add(new Recipe(true, Blocks.COPPER_BLOCK, 1, Items.COPPER_BAR, 9));
         l.add(new Recipe(true, Items.COPPER_BAR, 9, Blocks.COPPER_BLOCK, 1));
+        // 2.8: ouro
+        for (int t = 0; t < 4; t++)
+            l.add(new Recipe(true, Items.GOLD_TOOL + t, 1, Items.GOLD_BAR, cost[t][0], Items.STICK, cost[t][1]));
+        for (int pc = 0; pc < 4; pc++) l.add(new Recipe(true, Items.GOLD_ARMOR + pc, 1, Items.GOLD_BAR, acost[pc]));
+        l.add(new Recipe(true, Items.GOLD_NUGGET, 9, Items.GOLD_BAR, 1));
+        l.add(new Recipe(true, Items.GOLD_BAR, 1, Items.GOLD_NUGGET, 9));
+        l.add(new Recipe(true, Items.CLOCK, 1, Items.GOLD_BAR, 4, Items.COAL, 1));
+        l.add(new Recipe(true, Items.GOLDEN_APPLE, 1, Items.APPLE, 1, Items.GOLD_NUGGET, 8));
         l.add(new Recipe(true, Items.SADDLE, 1, Items.LEATHER, 5, Items.IRON_BAR, 1, Items.STRING, 2));
         l.add(new Recipe(true, Items.SADDLE, 1, Items.LEATHER, 5, Items.COPPER_BAR, 2));
         l.add(new Recipe(true, Blocks.SANDSTONE, 1, Blocks.SAND, 4));

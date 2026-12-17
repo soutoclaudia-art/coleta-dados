@@ -64,6 +64,8 @@ public final class Tex {
             FROST_FACE = 324, DROWNED_SKIN = 325, DROWNED_FACE = 326, DROWNED_SHIRT = 327;
     /** Minerio bruto (pepitas) que cai de ferro, ouro e cobre. */
     public static final int I_RAW_IRON = 328, I_RAW_GOLD = 329, I_RAW_COPPER = 330;
+    /** 2.8: ouro. */
+    public static final int I_GOLD_TOOLS = 331, I_GOLD_ARMOR = 335, I_GOLD_NUGGET = 339, I_CLOCK = 340;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1021,6 +1023,43 @@ public final class Tex {
             }
     }
 
+    /** Copia um icone de ferro trocando o metal cinza por ouro. */
+    private void toGold(int from, int to) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                int c = get(from, x, y);
+                int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                if ((c >>> 24) != 0 && Math.abs(r - g) < 14 && Math.abs(g - b) < 18 && r > 70) {
+                    float f = Math.min(1.15f, r / 190f);
+                    c = rgb(Math.min(255, (int) (255 * f)), Math.min(255, (int) (210 * f)), (int) (60 * f));
+                }
+                set(to, x, y, c);
+            }
+    }
+
+    private void generate28() {
+        for (int k = 0; k < 4; k++) toGold(I_TOOLS + k * 4 + 2, I_GOLD_TOOLS + k);
+        for (int k = 0; k < 4; k++) toGold(I_ARMOR + 4 + k, I_GOLD_ARMOR + k);
+        // pepita
+        clear(I_GOLD_NUGGET);
+        disc(I_GOLD_NUGGET, 7.5f, 9f, 3.2f, 2.6f, rgb(245, 205, 60), 0.1f);
+        disc(I_GOLD_NUGGET, 10f, 10.5f, 2f, 1.8f, rgb(230, 185, 45), 0.1f);
+        set(I_GOLD_NUGGET, 6, 8, rgb(255, 245, 170)); set(I_GOLD_NUGGET, 7, 7, rgb(255, 240, 150));
+        outline(I_GOLD_NUGGET, rgb(120, 80, 10));
+        // relogio: aro de ouro, mostrador meio dia (claro) e meio noite (escuro)
+        clear(I_CLOCK);
+        disc(I_CLOCK, 8f, 8f, 6.5f, 6.5f, rgb(235, 190, 50), 0.08f);
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                double dx = x + 0.5 - 8, dy = y + 0.5 - 8;
+                if (dx * dx + dy * dy < 4.6 * 4.6) set(I_CLOCK, x, y, y < 8 ? rgb(120, 190, 240) : rgb(30, 40, 90));
+            }
+        set(I_CLOCK, 9, 5, rgb(255, 220, 60)); set(I_CLOCK, 10, 5, rgb(255, 220, 60)); set(I_CLOCK, 9, 4, rgb(255, 220, 60));
+        set(I_CLOCK, 6, 10, rgb(230, 230, 240)); set(I_CLOCK, 9, 11, rgb(200, 200, 220));
+        line(I_CLOCK, 8, 8, 8, 4.5f, 0.5f, rgb(60, 40, 10));
+        outline(I_CLOCK, rgb(110, 75, 10));
+    }
+
     private void generate27() {
         rawOre(I_RAW_IRON, rgb(214, 180, 150));
         rawOre(I_RAW_GOLD, rgb(240, 200, 60));
@@ -1193,6 +1232,7 @@ public final class Tex {
         noise(DROWNED_SHIRT, rgb(60, 110, 160), 0.1f);
         specks(DROWNED_SHIRT, rgb(70, 140, 90), 8, 3);
         for (int x = 0; x < LT; x += 3) set(DROWNED_SHIRT, x, 15, 0);
+            generate28();
     }
 
     private void flower(int tile, int c) {

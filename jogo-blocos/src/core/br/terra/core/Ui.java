@@ -1512,7 +1512,7 @@ public final class Ui {
         if (listKind == 1) {
             String[] r = new String[4];
             for (int l = 1; l <= 3; l++)
-                r[l - 1] = "Encantar +" + l + "   (" + Game.enchantCost(l) + " níveis)";
+                r[l - 1] = "Encantar +" + l + "   (" + Game.enchantCost(l, game.selectedItem()) + " níveis)";
             r[3] = "Fechar";
             return r;
         }
@@ -1754,6 +1754,21 @@ public final class Ui {
             p.rect(cx - 80 * s, cy - 80 * s, 160 * s, 130 * s, 0xB0000000);
             p.text(dist < 2 ? "•" : arrows[dir], cx, cy, 64 * s, 0xFFFF5050, 1);
             p.text(dist < 2 ? "Você chegou" : (int) dist + " blocos", cx, cy + 36 * s, 20 * s, TEXT, 1);
+        }
+        // relogio: hora do dia, dia e aviso da noite
+        if (held == Items.CLOCK) {
+            // ciclo do jogo: 0 = 6h (manha), 0.62 por do sol, 0.68..0.94 noite
+            float t = (float) ((g.time % Game.DAY_LENGTH) / Game.DAY_LENGTH);
+            int mins = (int) ((t * 24 + 6) % 24 * 60);
+            boolean night = t >= 0.65f && t < 0.96f;
+            float cx = W - 130 * s, cy = 110 * s;
+            p.rect(cx - 110 * s, cy - 70 * s, 220 * s, 140 * s, 0xB0000000);
+            p.text((night ? "☾ " : "☀ ") + String.format("%02d:%02d", mins / 60, (mins % 60) / 10 * 10), cx, cy - 10 * s, 40 * s,
+                    night ? 0xFFB0C0FF : 0xFFFFD84A, 1);
+            p.text("Dia " + g.day(), cx, cy + 24 * s, 20 * s, TEXT, 1);
+            float left = night ? 0 : ((t < 0.65f ? 0.65f : 1.65f) - t) * Game.DAY_LENGTH;
+            p.text(night ? "Noite: cuidado!" : (left < 60 ? "Anoitece em " + (int) left + " s" : "Anoitece em " + (int) (left / 60) + " min"),
+                    cx, cy + 50 * s, 18 * s, night ? 0xFFFF8080 : TEXT, 1);
         }
         // mapa: arredores vistos de cima
         if (held == Items.MAP) {
@@ -2527,6 +2542,8 @@ public final class Ui {
                     "  areia vira vidro. Combustível: carvão/madeira.",
                     "  Picareta de ferro quebra ouro e diamante",
                     "  (fundo das cavernas).",
+                    "  Ouro: ferramentas rapidíssimas mas frágeis,",
+                    "  encantam pela metade. Relógio: 4 ouro + carvão.",
                     "  Ferramentas gastam: veja a barrinha no item.",
                     "  Tochas (carvão + graveto) iluminam cavernas",
                     "  e impedem que Sombras apareçam.",

@@ -972,6 +972,22 @@ public final class Harness {
                 && g.dropOfTest(Blocks.COPPER_ORE) == Items.RAW_COPPER && g.dropOfTest(Blocks.COAL_ORE) == Items.COAL
                 && g.dropOfTest(Blocks.DIAMOND_ORE) == Items.DIAMOND && g.dropOfTest(Blocks.EMERALD_ORE) == Items.EMERALD,
                 "minérios soltam o material, não o bloco");
+        // 2.8: ouro
+        boolean gp = false, gclock = false;
+        for (Recipes.Recipe r : Recipes.ALL) { if (r.out == Items.GOLD_TOOL) gp = true; if (r.out == Items.CLOCK) gclock = true; }
+        expect(gp && gclock, "receitas de picareta de ouro e relógio");
+        expect(g.breakTime(Blocks.STONE, Items.GOLD_TOOL) < g.breakTime(Blocks.STONE, Items.tool(0, 4)),
+                "picareta de ouro é a mais rápida");
+        expect(Items.maxDurability(Items.GOLD_TOOL) < Items.maxDurability(Items.tool(0, 1)), "ouro dura menos que madeira");
+        expect(!g.canHarvest(Blocks.IRON_ORE, Items.GOLD_TOOL) && g.canHarvest(Blocks.COAL_ORE, Items.GOLD_TOOL),
+                "picareta de ouro coleta como madeira");
+        expect(Items.isArmor(Items.GOLD_ARMOR + 1) && Items.armorPoints(Items.GOLD_ARMOR + 1) == 5
+                && Items.armorPiece(Items.GOLD_ARMOR + 3) == 3, "armadura de ouro");
+        expect(Game.enchantCost(3, Items.GOLD_TOOL + 2) == 5 && Game.enchantCost(3, Items.tool(2, 3)) == 10,
+                "ouro encanta pela metade");
+        expect(Container.smelt(Items.GOLD_ARMOR) == Items.GOLD_NUGGET, "ouro gasto vira pepita na fornalha");
+        expect(Items.valid(Items.CLOCK) && Items.valid(Items.GOLD_NUGGET) && Items.icon(Items.CLOCK) == Tex.I_CLOCK
+                && Items.name(Items.GOLD_TOOL + 2).equals("Espada de ouro"), "itens de ouro válidos");
         boolean pick = false, saddle = false;
         for (Recipes.Recipe r : Recipes.ALL) {
             if (r.out == Items.COPPER_TOOL) pick = true;
