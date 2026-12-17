@@ -23,6 +23,7 @@ public final class Container {
         switch (item) {
             case Blocks.IRON_ORE: return Items.IRON_BAR;
             case Blocks.GOLD_ORE: return Items.GOLD_BAR;
+            case Blocks.COPPER_ORE: return Items.COPPER_BAR;
             case Blocks.SAND: return Blocks.GLASS;
             case Items.MEAT_RAW: return Items.MEAT_COOKED;
             case Items.FISH_RAW: return Items.FISH_COOKED;

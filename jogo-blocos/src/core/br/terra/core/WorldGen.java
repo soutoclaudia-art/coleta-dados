@@ -156,6 +156,7 @@ public final class WorldGen {
                     else if (y <= 2 && Noise.hash3(seed, wx, y, wz) < 0.45) id = Blocks.BEDROCK;
                     else if (y == h) id = top;
                     else if (y >= h - 3) id = fill;
+                    else if (bi == DESERT && y >= h - 7) id = Blocks.SANDSTONE;
                     else id = ore(wx, y, wz, h);
                     // cavernas: nao abrem embaixo d'agua nem perto da praia
                     if (y >= 3 && id != Blocks.BEDROCK && (h > SEA + 2 ? true : y < h - 6) && isCave(lx, y, lz))
@@ -191,6 +192,10 @@ public final class WorldGen {
                     for (int ly = 1; ly <= t; ly++)
                         if (h + ly < Chunk.H) c.set(lx, h + ly, lz, Blocks.LOG);
                 }
+                // colmeia presa ao tronco, embaixo da copa (so nos campos)
+                if (hasHive(wx, wz) && lx >= 0 && lx < 16 && lz + 1 >= 0 && lz + 1 < 16 && h + t - 3 < Chunk.H
+                        && c.get(lx, h + t - 3, lz + 1) == Blocks.AIR)
+                    c.set(lx, h + t - 3, lz + 1, Blocks.BEEHIVE);
             }
         // capim e flores
         for (int lz = 0; lz < 16; lz++)
@@ -222,6 +227,8 @@ public final class WorldGen {
                 else if (r < 0.09) c.set(lx, h + 1, lz, Blocks.TALL_GRASS);
             }
         ruin(c, hm);
+        temple(c, hm);
+        igloo(c, hm);
         house(c, hm);
         dungeon(c);
         c.recomputeMaxY();
@@ -329,6 +336,76 @@ public final class WorldGen {
         if (Noise.hash2(hs, 1, 2) < 0.5) c.set(11, floor + 1, 6, Blocks.CHEST, LOOT_META);
     }
 
+    /** Arvore dos campos com colmeia (abelhas surgem perto). */
+    public boolean hasHive(int x, int z) {
+        return biome(x, z) == PLAINS && Noise.hash2(seed ^ 0xB0EEL, x, z) < 0.12;
+    }
+
+    /** Templo do deserto: piramide de arenito com bau de tesouro. */
+    public boolean hasTemple(int cx, int cz) {
+        if (parkour != null || hasRuin(cx, cz)) return false;
+        if (Noise.hash2(seed ^ 0x7E3BL, cx, cz) >= 0.05) return false;
+        int x = cx * 16 + 8, z = cz * 16 + 8;
+        int h = height(x, z);
+        return biome(x, z) == DESERT && h > SEA + 1 && h < 44;
+    }
+
+    /** Iglu na neve, com bau, fornalha e bancada. */
+    public boolean hasIgloo(int cx, int cz) {
+        if (parkour != null || hasRuin(cx, cz) || hasTemple(cx, cz)) return false;
+        if (Noise.hash2(seed ^ 0x1610L, cx, cz) >= 0.06) return false;
+        int x = cx * 16 + 8, z = cz * 16 + 8;
+        int h = height(x, z);
+        return biome(x, z) == SNOWY && h > SEA + 1 && h < 44;
+    }
+
+    private void temple(Chunk c, int[] hm) {
+        if (!hasTemple(c.cx, c.cz)) return;
+        int base = hm[(8 + 2) * 20 + 8 + 2];
+        for (int lz = 3; lz <= 13; lz++)
+            for (int lx = 3; lx <= 13; lx++) {
+                int d = Math.max(Math.abs(lx - 8), Math.abs(lz - 8)); // 0..5
+                for (int y = base - 2; y <= base; y++) c.set(lx, y, lz, Blocks.SANDSTONE);
+                for (int y = base + 1; y <= base + 8 && y < Chunk.H; y++) c.set(lx, y, lz, Blocks.AIR);
+                // paredes ate 4 de altura e telhado em degraus
+                if (d == 5) for (int y = base + 1; y <= base + 4; y++) c.set(lx, y, lz, Blocks.SANDSTONE);
+                int roof = d == 0 ? base + 7 : base + 5 + (5 - d) / 2;
+                for (int y = base + 5; y <= roof && y < Chunk.H; y++) c.set(lx, y, lz, Blocks.SANDSTONE);
+            }
+        // entrada e janelas
+        for (int y = base + 1; y <= base + 3; y++) { c.set(8, y, 3, Blocks.AIR); c.set(7, y, 3, Blocks.AIR); }
+        c.set(3, base + 3, 8, Blocks.GLASS);
+        c.set(13, base + 3, 8, Blocks.GLASS);
+        // pilares e detalhes coloridos
+        c.set(8, base + 1, 11, Blocks.CHEST, LOOT_META);
+        c.set(6, base + 1, 11, Blocks.TORCH);
+        c.set(10, base + 1, 11, Blocks.TORCH);
+        c.set(8, base, 8, Blocks.GOLD_BLOCK);
+    }
+
+    private void igloo(Chunk c, int[] hm) {
+        if (!hasIgloo(c.cx, c.cz)) return;
+        int base = hm[(8 + 2) * 20 + 8 + 2];
+        for (int lz = 3; lz <= 13; lz++)
+            for (int lx = 3; lx <= 13; lx++) {
+                double dx = lx - 8, dz = lz - 8;
+                for (int y = 0; y <= 5 && base + y < Chunk.H; y++) {
+                    double r = Math.sqrt(dx * dx + dz * dz + (y * 1.3) * (y * 1.3));
+                    if (y == 0) {
+                        if (dx * dx + dz * dz <= 16) c.set(lx, base, lz, Blocks.SNOW);
+                    } else if (r <= 4.3) c.set(lx, base + y, lz, r > 3.3 ? Blocks.SNOW : Blocks.AIR);
+                }
+            }
+        c.set(8, base + 1, 4, Blocks.AIR);
+        c.set(8, base + 2, 4, Blocks.AIR);
+        c.set(8, base + 1, 5, Blocks.AIR);
+        c.set(8, base + 2, 5, Blocks.AIR);
+        c.set(6, base + 1, 10, Blocks.CHEST, LOOT_META);
+        c.set(10, base + 1, 10, Blocks.FURNACE);
+        c.set(10, base + 1, 7, Blocks.TABLE);
+        c.set(6, base + 1, 7, Blocks.TORCH);
+    }
+
     /** Ha uma ruina com bau neste chunk? (centro do chunk, terreno firme). */
     public boolean hasRuin(int cx, int cz) {
         if (parkour != null) return false;
@@ -370,6 +447,8 @@ public final class WorldGen {
             if (y < 14 && Noise.hash3(seed ^ 0xD1A3L, x >> 1, y >> 1, z >> 1) < 0.006
                     && Noise.hash3(seed ^ 0xD1A4L, x, y, z) < 0.5) return Blocks.DIAMOND_ORE;
             if (y < 32 && Noise.hash3(seed ^ 0xE3E1L, x, y, z) < 0.0025) return Blocks.EMERALD_ORE;
+            if (y < 50 && Noise.hash3(seed ^ 0xC0F1L, x >> 1, y >> 1, z >> 1) < 0.026
+                    && Noise.hash3(seed ^ 0xC0F2L, x, y, z) < 0.6) return Blocks.COPPER_ORE;
         }
         return Blocks.STONE;
     }

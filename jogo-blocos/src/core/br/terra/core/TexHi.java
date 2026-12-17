@@ -77,7 +77,7 @@ final class TexHi {
 
     // ---------------------------------------------------------------- ampliacao
     private void upscale(int[] lo) {
-        int L = 256;
+        int L = Tex.LS;
         for (int y = 0; y < S; y++)
             for (int x = 0; x < S; x++) px[y * S + x] = lo[(y / 2) * L + x / 2];
         // detalhe fino nos blocos ampliados (nao nos icones, que ficam nitidos)
@@ -109,6 +109,7 @@ final class TexHi {
         ore(Tex.IRON_ORE, rgb(216, 160, 120), rgb(240, 200, 165), 2);
         ore(Tex.GOLD_ORE, rgb(245, 200, 45), rgb(255, 240, 140), 3);
         ore(Tex.DIAMOND_ORE, rgb(70, 220, 215), rgb(200, 255, 250), 4);
+        ore(Tex.COPPER_ORE, rgb(214, 120, 72), rgb(245, 170, 120), 5);
         bricks(Tex.BRICK);
         stoneBricks(Tex.STONE_BRICK);
         snow(Tex.SNOW);

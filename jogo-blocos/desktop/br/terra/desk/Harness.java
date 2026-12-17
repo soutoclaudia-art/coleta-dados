@@ -52,7 +52,7 @@ public final class Harness {
                 String nm = Items.name(id);
                 int ic = Items.icon(id);
                 Items.maxStack(id); Items.toolType(id); Items.toolTier(id); Items.maxDurability(id); Items.armorPoints(id);
-                if (Items.valid(id) && ("?".equals(nm) || ic < 0 || ic >= 256)) { itemErr++; System.out.println("    item invalido " + id + " " + nm + " " + ic); }
+                if (Items.valid(id) && ("?".equals(nm) || ic < 0 || ic >= Tex.PER_ROW * Tex.PER_ROW)) { itemErr++; System.out.println("    item invalido " + id + " " + nm + " " + ic); }
             } catch (Throwable t) { itemErr++; System.out.println("    erro item " + id + ": " + t); }
         }
         expect(itemErr == 0, "todos os itens validos tem nome e icone");
@@ -288,6 +288,7 @@ public final class Harness {
         survivalTests(g2);
         tests25(g2);
         tests26(g2, data);
+        tests27(g2);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -938,6 +939,229 @@ public final class Harness {
                 Integer.bitCount(r.achievements), Integer.bitCount(ach), dogBack);
         expect("ABL".equals(r.signText(px + 1, ty, pz + 3)) && r.achievements == ach && dogBack, "placa, conquistas e cachorro salvos");
         g.mobs.clear();
+    }
+
+    static void tests27(Game g) throws Exception {
+        System.out.println("--- novidades 2.7 ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        g.raining = false;
+        g.rainLevel = 0;
+        g.weatherTime = 9999;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y);
+        int ty = Math.min(gy + 16, Chunk.H - 12);
+        for (int x = px - 8; x <= px + 14; x++)
+            for (int z = pz - 8; z <= pz + 8; z++) {
+                w.set(x, ty - 1, z, Blocks.GRASS);
+                for (int y = ty; y <= ty + 7; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz + 0.5; g.p.vx = g.p.vy = g.p.vz = 0;
+        g.p.yaw = (float) (Math.PI * 1.5);
+        g.pitch = 0;
+        g.p.health = 20;
+        run(5);
+
+        // 1) cobre: funde, receitas, ferramenta mais rapida que pedra
+        expect(Container.smelt(Blocks.COPPER_ORE) == Items.COPPER_BAR, "minério de cobre vira barra na fornalha");
+        boolean pick = false, saddle = false;
+        for (Recipes.Recipe r : Recipes.ALL) {
+            if (r.out == Items.COPPER_TOOL) pick = true;
+            if (r.out == Items.SADDLE) saddle = true;
+        }
+        expect(pick && saddle, "receitas de picareta de cobre e sela");
+        float tStone = g.breakTime(Blocks.STONE, Items.tool(0, 2)), tCopper = g.breakTime(Blocks.STONE, Items.COPPER_TOOL);
+        expect(tCopper < tStone && tCopper > g.breakTime(Blocks.STONE, Items.tool(0, 3)) - 0.01f, "cobre fica entre pedra e ferro");
+
+        // 2) templo no deserto e iglu existem no mapa
+        WorldGen gen = w.gen;
+        int temple = 0, igloo = 0;
+        for (int cx = -80; cx <= 80 && (temple == 0 || igloo == 0); cx++)
+            for (int cz = -80; cz <= 80; cz++) {
+                if (temple == 0 && gen.hasTemple(cx, cz)) {
+                    Chunk c = new Chunk(cx, cz);
+                    gen.generate(c);
+                    for (int y = 0; y < Chunk.H; y++) if (c.get(8, y, 11) == Blocks.CHEST) temple++;
+                }
+                if (igloo == 0 && gen.hasIgloo(cx, cz)) {
+                    Chunk c = new Chunk(cx, cz);
+                    gen.generate(c);
+                    for (int y = 0; y < Chunk.H; y++) if (c.get(6, y, 10) == Blocks.CHEST) igloo++;
+                }
+            }
+        expect(temple > 0, "templo do deserto com baú");
+        expect(igloo > 0, "iglu com baú");
+
+        // 3) leite: balde na vaca
+        Mob cow = new Mob(Mob.COW, px + 2.5, ty, pz + 0.5);
+        cow.aiTimer = 99;
+        g.mobs.add(cow);
+        give(g, 0, Items.BUCKET, 1);
+        g.selected = 0;
+        g.forceMobTarget(cow);
+        g.useNow();
+        expect(g.inv.id[0] == Items.BUCKET_MILK, "balde na vaca dá leite");
+        g.food = 10;
+        g.forceTarget(px + 3, ty - 1, pz + 5, 0, 1, 0);
+        g.hasHit = false;
+        g.useNow();
+        expect(g.food == 16 && g.inv.id[0] == Items.BUCKET, "beber leite devolve o balde");
+        g.mobs.clear();
+
+        // 4) comer ao pegar comida com fome; o resto vai para a mochila
+        g.food = 14;
+        for (int i = 0; i < g.inv.size(); i++) g.inv.clearSlot(i);
+        g.spawnDropTest(Items.MEAT_COOKED, 3, g.p.x, g.p.y + 0.5, g.p.z);
+        run(30);
+        System.out.printf("comida: fome=%d, na mochila=%d%n", g.food, g.inv.total(Items.MEAT_COOKED));
+        expect(g.food == 20 && g.inv.total(Items.MEAT_COOKED) >= 1 && g.inv.total(Items.MEAT_COOKED) < 3, "come a comida ao pegar e guarda o resto");
+        g.spawnDropTest(Items.MEAT_COOKED, 2, g.p.x, g.p.y + 0.5, g.p.z);
+        int before = g.inv.total(Items.MEAT_COOKED);
+        run(30);
+        expect(g.inv.total(Items.MEAT_COOKED) == before + 2, "sem fome, a comida vai toda para a mochila");
+
+        // 5) cavalo: domar, selar, montar, galopar, descer
+        Mob horse = new Mob(Mob.HORSE, px + 2.5, ty, pz + 0.5);
+        horse.aiTimer = 99;
+        g.mobs.add(horse);
+        for (int k = 0; k < 40 && !horse.tamed; k++) {
+            give(g, 0, Items.APPLE, 1);
+            g.forceMobTarget(horse);
+            g.useNow();
+        }
+        expect(horse.tamed, "cavalo domado com maçã");
+        give(g, 0, Items.SADDLE, 1);
+        g.forceMobTarget(horse);
+        g.useNow();
+        expect(horse.saddled, "sela colocada");
+        g.inv.clearSlot(0);
+        g.forceMobTarget(horse);
+        g.useNow();
+        expect(g.ridingBoat() == horse, "montou no cavalo");
+        double hx0 = horse.x;
+        g.p.yaw = (float) (Math.PI * 1.5);
+        ui.onAxes(0, -1, 0, 0, 0, 0);
+        run(60);
+        ui.onAxes(0, 0, 0, 0, 0, 0);
+        System.out.printf("cavalo andou %.2f blocos em 1s%n", horse.x - hx0);
+        expect(horse.x - hx0 > 5.5, "cavalo galopa mais rápido que a pé");
+        expect(Math.abs(g.p.x - horse.x) < 0.3, "jogador acompanha o cavalo");
+        g.p.yaw = (float) (Math.PI * 0.5);
+        run(2);
+        g.p.yaw = (float) (Math.PI * 1.5);
+        shot("73_montado");
+        ui.onKey(Ui.G_B, true, true);
+        run(3);
+        ui.onKey(Ui.G_B, false, true);
+        run(3);
+        expect(g.ridingBoat() == null, "agachar desce do cavalo");
+
+        // 6) lhama com bau
+        Mob llama = new Mob(Mob.LLAMA, g.p.x + 2, ty, g.p.z + 2);
+        llama.aiTimer = 99;
+        llama.tamed = true;
+        g.mobs.add(llama);
+        give(g, 0, Blocks.CHEST, 1);
+        g.forceMobTarget(llama);
+        g.useNow();
+        expect(llama.box != null, "baú colocado na lhama");
+
+        // 7) gato espanta o estourao
+        g.mobs.clear();
+        Mob cat = new Mob(Mob.CAT, px + 3.5, ty, pz + 0.5);
+        cat.tamed = true;
+        cat.sitting = true;
+        Mob boom = new Mob(Mob.BOOMER, px + 5.5, ty, pz + 0.5);
+        g.mobs.add(cat);
+        g.mobs.add(boom);
+        g.p.x = px + 7.5; g.p.z = pz + 0.5;
+        run(60);
+        expect(boom.fuse == 0 && boom.x > px + 6.0, "estourão foge do gato");
+        g.mobs.clear();
+
+        // 8) peixe nada e nao afunda; abelha voa
+        for (int x = px + 4; x <= px + 8; x++)
+            for (int z = pz - 2; z <= pz + 2; z++)
+                for (int y = ty - 5; y <= ty - 1; y++) w.set(x, y, z, y == ty - 5 ? Blocks.STONE : Blocks.WATER);
+        Mob fish = new Mob(Mob.FISH, px + 6.5, ty - 3, pz + 0.5);
+        Mob bee = new Mob(Mob.BEE, px + 1.5, ty + 2, pz - 3.5);
+        g.mobs.add(fish);
+        g.mobs.add(bee);
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+        int fishOut = 0;
+        for (int i = 0; i < 120; i++) {
+            frame();
+            if (!fish.inWater) fishOut++;
+        }
+        System.out.printf("peixe x=%.2f y=%.2f z=%.2f (agua x %d..%d y %d..%d z %d..%d) fora=%d vida=%.1f, abelha y=%.2f%n", fish.x, fish.y, fish.z,
+                px + 4, px + 8, ty - 4, ty - 1, pz - 2, pz + 2, fishOut, fish.health, bee.y);
+        expect(fishOut < 6 && fish.health > fish.maxHealth - 0.1f, "peixe fica na água");
+        expect(bee.y > ty + 0.3, "abelha voa");
+        g.mobs.clear();
+        for (int x = px + 4; x <= px + 8; x++)
+            for (int z = pz - 2; z <= pz + 2; z++)
+                for (int y = ty - 4; y <= ty - 1; y++) w.set(x, y, z, y == ty - 1 ? Blocks.GRASS : Blocks.DIRT);
+
+        // 9) aranha sobe parede
+        for (int y = ty; y <= ty + 3; y++) for (int z = pz - 3; z <= pz + 3; z++) w.set(px + 4, y, z, Blocks.STONE);
+        for (int z = pz - 3; z <= pz + 3; z++) w.set(px + 3, ty + 4, z, Blocks.STONE);
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty + 5;
+        for (int x = px - 1; x <= px + 3; x++) w.set(x, ty + 4, pz, Blocks.STONE);
+        Mob spider = new Mob(Mob.SPIDER, px + 6.0, ty, pz + 0.5);
+        g.time = Game.DAY_LENGTH * 0.6;
+        g.mobs.add(spider);
+        double sy0 = spider.y;
+        run(150);
+        System.out.printf("aranha y %.2f -> %.2f%n", sy0, spider.y);
+        expect(spider.y > sy0 + 2.5, "aranha sobe paredes");
+        g.mobs.clear();
+        for (int y = ty; y <= ty + 4; y++) for (int z = pz - 3; z <= pz + 3; z++) { w.set(px + 4, y, z, Blocks.AIR); w.set(px + 3, y, z, Blocks.AIR); }
+        for (int x = px - 1; x <= px + 3; x++) w.set(x, ty + 4, pz, Blocks.AIR);
+        g.time = Game.DAY_LENGTH * 0.1;
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty; g.p.vy = 0;
+        run(20);
+
+        // 10) fotos: todos os bichos e monstros novos
+        int[] kinds = {Mob.COW, Mob.PIG, Mob.HORSE, Mob.LLAMA, Mob.GOAT, Mob.CAT, Mob.FOX, Mob.RABBIT};
+        int[] kinds2 = {Mob.TURTLE, Mob.BEE, Mob.FISH, Mob.SQUID, Mob.SPIDER, Mob.FROST, Mob.DROWNED};
+        for (int pass = 0; pass < 2; pass++) {
+            g.mobs.clear();
+            int[] ks = pass == 0 ? kinds : kinds2;
+            for (int i = 0; i < ks.length; i++) {
+                Mob mm = new Mob(ks[i], px + 5.5, ty, pz - 4.0 + i * 1.25 * (pass == 0 ? 1 : 1.1));
+                mm.aiTimer = 99;
+                mm.color = 1;
+                if (ks[i] == Mob.HORSE) { mm.tamed = true; mm.saddled = true; }
+                if (ks[i] == Mob.LLAMA) { mm.tamed = true; mm.saddled = true; mm.box = new Container(Blocks.CHEST, 0, -1, 0); }
+                g.mobs.add(mm);
+            }
+            g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+            g.p.yaw = (float) (Math.PI * 1.5);
+            g.pitch = -0.12f;
+            for (int k = 0; k < 3; k++) {
+                for (int i = 0; i < g.mobs.size(); i++) {
+                    Mob mm = g.mobs.get(i);
+                    mm.vx = mm.vz = mm.vy = 0;
+                    mm.x = px + 5.5;
+                    mm.z = pz - 4.0 + i * 1.25 * (pass == 0 ? 1 : 1.1);
+                    mm.y = ks[i] == Mob.BEE || ks[i] == Mob.FISH || ks[i] == Mob.SQUID ? ty + 0.3 : ty;
+                    mm.health = mm.maxHealth;
+                    mm.yaw = (float) (Math.PI * 0.5);
+                    mm.angry = false;
+                }
+                run(1);
+            }
+            shot(pass == 0 ? "74_animais27" : "75_monstros27");
+        }
+        g.mobs.clear();
+        // item 3D na mao
+        give(g, 0, Items.COPPER_TOOL, 1);
+        g.selected = 0;
+        g.pitch = 0.3f;
+        run(3);
+        shot("76_cobre_mao");
+        g.inv.clearSlot(0);
+        g.pitch = 0;
     }
 
     static void survivalTests(Game g) throws Exception {

@@ -255,8 +255,8 @@ public final class Mesher {
         int tile = Blocks.TOP[b];
         if (b == Blocks.WHEAT) tile = Tex.WHEAT0 + Math.min(3, (meta & 7) / 2);
         float lt = lightAt(x, y, z);
-        float u0 = (tile % Tex.PER_ROW) / 16f + EPS, v0 = (tile / Tex.PER_ROW) / 16f + EPS;
-        float u1 = u0 + 1 / 16f - 2 * EPS, v1 = v0 + 1 / 16f - 2 * EPS;
+        float u0 = (tile % Tex.PER_ROW) * Tex.INV + EPS, v0 = (tile / Tex.PER_ROW) * Tex.INV + EPS;
+        float u1 = u0 + 1 * Tex.INV - 2 * EPS, v1 = v0 + 1 * Tex.INV - 2 * EPS;
         float a = 0.15f, bb = 0.85f;
         float[][] diag = {{a, a, bb, bb}, {a, bb, bb, a}};
         for (int d = 0; d < 2; d++) {
@@ -331,7 +331,7 @@ public final class Mesher {
         float b0 = vSh[0] * (1 + vSky[0] + vBl[0]), b1 = vSh[1] * (1 + vSky[1] + vBl[1]);
         float b2 = vSh[2] * (1 + vSky[2] + vBl[2]), b3 = vSh[3] * (1 + vSky[3] + vBl[3]);
         int start = b0 + b2 < b1 + b3 ? 1 : 0;
-        float tu = (tile % Tex.PER_ROW) / 16f, tv = (tile / Tex.PER_ROW) / 16f;
+        float tu = (tile % Tex.PER_ROW) * Tex.INV, tv = (tile / Tex.PER_ROW) * Tex.INV;
         int n = opN;
         for (int k = 0; k < 4; k++) {
             int i = (k + start) & 3;
@@ -342,7 +342,7 @@ public final class Mesher {
             else { u = px; v = 1 - py; }
             u = Math.max(EPS * 16, Math.min(1 - EPS * 16, u));
             v = Math.max(EPS * 16, Math.min(1 - EPS * 16, v));
-            n = vtxL(op, n, x + px, y + py, z + pz, tu + u / 16f, tv + v / 16f, vSh[i], vSky[i], vBl[i]);
+            n = vtxL(op, n, x + px, y + py, z + pz, tu + u * Tex.INV, tv + v * Tex.INV, vSh[i], vSky[i], vBl[i]);
         }
         return n;
     }
@@ -370,7 +370,7 @@ public final class Mesher {
         waN = quad(wa, waN, f, x, y, z, 0, 0, 0, 1, topH, 1, Tex.WATER, SHADE[f], lt);
     }
 
-    public static final float EPS = 1f / 2048f;
+    public static final float EPS = 1f / 4096f;
 
     /** lt no formato ceu*16+bloco (inteiros). Gravado como ceu*4*64 + bloco*4 (quartos de nivel). */
     private static int vtx(float[] a, int n, float x, float y, float z, float u, float v, float sh, float lt) {
@@ -392,7 +392,7 @@ public final class Mesher {
     /** Uma face de uma caixa (0..1 dentro do bloco) com UV recortado pela propria caixa. */
     static int quad(float[] a, int n, int f, float bxx, float by, float bz,
                     float x0, float y0, float z0, float x1, float y1, float z1, int tile, float shade, float lt) {
-        float tu = (tile % Tex.PER_ROW) / 16f, tv = (tile / Tex.PER_ROW) / 16f;
+        float tu = (tile % Tex.PER_ROW) * Tex.INV, tv = (tile / Tex.PER_ROW) * Tex.INV;
         int[] cs = CORNERS[f];
         for (int i = 0; i < 4; i++) {
             float px = cs[i * 3] == 1 ? x1 : x0;
@@ -404,7 +404,7 @@ public final class Mesher {
             else { u = px; v = 1 - py; }
             u = Math.max(EPS * 16, Math.min(1 - EPS * 16, u));
             v = Math.max(EPS * 16, Math.min(1 - EPS * 16, v));
-            n = vtx(a, n, bxx + px, by + py, bz + pz, tu + u / 16f, tv + v / 16f, shade, lt);
+            n = vtx(a, n, bxx + px, by + py, bz + pz, tu + u * Tex.INV, tv + v * Tex.INV, shade, lt);
         }
         return n;
     }
@@ -416,8 +416,8 @@ public final class Mesher {
         float cy = (float) Math.cos(yaw), sy = (float) Math.sin(yaw);
         for (int f = 0; f < 6; f++) {
             int tl = f == 5 ? frontTile : tile;
-            float u0 = (tl % Tex.PER_ROW) / 16f + EPS, v0 = (tl / Tex.PER_ROW) / 16f + EPS;
-            float u1 = u0 + 1 / 16f - 2 * EPS, v1 = v0 + 1 / 16f - 2 * EPS;
+            float u0 = (tl % Tex.PER_ROW) * Tex.INV + EPS, v0 = (tl / Tex.PER_ROW) * Tex.INV + EPS;
+            float u1 = u0 + 1 * Tex.INV - 2 * EPS, v1 = v0 + 1 * Tex.INV - 2 * EPS;
             int[] cs = CORNERS[f];
             for (int i = 0; i < 4; i++) {
                 float lx = cs[i * 3] == 1 ? x1 : x0;
@@ -439,8 +439,8 @@ public final class Mesher {
         float cy = (float) Math.cos(yaw), sy = (float) Math.sin(yaw);
         for (int f = 0; f < 6; f++) {
             int tl = tiles[f];
-            float u0 = (tl % Tex.PER_ROW) / 16f + EPS, v0 = (tl / Tex.PER_ROW) / 16f + EPS;
-            float u1 = u0 + 1 / 16f - 2 * EPS, v1 = v0 + 1 / 16f - 2 * EPS;
+            float u0 = (tl % Tex.PER_ROW) * Tex.INV + EPS, v0 = (tl / Tex.PER_ROW) * Tex.INV + EPS;
+            float u1 = u0 + 1 * Tex.INV - 2 * EPS, v1 = v0 + 1 * Tex.INV - 2 * EPS;
             int[] cs = CORNERS[f];
             for (int i = 0; i < 4; i++) {
                 float lx = cs[i * 3] == 1 ? x1 : x0;
@@ -470,10 +470,10 @@ public final class Mesher {
     /** Particula: quadrado virado para a camera, usando um pedaco (1/4) do bloco ou o bloco inteiro. */
     public static int particle(float[] a, int n, double ox, double oy, double oz, float yaw, float s,
                                int tile, float su, float sv, boolean whole, float sh, float lt) {
-        float tu = (tile % Tex.PER_ROW) / 16f, tv = (tile / Tex.PER_ROW) / 16f;
+        float tu = (tile % Tex.PER_ROW) * Tex.INV, tv = (tile / Tex.PER_ROW) * Tex.INV;
         float u0, v0, u1, v1;
-        if (whole) { u0 = tu + EPS; v0 = tv + EPS; u1 = tu + 1 / 16f - EPS; v1 = tv + 1 / 16f - EPS; }
-        else { u0 = tu + su / 16f + EPS; v0 = tv + sv / 16f + EPS; u1 = u0 + 0.25f / 16f; v1 = v0 + 0.25f / 16f; }
+        if (whole) { u0 = tu + EPS; v0 = tv + EPS; u1 = tu + 1 * Tex.INV - EPS; v1 = tv + 1 * Tex.INV - EPS; }
+        else { u0 = tu + su * Tex.INV + EPS; v0 = tv + sv * Tex.INV + EPS; u1 = u0 + 0.25f * Tex.INV; v1 = v0 + 0.25f * Tex.INV; }
         float rx = (float) Math.cos(yaw) * s / 2, rz = (float) -Math.sin(yaw) * s / 2;
         float x = (float) ox, y = (float) oy, z = (float) oz, h = s / 2;
         n = vtx(a, n, x - rx, y - h, z - rz, u0, v1, sh, lt);
@@ -485,8 +485,8 @@ public final class Mesher {
 
     /** Quad vertical de dois lados virado para a camera (itens no chao). */
     public static int sprite(float[] a, int n, double ox, double oy, double oz, float yaw, float s, int tile, float light) {
-        float u0 = (tile % Tex.PER_ROW) / 16f + EPS, v0 = (tile / Tex.PER_ROW) / 16f + EPS;
-        float u1 = u0 + 1 / 16f - 2 * EPS, v1 = v0 + 1 / 16f - 2 * EPS;
+        float u0 = (tile % Tex.PER_ROW) * Tex.INV + EPS, v0 = (tile / Tex.PER_ROW) * Tex.INV + EPS;
+        float u1 = u0 + 1 * Tex.INV - 2 * EPS, v1 = v0 + 1 * Tex.INV - 2 * EPS;
         float cx = (float) Math.cos(yaw) * s / 2, cz = (float) -Math.sin(yaw) * s / 2;
         for (int side = 0; side < 2; side++) {
             float dx = side == 0 ? cx : -cx, dz = side == 0 ? cz : -cz;

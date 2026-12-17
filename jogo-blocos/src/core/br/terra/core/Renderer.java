@@ -503,7 +503,7 @@ public final class Renderer {
         int n = 0;
         int per = 6 * 4 * Mesher.FLOATS;
         for (int i = 0; i < g.mobs.size(); i++) {
-            n = ensureDyn(n, per * 18);
+            n = ensureDyn(n, per * 26);
             n = mobMesh(g, g.mobs.get(i), n, cx, cy, cz);
         }
         for (int j = 0; j < g.players; j++) {
@@ -567,6 +567,7 @@ public final class Renderer {
         gl.blendFunc(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
         gl.disable(GL.CULL_FACE);
+        drawBlobs(g, cx, cy, cz);
         if (fancy && !under) drawClouds(g, far, cx, cy, cz);
         gl.uniform1f(uAlpha, 0.72f);
         gl.uniform1f(uWave, fancy ? 1f : 0f);
@@ -624,7 +625,13 @@ public final class Renderer {
                 n = Mesher.box(dyn, n, hx - 0.02f, hy + 0.06f, hz - 0.06f, yaw + 0.6f, -s, 0, -s, s, 2 * s, s,
                         Blocks.SIDE[held], Blocks.FRONT[held] >= 0 ? Blocks.FRONT[held] : Blocks.SIDE[held], 1f, lt);
             } else {
-                n = Mesher.particle(dyn, n, hx - 0.02f, hy + 0.15f, hz - 0.04f, yaw - 0.9f, 0.3f, Items.icon(held), 0, 0, true, 1f, lt);
+                // item com espessura: camadas do icone empilhadas (efeito 3D)
+                float a = yaw - 0.9f, nxs = (float) Math.sin(a) * 0.006f, nzs = (float) Math.cos(a) * 0.006f;
+                for (int k = 0; k < 6; k++) {
+                    float sh = k == 0 || k == 5 ? 1f : 0.72f;
+                    n = Mesher.particle(dyn, n, hx - 0.02f + nxs * (k - 2.5f), hy + 0.15f, hz - 0.04f + nzs * (k - 2.5f), a, 0.3f,
+                            Items.icon(held), 0, 0, true, sh, lt);
+                }
             }
         }
         Mat4.rotX(handM, -0.08f - sw * 0.3f);
@@ -673,8 +680,8 @@ public final class Renderer {
             pts[k * 3 + 1] = cyy + (uy * sg[k * 2] + vy * sg[k * 2 + 1]) * h;
             pts[k * 3 + 2] = czz + (uz * sg[k * 2] + vz * sg[k * 2 + 1]) * h;
         }
-        float tu = (tile % Tex.PER_ROW) / 16f, tv = (tile / Tex.PER_ROW) / 16f, e = Mesher.EPS;
-        return Mesher.quadPts(dyn, n, pts, tu + e, tv + e, tu + 1 / 16f - e, tv + 1 / 16f - e, sh, 15 * 16);
+        float tu = (tile % Tex.PER_ROW) * Tex.INV, tv = (tile / Tex.PER_ROW) * Tex.INV, e = Mesher.EPS;
+        return Mesher.quadPts(dyn, n, pts, tu + e, tv + e, tu + 1 * Tex.INV - e, tv + 1 * Tex.INV - e, sh, 15 * 16);
     }
 
     private void drawSky(Game g, float day, float far, double cx, double cy, double cz) {
@@ -765,7 +772,7 @@ public final class Renderer {
         double wx0 = cx + drift;
         int ci = (int) Math.floor(wx0 / CLOUD_CELL), cj = (int) Math.floor(cz / CLOUD_CELL);
         float y0 = (float) (CLOUD_Y - cy), y1 = y0 + 3;
-        float tu = (Tex.WHITE % Tex.PER_ROW) / 16f + 0.01f, tv = (Tex.WHITE / Tex.PER_ROW) / 16f + 0.01f;
+        float tu = (Tex.WHITE % Tex.PER_ROW) * Tex.INV + 0.01f, tv = (Tex.WHITE / Tex.PER_ROW) * Tex.INV + 0.01f;
         int n = 0;
         for (int j = cj - r; j <= cj + r; j++)
             for (int i = ci - r; i <= ci + r; i++) {
@@ -829,11 +836,74 @@ public final class Renderer {
     }
 
     private float ms = 1;
+    private final float[] blobPts = new float[12];
+
+    /** Sombra redonda no chao embaixo das criaturas e dos jogadores. */
+    private void drawBlobs(Game g, double cx, double cy, double cz) {
+        int n = 0;
+        int total = g.mobs.size() + g.players;
+        for (int i = 0; i < total; i++) {
+            double x, y, z;
+            float w;
+            if (i < g.mobs.size()) {
+                Mob m = g.mobs.get(i);
+                if (m.type == Mob.BOAT || m.aquatic() || m.inWater) continue;
+                x = m.x; y = m.y; z = m.z;
+                w = m.w * (m.baby ? 0.7f : 1.1f) + 0.2f;
+            } else {
+                int j = i - g.mobs.size();
+                if ((j == g.cur && !g.thirdPerson) || g.playerDead(j)) continue;
+                Entity e = g.playerEntity(j);
+                x = e.x; y = e.y; z = e.z;
+                w = 0.8f;
+            }
+            double dx = x - cx, dz = z - cz;
+            if (dx * dx + dz * dz > 40 * 40) continue;
+            int bx = (int) Math.floor(x), bz = (int) Math.floor(z), by = (int) Math.floor(y + 0.01);
+            int gy = -1;
+            for (int k = 0; k < 5; k++) {
+                int b = g.world.get(bx, by - k, bz);
+                if (Blocks.SOLID[b] && Blocks.SHAPE[b] == Blocks.S_CUBE) {
+                    gy = by - k + 1;
+                    break;
+                }
+            }
+            if (gy < 0) continue;
+            float hgt = (float) (y - gy);
+            float s = w * 0.5f * Math.max(0.4f, 1f - hgt * 0.2f);
+            float px = (float) dx, py = (float) (gy - cy) + 0.015f, pz = (float) dz;
+            blobPts[0] = px - s; blobPts[1] = py; blobPts[2] = pz - s;
+            blobPts[3] = px - s; blobPts[4] = py; blobPts[5] = pz + s;
+            blobPts[6] = px + s; blobPts[7] = py; blobPts[8] = pz + s;
+            blobPts[9] = px + s; blobPts[10] = py; blobPts[11] = pz - s;
+            n = ensureDyn(n, 4 * Mesher.FLOATS);
+            int t = Tex.BLOB;
+            float tu = (t % Tex.PER_ROW) * Tex.INV, tv = (t / Tex.PER_ROW) * Tex.INV, e = Mesher.EPS;
+            n = Mesher.quadPts(dyn, n, blobPts, tu + e, tv + e, tu + Tex.INV - e, tv + Tex.INV - e, 1f, 15 * 16);
+        }
+        if (n == 0) return;
+        gl.uniform1f(uAlpha, 0.32f);
+        gl.uniform3f(uOffset, 0, 0, 0);
+        gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
+        gl.bufferData(GL.ARRAY_BUFFER, floats(dyn, n), n * 4, GL.STREAM_DRAW);
+        bindVertexArrays(0);
+        gl.drawElements(GL.TRIANGLES, n / (Mesher.FLOATS * 4) * 6, GL.UNSIGNED_SHORT, 0);
+    }
 
     /** Caixa de criatura com a escala atual (filhotes menores). */
     private int mbox(int n, double ox, double oy, double oz, float yaw, float x0, float y0, float z0,
                      float x1, float y1, float z1, int tile, int front, float bright, float lt) {
         return Mesher.box(dyn, n, ox, oy, oz, yaw, x0 * ms, y0 * ms, z0 * ms, x1 * ms, y1 * ms, z1 * ms, tile, front, bright, lt);
+    }
+
+    /** Quatro pernas de bloco: meia-largura do corpo hw, grossura t, frente z0, tras z1, altura hgt. */
+    private int legs4(int n, double ox, double oy, double oz, float y, float hw, float t, float z0, float z1, float hgt,
+                      int tile, float leg, float light, float lt) {
+        n = mbox(n, ox, oy, oz, y, -hw, 0f, z0 + leg, -hw + 2 * t, hgt, z0 + 2 * t + leg, tile, tile, light, lt);
+        n = mbox(n, ox, oy, oz, y, hw - 2 * t, 0f, z0 - leg, hw, hgt, z0 + 2 * t - leg, tile, tile, light, lt);
+        n = mbox(n, ox, oy, oz, y, -hw, 0f, z1 - 2 * t - leg, -hw + 2 * t, hgt, z1 - leg, tile, tile, light, lt);
+        n = mbox(n, ox, oy, oz, y, hw - 2 * t, 0f, z1 - 2 * t + leg, hw, hgt, z1 + leg, tile, tile, light, lt);
+        return n;
     }
 
     private int mobMesh(Game g, Mob m, int n, double cx, double cy, double cz) {
@@ -985,6 +1055,194 @@ public final class Renderer {
                 n = mbox(n, ox, oy, oz, y, 0.34f, 0.7f, -0.14f + arm, 0.52f, 1.45f, 0.14f + arm, b, b, light, lt);
                 break;
             }
+            case Mob.COW: {
+                int h = Tex.COW_HIDE, hd = Tex.BLACK_NOSE;
+                n = mbox(n, ox, oy, oz, y, -0.32f, 0.55f, -0.5f, 0.32f, 1.15f, 0.55f, h, h, light, lt);
+                // cabeca cubica grande, chifres e ubere
+                n = mbox(n, ox, oy, oz, y, -0.26f, 0.8f, -0.98f, 0.26f, 1.32f, -0.46f, hd, Tex.COW_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.36f, 1.22f, -0.8f, -0.26f, 1.4f, -0.7f, Tex.HORN, Tex.HORN, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.26f, 1.22f, -0.8f, 0.36f, 1.4f, -0.7f, Tex.HORN, Tex.HORN, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.12f, 0.45f, 0.1f, 0.12f, 0.55f, 0.35f, Tex.PINK, Tex.PINK, light, lt);
+                n = legs4(n, ox, oy, oz, y, 0.32f, 0.12f, -0.5f, 0.55f, 0.55f, h, leg, light, lt);
+                break;
+            }
+            case Mob.PIG: {
+                int sk = Tex.PIG_SKIN;
+                n = mbox(n, ox, oy, oz, y, -0.28f, 0.35f, -0.45f, 0.28f, 0.85f, 0.45f, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.24f, 0.4f, -0.88f, 0.24f, 0.88f, -0.42f, sk, Tex.PIG_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.12f, 0.5f, -0.95f, 0.12f, 0.66f, -0.88f, Tex.PINK, Tex.PINK, light, lt);
+                n = legs4(n, ox, oy, oz, y, 0.28f, 0.1f, -0.45f, 0.45f, 0.35f, sk, leg, light, lt);
+                break;
+            }
+            case Mob.HORSE: {
+                int h = Tex.HORSE_HIDE + Math.max(0, Math.min(2, m.color)), mane = Tex.HORSE_MANE;
+                float bob = m.rider >= 0 && m.walking ? (float) Math.abs(Math.sin(m.walkAnim)) * 0.05f : 0;
+                n = mbox(n, ox, oy, oz, y, -0.3f, 0.75f + bob, -0.62f, 0.3f, 1.32f + bob, 0.62f, h, h, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.16f, 1.1f + bob, -0.82f, 0.16f, 1.78f + bob, -0.48f, h, h, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.17f, 1.48f + bob, -1.22f, 0.17f, 1.86f + bob, -0.62f, h, Tex.HORSE_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.15f, 1.86f + bob, -0.72f, -0.06f, 1.98f + bob, -0.64f, h, h, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.06f, 1.86f + bob, -0.72f, 0.15f, 1.98f + bob, -0.64f, h, h, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.06f, 1.3f + bob, -0.5f, 0.06f, 1.92f + bob, -0.36f, mane, mane, light, lt);
+                float sw = (float) Math.sin(clock * 3 + m.x) * 0.05f;
+                n = mbox(n, ox, oy, oz, y, -0.07f + sw, 0.7f + bob, 0.6f, 0.07f + sw, 1.28f + bob, 0.76f, mane, mane, light, lt);
+                if (m.saddled) {
+                    int sl = Tex.SADDLE_LEATHER;
+                    n = mbox(n, ox, oy, oz, y, -0.32f, 1.28f + bob, -0.25f, 0.32f, 1.4f + bob, 0.25f, sl, sl, light, lt);
+                    n = mbox(n, ox, oy, oz, y, -0.34f, 0.95f + bob, -0.04f, -0.3f, 1.3f + bob, 0.04f, sl, sl, light, lt);
+                    n = mbox(n, ox, oy, oz, y, 0.3f, 0.95f + bob, -0.04f, 0.34f, 1.3f + bob, 0.04f, sl, sl, light, lt);
+                }
+                float lg = m.rider >= 0 ? leg * 2.2f : leg * 1.4f;
+                n = legs4(n, ox, oy, oz, y, 0.3f, 0.09f, -0.62f, 0.62f, 0.75f, h, lg, light, lt);
+                break;
+            }
+            case Mob.LLAMA: {
+                int f = Tex.LLAMA_FUR;
+                n = mbox(n, ox, oy, oz, y, -0.3f, 0.75f, -0.52f, 0.3f, 1.3f, 0.52f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.16f, 1.2f, -0.7f, 0.16f, 1.95f, -0.36f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.19f, 1.58f, -1.0f, 0.19f, 1.96f, -0.62f, f, Tex.LLAMA_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.17f, 1.96f, -0.72f, -0.08f, 2.12f, -0.64f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.08f, 1.96f, -0.72f, 0.17f, 2.12f, -0.64f, f, f, light, lt);
+                if (m.saddled) n = mbox(n, ox, oy, oz, y, -0.32f, 1.28f, -0.45f, 0.32f, 1.34f, 0.4f, Tex.C_RED, Tex.C_RED, light, lt);
+                if (m.box != null) {
+                    n = mbox(n, ox, oy, oz, y, -0.46f, 0.85f, -0.1f, -0.3f, 1.15f, 0.26f, Tex.CHEST_SIDE, Tex.CHEST_SIDE, light, lt);
+                    n = mbox(n, ox, oy, oz, y, 0.3f, 0.85f, -0.1f, 0.46f, 1.15f, 0.26f, Tex.CHEST_SIDE, Tex.CHEST_SIDE, light, lt);
+                }
+                n = legs4(n, ox, oy, oz, y, 0.3f, 0.09f, -0.52f, 0.52f, 0.75f, f, leg * 1.2f, light, lt);
+                break;
+            }
+            case Mob.CAT: {
+                int f = Tex.CAT_FUR;
+                float sit = m.sitting ? 0.12f : 0;
+                n = mbox(n, ox, oy, oz, y, -0.13f, 0.25f - sit * 0.5f, -0.36f, 0.13f, 0.5f, 0.36f - sit, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.17f, 0.36f, -0.66f, 0.17f, 0.68f, -0.32f, f, Tex.CAT_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.16f, 0.68f, -0.5f, -0.07f, 0.78f, -0.42f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.07f, 0.68f, -0.5f, 0.16f, 0.78f, -0.42f, f, f, light, lt);
+                if (m.tamed) n = mbox(n, ox, oy, oz, y, -0.18f, 0.34f, -0.36f, 0.18f, 0.4f, -0.3f, Tex.C_RED, Tex.C_RED, light, lt);
+                float tw = (float) Math.sin(clock * 4 + m.x) * 0.06f;
+                n = mbox(n, ox, oy, oz, y, -0.04f + tw, 0.32f - sit, 0.34f - sit, 0.04f + tw, 0.42f - sit, 0.8f - sit, f, f, light, lt);
+                n = legs4(n, ox, oy, oz, y, 0.13f, 0.08f, -0.36f, 0.36f, m.sitting ? 0.2f : 0.25f, f, leg, light, lt);
+                break;
+            }
+            case Mob.FOX: {
+                int f = Tex.FOX_FUR;
+                n = mbox(n, ox, oy, oz, y, -0.15f, 0.25f, -0.32f, 0.15f, 0.55f, 0.36f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.2f, 0.3f, -0.64f, 0.2f, 0.66f, -0.28f, f, Tex.FOX_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.08f, 0.32f, -0.74f, 0.08f, 0.44f, -0.64f, Tex.C_WHITE, Tex.C_WHITE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.2f, 0.66f, -0.46f, -0.1f, 0.8f, -0.38f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.1f, 0.66f, -0.46f, 0.2f, 0.8f, -0.38f, f, f, light, lt);
+                float tw = (float) Math.sin(clock * 3 + m.z) * 0.05f;
+                n = mbox(n, ox, oy, oz, y, -0.1f + tw, 0.28f, 0.34f, 0.1f + tw, 0.5f, 0.86f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.1f + tw, 0.28f, 0.86f, 0.1f + tw, 0.5f, 0.96f, Tex.C_WHITE, Tex.C_WHITE, light, lt);
+                n = legs4(n, ox, oy, oz, y, 0.15f, 0.08f, -0.32f, 0.36f, 0.25f, Tex.BLACK_NOSE, leg, light, lt);
+                break;
+            }
+            case Mob.RABBIT: {
+                int f = Tex.RABBIT_FUR;
+                n = mbox(n, ox, oy, oz, y, -0.13f, 0.1f, -0.2f, 0.13f, 0.38f, 0.22f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.13f, 0.22f, -0.4f, 0.13f, 0.47f, -0.14f, f, Tex.RABBIT_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.1f, 0.47f, -0.3f, -0.03f, 0.74f, -0.25f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.03f, 0.47f, -0.3f, 0.1f, 0.74f, -0.25f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.05f, 0.2f, 0.22f, 0.05f, 0.3f, 0.3f, Tex.C_WHITE, Tex.C_WHITE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.13f, 0f, 0.02f, -0.04f, 0.12f, 0.24f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.04f, 0f, 0.02f, 0.13f, 0.12f, 0.24f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.1f, 0f, -0.2f, -0.04f, 0.12f, -0.12f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.04f, 0f, -0.2f, 0.1f, 0.12f, -0.12f, f, f, light, lt);
+                break;
+            }
+            case Mob.GOAT: {
+                int f = Tex.GOAT_FUR;
+                n = mbox(n, ox, oy, oz, y, -0.26f, 0.55f, -0.45f, 0.26f, 1.05f, 0.45f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.2f, 0.85f, -0.82f, 0.2f, 1.25f, -0.42f, f, Tex.GOAT_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.15f, 1.25f, -0.6f, -0.08f, 1.52f, -0.52f, Tex.HORN, Tex.HORN, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.08f, 1.25f, -0.6f, 0.15f, 1.52f, -0.52f, Tex.HORN, Tex.HORN, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.06f, 0.7f, -0.82f, 0.06f, 0.85f, -0.72f, f, f, light, lt);
+                n = legs4(n, ox, oy, oz, y, 0.26f, 0.08f, -0.45f, 0.45f, 0.55f, f, leg, light, lt);
+                break;
+            }
+            case Mob.TURTLE: {
+                int sk = Tex.TURTLE_SKIN, sh = Tex.TURTLE_SHELL;
+                float fl = (float) Math.sin(m.walkAnim * 1.5f) * 0.06f;
+                n = mbox(n, ox, oy, oz, y, -0.42f, 0.12f, -0.45f, 0.42f, 0.42f, 0.45f, sh, sh, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.13f, 0.1f, -0.72f, 0.13f, 0.34f, -0.45f, sk, Tex.TURTLE_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.62f, 0.08f, -0.35f + fl, -0.42f, 0.16f, -0.12f + fl, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.42f, 0.08f, -0.35f - fl, 0.62f, 0.16f, -0.12f - fl, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.55f, 0.06f, 0.18f - fl, -0.42f, 0.14f, 0.38f - fl, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.42f, 0.06f, 0.18f + fl, 0.55f, 0.14f, 0.38f + fl, sk, sk, light, lt);
+                break;
+            }
+            case Mob.BEE: {
+                int b = Tex.BEE_BODY, wg = Tex.BEE_WING;
+                float fl = (float) Math.sin(clock * 40) * 0.05f;
+                n = mbox(n, ox, oy, oz, y, -0.16f, 0.12f, -0.24f, 0.16f, 0.44f, 0.26f, b, Tex.BEE_FACE, m.angry ? 1.5f : light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.03f, 0.24f, 0.26f, 0.03f, 0.3f, 0.34f, Tex.C_BLACK, Tex.C_BLACK, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.36f, 0.44f + fl, -0.08f, -0.04f, 0.46f + fl, 0.16f, wg, wg, 1.4f, lt);
+                n = mbox(n, ox, oy, oz, y, 0.04f, 0.44f - fl, -0.08f, 0.36f, 0.46f - fl, 0.16f, wg, wg, 1.4f, lt);
+                n = mbox(n, ox, oy, oz, y, -0.09f, 0.44f, -0.26f, -0.06f, 0.58f, -0.23f, Tex.C_BLACK, Tex.C_BLACK, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.06f, 0.44f, -0.26f, 0.09f, 0.58f, -0.23f, Tex.C_BLACK, Tex.C_BLACK, light, lt);
+                break;
+            }
+            case Mob.FISH: {
+                int f = Tex.FISH_COD + Math.max(0, Math.min(2, m.color));
+                float tw = (float) Math.sin(clock * 10 + m.x) * 0.05f;
+                n = mbox(n, ox, oy, oz, y, -0.07f, 0.06f, -0.26f, 0.07f, 0.3f, 0.2f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.02f + tw, 0.02f, 0.2f, 0.02f + tw, 0.34f, 0.34f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.02f, 0.3f, -0.1f, 0.02f, 0.38f, 0.1f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.075f, 0.18f, -0.22f, 0.075f, 0.23f, -0.18f, Tex.C_BLACK, Tex.C_BLACK, light, lt);
+                break;
+            }
+            case Mob.SQUID: {
+                int sk = Tex.SQUID_SKIN;
+                n = mbox(n, ox, oy, oz, y, -0.3f, 0.36f, -0.3f, 0.3f, 1.02f, 0.3f, sk, Tex.SQUID_FACE, light, lt);
+                for (int k = 0; k < 8; k++) {
+                    double a = k * Math.PI / 4;
+                    float tx = (float) Math.sin(a) * 0.22f, tz = (float) Math.cos(a) * 0.22f;
+                    float wv = (float) Math.sin(clock * 3 + k) * 0.05f;
+                    n = mbox(n, ox, oy, oz, y, tx - 0.05f + wv, 0f, tz - 0.05f, tx + 0.05f + wv, 0.38f, tz + 0.05f, sk, sk, light, lt);
+                }
+                break;
+            }
+            case Mob.SPIDER: {
+                int b = Tex.SPIDER_BODY, lg = Tex.SPIDER_LEG;
+                n = mbox(n, ox, oy, oz, y, -0.36f, 0.3f, 0f, 0.36f, 0.8f, 0.72f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.22f, 0.36f, -0.26f, 0.22f, 0.66f, 0f, lg, lg, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.28f, 0.3f, -0.66f, 0.28f, 0.74f, -0.26f, b, Tex.SPIDER_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.28f, 0.53f, -0.666f, 0.28f, 0.6f, -0.66f, Tex.GLOW_ORANGE, Tex.GLOW_ORANGE, 2f, lt);
+                for (int k = 0; k < 4; k++) {
+                    float z0 = -0.3f + k * 0.17f, sw = (k & 1) == 0 ? leg : -leg;
+                    for (int sd = -1; sd <= 1; sd += 2) {
+                        float s0 = sd * 0.22f, s1 = sd * 0.78f;
+                        n = mbox(n, ox, oy, oz, y, Math.min(s0, s1), 0.5f, z0 + sw, Math.max(s0, s1), 0.58f, z0 + 0.07f + sw, lg, lg, light, lt);
+                        float e0 = sd * 0.72f, e1 = sd * 0.8f;
+                        n = mbox(n, ox, oy, oz, y, Math.min(e0, e1), 0f, z0 + sw, Math.max(e0, e1), 0.58f, z0 + 0.07f + sw, lg, lg, light, lt);
+                    }
+                }
+                break;
+            }
+            case Mob.FROST: {
+                int b = Tex.FROST_BODY;
+                n = mbox(n, ox, oy, oz, y, -0.22f, 0.75f, -0.1f, 0.22f, 1.45f, 0.1f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f, 1.45f, -0.25f, 0.25f, 1.95f, 0.25f, b, Tex.FROST_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.3f, 1.4f, -0.1f, -0.18f, 1.55f, 0.1f, Tex.ICE, Tex.ICE, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.18f, 1.4f, -0.1f, 0.3f, 1.55f, 0.1f, Tex.ICE, Tex.ICE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.15f, 0f, -0.05f + leg, -0.05f, 0.75f, 0.05f + leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.05f, 0f, -0.05f - leg, 0.15f, 0.75f, 0.05f - leg, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.32f, 1.25f, -0.6f, -0.22f, 1.35f, 0f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.22f, 1.25f, -0.6f, 0.32f, 1.35f, 0f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.04f, 0.95f, -0.68f, 0.04f, 1.65f, -0.6f, Tex.ICE, Tex.ICE, light, lt);
+                break;
+            }
+            case Mob.DROWNED: {
+                int sk = Tex.DROWNED_SKIN, sh = Tex.DROWNED_SHIRT;
+                float reach = (float) Math.sin(clock * 2.2 + m.x) * 0.05f;
+                n = mbox(n, ox, oy, oz, y, -0.25f, 0.75f, -0.13f, 0.25f, 1.45f, 0.13f, sh, sh, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.26f, 1.45f, -0.26f, 0.26f, 1.97f, 0.26f, sk, Tex.DROWNED_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.24f, 0f, -0.12f + leg, -0.01f, 0.75f, 0.12f + leg, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.01f, 0f, -0.12f - leg, 0.24f, 0.75f, 0.12f - leg, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.38f, 1.22f + reach, -0.66f, -0.25f, 1.36f + reach, 0.02f, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.25f, 1.22f - reach, -0.66f, 0.38f, 1.36f - reach, 0.02f, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.04f, 1.97f, -0.1f, 0.04f, 2.12f, 0f, Tex.LEAVES, Tex.LEAVES, light, lt);
+                break;
+            }
             default: {
                 // Sombra: cabeca cubica, tunica rasgada, bracos esticados para a frente e olhos que brilham no escuro
                 int b = Tex.SHADOW_BODY;
@@ -1021,7 +1279,7 @@ public final class Renderer {
 
     /** Linhas das varas de pesca (desenhadas junto com o contorno). */
     private int fishingLines(Game g, int n, double cx, double cy, double cz) {
-        float u = (Tex.C_WHITE % 16) / 16f + 0.03f, v = (Tex.C_WHITE / 16) / 16f + 0.03f;
+        float u = (Tex.C_WHITE % Tex.PER_ROW) * Tex.INV + 0.03f, v = (Tex.C_WHITE / Tex.PER_ROW) * Tex.INV + 0.03f;
         for (int j = 0; j < g.players; j++) {
             Entity e = g.playerEntity(j);
             if (!e.fishing) continue;
@@ -1093,7 +1351,7 @@ public final class Renderer {
     private int outline(Game g, int n, double cx, double cy, double cz) {
         float e = 0.004f;
         int nb = Shapes.boxes(g.hit.block, g.hit.meta, obox);
-        float u = (Tex.WHITE % 16) / 16f + 0.03f, v = (Tex.WHITE / 16) / 16f + 0.03f;
+        float u = (Tex.WHITE % Tex.PER_ROW) * Tex.INV + 0.03f, v = (Tex.WHITE / Tex.PER_ROW) * Tex.INV + 0.03f;
         int[] edges = {0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7};
         for (int b = 0; b < nb; b += 6) {
             float x0 = (float) (g.hit.x - cx) + obox[b] - e, y0 = (float) (g.hit.y - cy) + obox[b + 1] - e;

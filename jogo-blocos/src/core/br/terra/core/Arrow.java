@@ -10,6 +10,8 @@ public final class Arrow {
     public boolean hostile;
     /** Dano extra (arco encantado). */
     public float bonus;
+    /** Flecha de gelo: deixa o jogador lento. */
+    public boolean frost;
 
     public Arrow(double x, double y, double z, double vx, double vy, double vz) {
         this.x = x;

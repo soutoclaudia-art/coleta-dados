@@ -11,11 +11,11 @@ public final class Blocks {
             WHEAT = 41, TALL_GRASS = 42, FLOWER_RED = 43, FLOWER_YELLOW = 44, CHECKPOINT = 45, GOAL = 46,
             CACTUS = 47, ICE = 48, SNOW_GRASS = 49, SWAMP_GRASS = 50, DEAD_BUSH = 51, MOSSY_COBBLE = 52,
             LAVA = 53, SAPLING = 54, WOOL = 55, FLOWER_BLUE = 63, EMERALD_ORE = 64, SPAWNER = 65,
-            ENCHANT_TABLE = 66, SIGN = 67;
+            ENCHANT_TABLE = 66, SIGN = 67, COPPER_ORE = 68, COPPER_BLOCK = 69, BEEHIVE = 70, SANDSTONE = 71;
     /** La: WOOL + cor (0 branca, 1 vermelha, 2 laranja, 3 amarela, 4 verde, 5 azul, 6 roxa, 7 preta). */
     public static final int WOOL_COLORS = 8;
     public static final String[] WOOL_NAME = {"branca", "vermelha", "laranja", "amarela", "verde", "azul", "roxa", "preta"};
-    public static final int COUNT = 68;
+    public static final int COUNT = 72;
 
     public static final int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_AXE = 2, TOOL_SWORD = 3, TOOL_SHOVEL = 4;
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
@@ -162,6 +162,12 @@ public final class Blocks {
         EMIT[ENCHANT_TABLE] = 7;
         def(SIGN, "Placa", Tex.PLANKS, 1f, TOOL_AXE, 0);
         shape(SIGN, S_SIGN, false);
+        // 2.7
+        def(COPPER_ORE, "Minério de cobre", Tex.COPPER_ORE, 3f, TOOL_PICK, 2);
+        def(COPPER_BLOCK, "Bloco de cobre", Tex.COPPER_BLOCK, 4f, TOOL_PICK, 2);
+        def(BEEHIVE, "Colmeia", Tex.HIVE_TOP, Tex.HIVE_SIDE, Tex.HIVE_TOP, 0.8f, TOOL_AXE, 0);
+        FRONT[BEEHIVE] = Tex.HIVE_FRONT;
+        def(SANDSTONE, "Arenito", Tex.SANDSTONE_TOP, Tex.SANDSTONE, Tex.SANDSTONE_TOP, 1.6f, TOOL_PICK, 1);
     }
 
     public static boolean isWool(int b) { return b >= WOOL && b < WOOL + WOOL_COLORS; }
@@ -187,7 +193,8 @@ public final class Blocks {
     public static boolean falls(int b) { return b == SAND || b == GRAVEL; }
 
     public static boolean usable(int b) {
-        return b == TABLE || b == FURNACE || b == CHEST || b == BED || b == DOOR || b == ENCHANT_TABLE || b == SIGN;
+        return b == TABLE || b == FURNACE || b == CHEST || b == BED || b == DOOR || b == ENCHANT_TABLE || b == SIGN
+                || b == BEEHIVE;
     }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */

@@ -4,10 +4,12 @@ import java.util.Random;
 
 /** Atlas de texturas 256x256 (16x16 blocos de 16px) gerado proceduralmente. */
 public final class Tex {
-    /** Atlas final: 512x512, 16x16 blocos de 32px. */
-    public static final int SIZE = 512, TILE = 32, PER_ROW = 16;
+    /** Atlas final: 1024x1024, 32x32 blocos de 32px (2.7: ampliado de 16x16 para caber mais criaturas). */
+    public static final int SIZE = 1024, TILE = 32, PER_ROW = 32;
+    /** Largura de um bloco em coordenadas de textura (0..1). */
+    public static final float INV = 1f / PER_ROW;
     /** Desenho base em 16px (itens e icones), ampliado para 32px no fim. */
-    private static final int LS = 256, LT = 16;
+    static final int LS = 512, LT = 16;
 
     public static final int GRASS_TOP = 0, GRASS_SIDE = 1, DIRT = 2, STONE = 3, COBBLE = 4, SAND = 5,
             GRAVEL = 6, LOG_SIDE = 7, LOG_TOP = 8, LEAVES = 9, PLANKS = 10, GLASS = 11, WATER = 12,
@@ -47,6 +49,19 @@ public final class Tex {
     /** 2.6.1: monstros mais detalhados. */
     public static final int SHADOW_SHIRT = 223, SHADOW_LEGS = 224, SHADOW_HEAD = 225, ARCHER_LEGS = 226,
             ARCHER_HOOD = 227, BOOMER_LEG = 228, GLOW_CYAN = 229, GLOW_ORANGE = 230, QUIVER = 231;
+    /** 2.7: cobre, colmeia, arenito, animais e monstros novos (a partir de 256). */
+    public static final int COPPER_ORE = 256, COPPER_BLOCK = 257, I_COPPER_BAR = 258, I_COPPER_TOOLS = 259,
+            I_COPPER_ARMOR = 263, I_SADDLE = 267, I_STRING = 268, I_INK = 269, I_HONEY = 270,
+            I_BUCKET_MILK = 271, HIVE_SIDE = 272, HIVE_FRONT = 273, HIVE_TOP = 274, SANDSTONE = 275,
+            SANDSTONE_TOP = 276, BLOB = 277;
+    public static final int COW_HIDE = 280, COW_FACE = 281, PIG_SKIN = 282, PIG_FACE = 283, HORSE_HIDE = 284,
+            HORSE_FACE = 287, HORSE_MANE = 288, CAT_FUR = 289, CAT_FACE = 290, FOX_FUR = 291, FOX_FACE = 292,
+            RABBIT_FUR = 293, RABBIT_FACE = 294, GOAT_FUR = 295, GOAT_FACE = 296, LLAMA_FUR = 297,
+            LLAMA_FACE = 298, TURTLE_SHELL = 299, TURTLE_SKIN = 300, TURTLE_FACE = 301, BEE_BODY = 302,
+            BEE_FACE = 303, BEE_WING = 304, FISH_COD = 305, FISH_SALMON = 306, FISH_TROP = 307,
+            SQUID_SKIN = 308, SQUID_FACE = 309, SADDLE_LEATHER = 310, HORN = 311, PINK = 312, BLACK_NOSE = 313;
+    public static final int SPIDER_BODY = 320, SPIDER_FACE = 321, SPIDER_LEG = 322, FROST_BODY = 323,
+            FROST_FACE = 324, DROWNED_SKIN = 325, DROWNED_FACE = 326, DROWNED_SHIRT = 327;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -973,6 +988,206 @@ public final class Tex {
         for (int x = 3; x <= 6; x++) { set(BOSS_FACE, x, 6, rgb(255, 60, 220)); set(BOSS_FACE, x, 7, rgb(255, 140, 240)); }
         for (int x = 9; x <= 12; x++) { set(BOSS_FACE, x, 6, rgb(255, 60, 220)); set(BOSS_FACE, x, 7, rgb(255, 140, 240)); }
         for (int x = 5; x <= 10; x++) set(BOSS_FACE, x, 12, rgb(10, 5, 20));
+        generate27();
+    }
+
+    /** Olhos 2x2 com brilho, no padrao dos rostos cubicos. */
+    private void eyes(int t, int y, int xl, int xr, int iris) {
+        for (int k = 0; k < 2; k++) {
+            int x = k == 0 ? xl : xr;
+            set(t, x, y, rgb(245, 245, 245)); set(t, x + 1, y, iris);
+            set(t, x, y + 1, rgb(245, 245, 245)); set(t, x + 1, y + 1, shade(iris, 0.6f));
+        }
+    }
+
+    private void rect(int t, int x0, int y0, int x1, int y1, int c, float var) {
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) set(t, x, y, shade(c, 1f - var + rnd.nextFloat() * var * 2));
+    }
+
+    /** Copia um icone de ferro trocando o metal cinza por cobre. */
+    private void toCopper(int from, int to) {
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                int c = get(from, x, y);
+                int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                if ((c >>> 24) != 0 && Math.abs(r - g) < 14 && Math.abs(g - b) < 18 && r > 70) {
+                    float f = r / 200f;
+                    c = rgb((int) (230 * f), (int) (130 * f), (int) (80 * f));
+                }
+                set(to, x, y, c);
+            }
+    }
+
+    private void generate27() {
+        int copper = rgb(214, 120, 72);
+        // minerio e bloco de cobre
+        copy(STONE, COPPER_ORE);
+        specks(COPPER_ORE, copper, 6, 5);
+        specks(COPPER_ORE, rgb(90, 170, 140), 3, 2);
+        metalBlock(COPPER_BLOCK, copper);
+        bar(I_COPPER_BAR, copper, rgb(250, 170, 120), rgb(110, 55, 30));
+        for (int k = 0; k < 4; k++) toCopper(I_TOOLS + k * 4 + 1, I_COPPER_TOOLS + k);
+        for (int k = 0; k < 4; k++) toCopper(I_ARMOR + 4 + k, I_COPPER_ARMOR + k);
+        // arenito
+        noise(SANDSTONE, rgb(226, 206, 140), 0.05f);
+        for (int x = 0; x < LT; x++) { set(SANDSTONE, x, 3, rgb(200, 178, 112)); set(SANDSTONE, x, 12, rgb(205, 182, 118)); }
+        for (int x = 0; x < LT; x++) set(SANDSTONE, x, 13, rgb(240, 222, 160));
+        noise(SANDSTONE_TOP, rgb(232, 214, 150), 0.04f);
+        // colmeia
+        noise(HIVE_SIDE, rgb(220, 170, 70), 0.06f);
+        for (int y = 2; y < LT; y += 4) for (int x = 0; x < LT; x++) set(HIVE_SIDE, x, y, rgb(170, 120, 40));
+        copy(HIVE_SIDE, HIVE_FRONT);
+        rect(HIVE_FRONT, 5, 7, 10, 10, rgb(60, 40, 20), 0.05f);
+        rect(HIVE_FRONT, 6, 8, 9, 9, rgb(240, 190, 40), 0.05f);
+        noise(HIVE_TOP, rgb(230, 185, 80), 0.05f);
+        for (int y = 1; y < LT; y += 3) for (int x = (y % 2) * 2; x < LT; x += 4) set(HIVE_TOP, x, y, rgb(180, 130, 45));
+        // sombra redonda no chao (canal alfa)
+        clear(BLOB);
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                float dx = (x + 0.5f - 8) / 8f, dy = (y + 0.5f - 8) / 8f, d = dx * dx + dy * dy;
+                if (d < 1f) set(BLOB, x, y, rgb(8, 8, 10));
+            }
+        // itens
+        clear(I_SADDLE);
+        for (int y = 5; y <= 10; y++) for (int x = 2 + (y < 7 ? 2 : 0); x <= 13 - (y < 7 ? 2 : 0); x++) set(I_SADDLE, x, y, shade(rgb(140, 80, 40), 0.9f + rnd.nextFloat() * 0.15f));
+        line(I_SADDLE, 4, 10, 4, 14, 0.4f, rgb(90, 50, 25)); line(I_SADDLE, 11, 10, 11, 14, 0.4f, rgb(90, 50, 25));
+        set(I_SADDLE, 4, 14, rgb(200, 200, 210)); set(I_SADDLE, 11, 14, rgb(200, 200, 210));
+        outline(I_SADDLE, rgb(60, 32, 15));
+        clear(I_STRING);
+        for (float a = 0; a < 6.28f * 2.2f; a += 0.05f) {
+            float r = 1.5f + a * 0.35f;
+            set(I_STRING, Math.round(8 + (float) Math.cos(a) * r), Math.round(8 + (float) Math.sin(a) * r), rgb(235, 235, 240));
+        }
+        clear(I_INK);
+        disc(I_INK, 8, 9, 4.5f, 5f, rgb(30, 30, 45), 0.1f);
+        disc(I_INK, 6.5f, 7.5f, 1.2f, 1.2f, rgb(90, 90, 120), 0);
+        outline(I_INK, rgb(10, 10, 15));
+        clear(I_HONEY);
+        rect(I_HONEY, 5, 4, 10, 13, rgb(240, 170, 40), 0.06f);
+        rect(I_HONEY, 6, 2, 9, 3, rgb(220, 225, 230), 0.03f);
+        set(I_HONEY, 6, 6, rgb(255, 230, 150)); set(I_HONEY, 6, 7, rgb(255, 230, 150));
+        outline(I_HONEY, rgb(110, 70, 20));
+        copy(I_BUCKET_WATER, I_BUCKET_MILK);
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                int c = get(I_BUCKET_MILK, x, y);
+                int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                if ((c >>> 24) != 0 && b > r + 30) set(I_BUCKET_MILK, x, y, rgb(245, 245, 240));
+            }
+
+        // ---- animais
+        int black = rgb(30, 30, 30);
+        // vaca: malhada preto e branco
+        noise(COW_HIDE, rgb(240, 238, 232), 0.04f);
+        for (int i = 0; i < 4; i++) disc(COW_HIDE, rnd.nextInt(16), rnd.nextInt(16), 2.5f + rnd.nextInt(3), 2f + rnd.nextInt(2), rgb(40, 35, 35), 0.05f);
+        noise(COW_FACE, rgb(45, 38, 36), 0.05f);
+        rect(COW_FACE, 6, 0, 9, 7, rgb(240, 238, 232), 0.03f);
+        eyes(COW_FACE, 5, 2, 12, black);
+        rect(COW_FACE, 4, 10, 11, 15, rgb(200, 165, 150), 0.04f);
+        set(COW_FACE, 5, 12, rgb(80, 50, 45)); set(COW_FACE, 10, 12, rgb(80, 50, 45));
+        // porco
+        noise(PIG_SKIN, rgb(240, 165, 170), 0.04f);
+        copy(PIG_SKIN, PIG_FACE);
+        eyes(PIG_FACE, 5, 2, 12, black);
+        rect(PIG_FACE, 5, 9, 10, 13, rgb(225, 130, 140), 0.03f);
+        set(PIG_FACE, 6, 11, rgb(120, 55, 60)); set(PIG_FACE, 9, 11, rgb(120, 55, 60));
+        noise(PINK, rgb(225, 130, 140), 0.03f);
+        // cavalo: 3 pelagens
+        int[] hc = {rgb(140, 90, 50), rgb(70, 50, 35), rgb(225, 220, 210)};
+        for (int k = 0; k < 3; k++) {
+            noise(HORSE_HIDE + k, hc[k], 0.06f);
+            if (k == 2) specks(HORSE_HIDE + k, rgb(120, 110, 100), 8, 2);
+        }
+        noise(HORSE_FACE, rgb(140, 90, 50), 0.06f);
+        rect(HORSE_FACE, 6, 0, 9, 4, rgb(240, 235, 225), 0.03f);
+        eyes(HORSE_FACE, 4, 1, 13, black);
+        rect(HORSE_FACE, 4, 11, 11, 15, rgb(90, 60, 40), 0.04f);
+        set(HORSE_FACE, 5, 13, black); set(HORSE_FACE, 10, 13, black);
+        noise(HORSE_MANE, rgb(50, 35, 25), 0.1f);
+        // gato malhado
+        noise(CAT_FUR, rgb(225, 160, 80), 0.05f);
+        for (int y = 1; y < LT; y += 4) for (int x = 0; x < LT; x++) set(CAT_FUR, x, y, rgb(185, 115, 50));
+        copy(CAT_FUR, CAT_FACE);
+        eyes(CAT_FACE, 6, 3, 11, rgb(90, 200, 70));
+        rect(CAT_FACE, 6, 10, 9, 13, rgb(245, 230, 210), 0.03f);
+        set(CAT_FACE, 7, 10, rgb(230, 120, 130)); set(CAT_FACE, 8, 10, rgb(230, 120, 130));
+        // raposa
+        noise(FOX_FUR, rgb(225, 120, 45), 0.05f);
+        copy(FOX_FUR, FOX_FACE);
+        rect(FOX_FACE, 0, 9, 15, 15, rgb(245, 240, 230), 0.03f);
+        rect(FOX_FACE, 2, 6, 4, 7, black, 0); rect(FOX_FACE, 11, 6, 13, 7, black, 0);
+        set(FOX_FACE, 3, 6, rgb(250, 250, 250)); set(FOX_FACE, 12, 6, rgb(250, 250, 250));
+        rect(FOX_FACE, 7, 11, 8, 12, black, 0);
+        // coelho
+        noise(RABBIT_FUR, rgb(150, 115, 85), 0.05f);
+        copy(RABBIT_FUR, RABBIT_FACE);
+        eyes(RABBIT_FACE, 6, 2, 12, black);
+        rect(RABBIT_FACE, 5, 10, 10, 14, rgb(235, 225, 210), 0.03f);
+        set(RABBIT_FACE, 7, 10, rgb(230, 130, 150)); set(RABBIT_FACE, 8, 10, rgb(230, 130, 150));
+        // cabra
+        noise(GOAT_FUR, rgb(232, 228, 218), 0.05f);
+        copy(GOAT_FUR, GOAT_FACE);
+        eyes(GOAT_FACE, 5, 2, 12, rgb(200, 160, 40));
+        rect(GOAT_FACE, 6, 13, 9, 15, rgb(200, 195, 185), 0.04f);
+        noise(HORN, rgb(200, 190, 170), 0.06f);
+        // lhama
+        noise(LLAMA_FUR, rgb(230, 215, 180), 0.06f);
+        copy(LLAMA_FUR, LLAMA_FACE);
+        eyes(LLAMA_FACE, 4, 2, 12, black);
+        rect(LLAMA_FACE, 5, 10, 10, 15, rgb(210, 195, 160), 0.04f);
+        set(LLAMA_FACE, 6, 11, black); set(LLAMA_FACE, 9, 11, black);
+        // tartaruga
+        noise(TURTLE_SHELL, rgb(70, 130, 60), 0.06f);
+        for (int i = 0; i < 16; i += 5) { line(TURTLE_SHELL, i, 0, i, 15, 0.3f, rgb(45, 85, 35)); line(TURTLE_SHELL, 0, i, 15, i, 0.3f, rgb(45, 85, 35)); }
+        noise(TURTLE_SKIN, rgb(130, 175, 100), 0.05f);
+        copy(TURTLE_SKIN, TURTLE_FACE);
+        rect(TURTLE_FACE, 2, 6, 3, 7, black, 0); rect(TURTLE_FACE, 12, 6, 13, 7, black, 0);
+        // abelha
+        noise(BEE_BODY, rgb(245, 200, 40), 0.04f);
+        for (int y = 0; y < LT; y++) if ((y / 3) % 2 == 1) for (int x = 0; x < LT; x++) set(BEE_BODY, x, y, rgb(45, 35, 25));
+        noise(BEE_FACE, rgb(245, 200, 40), 0.04f);
+        rect(BEE_FACE, 2, 5, 5, 9, black, 0); rect(BEE_FACE, 10, 5, 13, 9, black, 0);
+        set(BEE_FACE, 3, 6, rgb(130, 200, 255)); set(BEE_FACE, 11, 6, rgb(130, 200, 255));
+        for (int y = 0; y < LT; y++) for (int x = 0; x < LT; x++) set(BEE_WING, x, y, 0xC0DDEEFF);
+        // peixes
+        noise(FISH_COD, rgb(185, 160, 120), 0.08f);
+        specks(FISH_COD, rgb(140, 115, 80), 8, 2);
+        noise(FISH_SALMON, rgb(200, 80, 70), 0.06f);
+        specks(FISH_SALMON, rgb(90, 110, 80), 6, 2);
+        noise(FISH_TROP, rgb(240, 130, 40), 0.04f);
+        for (int x = 4; x < LT; x += 6) for (int y = 0; y < LT; y++) { set(FISH_TROP, x, y, rgb(250, 250, 250)); set(FISH_TROP, x + 1, y, rgb(250, 250, 250)); }
+        // lula
+        noise(SQUID_SKIN, rgb(40, 70, 105), 0.08f);
+        copy(SQUID_SKIN, SQUID_FACE);
+        eyes(SQUID_FACE, 7, 3, 11, rgb(250, 250, 250));
+        rect(SQUID_FACE, 4, 8, 4, 8, black, 0); rect(SQUID_FACE, 12, 8, 12, 8, black, 0);
+        noise(SADDLE_LEATHER, rgb(130, 75, 38), 0.08f);
+        noise(BLACK_NOSE, rgb(35, 30, 30), 0.05f);
+
+        // ---- monstros novos
+        noise(SPIDER_BODY, rgb(50, 42, 38), 0.12f);
+        specks(SPIDER_BODY, rgb(85, 70, 60), 8, 3);
+        noise(SPIDER_FACE, rgb(45, 38, 35), 0.1f);
+        for (int k = 0; k < 4; k++) { int x = 2 + k * 3 + (k > 1 ? 1 : 0); rect(SPIDER_FACE, x, 5, x + 1, 6, rgb(230, 30, 30), 0); }
+        rect(SPIDER_FACE, 5, 9, 6, 10, rgb(230, 30, 30), 0); rect(SPIDER_FACE, 9, 9, 10, 10, rgb(230, 30, 30), 0);
+        noise(SPIDER_LEG, rgb(40, 34, 30), 0.1f);
+        noise(FROST_BODY, rgb(200, 220, 235), 0.06f);
+        for (int y = 2; y < LT; y += 4) for (int x = 2; x < 14; x++) set(FROST_BODY, x, y, rgb(120, 150, 175));
+        noise(FROST_FACE, rgb(215, 230, 240), 0.05f);
+        rect(FROST_FACE, 3, 5, 6, 8, rgb(20, 40, 70), 0); rect(FROST_FACE, 9, 5, 12, 8, rgb(20, 40, 70), 0);
+        set(FROST_FACE, 4, 6, rgb(120, 220, 255)); set(FROST_FACE, 10, 6, rgb(120, 220, 255));
+        rect(FROST_FACE, 4, 12, 11, 12, rgb(40, 60, 90), 0);
+        for (int x = 5; x <= 10; x += 2) set(FROST_FACE, x, 12, rgb(230, 240, 250));
+        noise(DROWNED_SKIN, rgb(70, 140, 130), 0.08f);
+        specks(DROWNED_SKIN, rgb(40, 100, 80), 6, 3);
+        copy(DROWNED_SKIN, DROWNED_FACE);
+        rect(DROWNED_FACE, 3, 6, 5, 7, rgb(150, 255, 230), 0); rect(DROWNED_FACE, 10, 6, 12, 7, rgb(150, 255, 230), 0);
+        rect(DROWNED_FACE, 5, 11, 10, 12, rgb(25, 50, 45), 0);
+        noise(DROWNED_SHIRT, rgb(60, 110, 160), 0.1f);
+        specks(DROWNED_SHIRT, rgb(70, 140, 90), 8, 3);
+        for (int x = 0; x < LT; x += 3) set(DROWNED_SHIRT, x, 15, 0);
     }
 
     private void flower(int tile, int c) {

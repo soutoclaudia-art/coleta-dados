@@ -91,6 +91,18 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.ENCHANT_TABLE, 1, Items.DIAMOND, 2, Blocks.COBBLE, 4, Items.LEATHER, 1));
         l.add(new Recipe(true, Items.TOTEM, 1, Blocks.GOLD_BLOCK, 1, Items.DIAMOND, 2, Items.EMERALD, 2));
         l.add(new Recipe(true, Blocks.BED, 1, Blocks.PLANKS, 3, Blocks.WOOL, 3));
+        // 2.7: cobre, sela, arenito, la preta com tinta
+        for (int t = 0; t < 4; t++)
+            l.add(new Recipe(true, Items.COPPER_TOOL + t, 1, Items.COPPER_BAR, cost[t][0], Items.STICK, cost[t][1]));
+        for (int pc = 0; pc < 4; pc++) l.add(new Recipe(true, Items.COPPER_ARMOR + pc, 1, Items.COPPER_BAR, acost[pc]));
+        l.add(new Recipe(true, Blocks.COPPER_BLOCK, 1, Items.COPPER_BAR, 9));
+        l.add(new Recipe(true, Items.COPPER_BAR, 9, Blocks.COPPER_BLOCK, 1));
+        l.add(new Recipe(true, Items.SADDLE, 1, Items.LEATHER, 5, Items.IRON_BAR, 1, Items.STRING, 2));
+        l.add(new Recipe(true, Items.SADDLE, 1, Items.LEATHER, 5, Items.COPPER_BAR, 2));
+        l.add(new Recipe(true, Blocks.SANDSTONE, 1, Blocks.SAND, 4));
+        l.add(new Recipe(true, Blocks.WOOL + 7, 1, Blocks.WOOL, 1, Items.INK, 1));
+        l.add(new Recipe(true, Items.BOW, 1, Items.STICK, 3, Items.STRING, 3));
+        l.add(new Recipe(true, Blocks.BEEHIVE, 1, Blocks.PLANKS, 6, Items.HONEY, 3));
         // tingir la: la branca + flor/carvao/cacto
         int W = Blocks.WOOL;
         l.add(new Recipe(true, W + 1, 1, W, 1, Blocks.FLOWER_RED, 1));

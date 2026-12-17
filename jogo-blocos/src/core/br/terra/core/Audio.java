@@ -14,7 +14,8 @@ public final class Audio {
             CAPY = 19, SHADOW = 20, SWIM = 21, DOOR = 22, CHEST = 23, BOW = 24, ARROW_HIT = 25,
             CHECKPOINT = 26, FINISH = 27, TOOL_BREAK = 28, DIG = 29, PLACE_HARD = 30, PLACE_WOOD = 31,
             XP = 32, LEVEL_UP = 33, EXPLODE = 34, CHICKEN = 35, FUSE = 36, ARCHER = 37,
-            DOG = 38, SHEEP = 39, ACHIEVE = 40, TRADE = 41, BLOCK = 42, BOSS = 43, ENCHANT = 44;
+            DOG = 38, SHEEP = 39, ACHIEVE = 40, TRADE = 41, BLOCK = 42, BOSS = 43, ENCHANT = 44,
+            COW = 45, PIG = 46, HORSE = 47, CAT = 48, BEE = 49, SPIDER = 50;
     /** Chuva no local do jogador (ambiente). */
     public volatile boolean raining;
 
@@ -287,6 +288,27 @@ public final class Audio {
                 break;
             case ENCHANT:
                 for (int k = 0; k < 6; k++) voice(SINE, 900 + k * 180, 0.07f, 6, 0, 0.25f, 0.01f, k * 0.05f, false);
+                break;
+            case COW: // "muuu" grave
+                voice(SQUARE, 105 + rnd.nextInt(15), 0.11f, 1.6f, -0.25f, 0.9f, 0.12f, 0, false);
+                voice(SINE, 210, 0.06f, 1.8f, -0.25f, 0.8f, 0.12f, 0, false);
+                break;
+            case PIG: // grunhidos
+                for (int k = 0; k < 3; k++) voice(SQUARE, 170 + rnd.nextInt(40), 0.08f, 24, -1, 0.08f, 0.004f, k * 0.11f, false);
+                break;
+            case HORSE: // relincho tremido
+                for (int k = 0; k < 7; k++) voice(TRI, 820 - k * 60 + (k & 1) * 70, 0.08f, 8, 0, 0.08f, 0.005f, k * 0.06f, false);
+                break;
+            case CAT: // "miau"
+                voice(TRI, 560 + rnd.nextInt(80), 0.12f, 3, 1.2f, 0.18f, 0.02f, 0, false);
+                voice(TRI, 760, 0.1f, 3, -1.6f, 0.25f, 0.02f, 0.16f, false);
+                break;
+            case BEE: // zumbido
+                voice(SQUARE, 210 + rnd.nextInt(30), 0.035f, 1.2f, 0, 0.6f, 0.05f, 0, false);
+                break;
+            case SPIDER: // chiado
+                voice(NOISE, 0, 0.1f, 3, 0, 0.4f, 0.02f, 0, false);
+                voice(SQUARE, 95, 0.05f, 6, -1, 0.2f, 0.01f, 0.05f, false);
                 break;
         }
     }

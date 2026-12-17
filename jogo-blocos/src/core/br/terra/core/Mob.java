@@ -3,7 +3,17 @@ package br.terra.core;
 /** Criatura do mundo. */
 public final class Mob extends Entity {
     public static final int CAPY = 0, SHADOW = 1, ARCHER = 2, BOOMER = 3, CHICKEN = 4,
-            DOG = 5, SHEEP = 6, VILLAGER = 7, BOAT = 8, BOSS = 9;
+            DOG = 5, SHEEP = 6, VILLAGER = 7, BOAT = 8, BOSS = 9,
+            COW = 10, PIG = 11, HORSE = 12, CAT = 13, FOX = 14, RABBIT = 15, GOAT = 16, LLAMA = 17,
+            TURTLE = 18, BEE = 19, FISH = 20, SQUID = 21, SPIDER = 22, FROST = 23, DROWNED = 24;
+    /** Cavalo e lhama: domado e com sela (pode montar); lhama com bau. */
+    public boolean saddled;
+    public Container box;
+    /** Abelha: irritada (ataca) e ponto de origem para voar em volta. */
+    public boolean angry;
+    public double homeX, homeY, homeZ;
+    /** Pulo do coelho e da cabra. */
+    public float hopCd;
     public final int type;
     public float aiTimer, fleeTime, attackCd, soundTimer = 3;
     public boolean walking;
@@ -62,18 +72,71 @@ public final class Mob extends Entity {
             case BOSS:
                 w = 1.3f; h = 3.6f; health = maxHealth = 160;
                 break;
+            case COW:
+                w = 0.85f; h = 1.4f; health = maxHealth = 10;
+                break;
+            case PIG:
+                w = 0.8f; h = 0.9f; health = maxHealth = 10;
+                break;
+            case HORSE:
+                w = 1.1f; h = 1.6f; health = maxHealth = 22;
+                break;
+            case LLAMA:
+                w = 0.85f; h = 1.85f; health = maxHealth = 20;
+                break;
+            case CAT:
+                w = 0.5f; h = 0.7f; health = maxHealth = 10;
+                break;
+            case FOX:
+                w = 0.6f; h = 0.7f; health = maxHealth = 10;
+                break;
+            case RABBIT:
+                w = 0.4f; h = 0.5f; health = maxHealth = 3;
+                break;
+            case GOAT:
+                w = 0.8f; h = 1.3f; health = maxHealth = 10;
+                break;
+            case TURTLE:
+                w = 0.9f; h = 0.45f; health = maxHealth = 30;
+                break;
+            case BEE:
+                w = 0.5f; h = 0.5f; health = maxHealth = 10;
+                break;
+            case FISH:
+                w = 0.45f; h = 0.35f; health = maxHealth = 3;
+                break;
+            case SQUID:
+                w = 0.8f; h = 0.9f; health = maxHealth = 10;
+                break;
+            case SPIDER:
+                w = 1.2f; h = 0.9f; health = maxHealth = 16;
+                break;
             default:
                 w = 0.6f; h = 1.9f; health = maxHealth = type == ARCHER ? 14 : 16;
         }
     }
 
-    public boolean hostile() { return type == SHADOW || type == ARCHER || type == BOOMER || type == BOSS; }
+    public boolean hostile() {
+        return type == SHADOW || type == ARCHER || type == BOOMER || type == BOSS || type == SPIDER || type == FROST
+                || type == DROWNED;
+    }
+
+    /** Vive na agua (peixe e lula): nada, nao anda. */
+    public boolean aquatic() { return type == FISH || type == SQUID; }
+
+    /** Montaria (cavalo e lhama). */
+    public boolean mount() { return type == HORSE || type == LLAMA; }
 
     /** Animais de criacao (contam no limite e se reproduzem com trigo). */
-    public boolean animal() { return type == CAPY || type == CHICKEN || type == SHEEP; }
+    public boolean animal() {
+        return type == CAPY || type == CHICKEN || type == SHEEP || type == COW || type == PIG || type == HORSE
+                || type == RABBIT || type == GOAT || type == LLAMA || type == TURTLE;
+    }
 
     /** Nao some quando o jogador se afasta (barco, cachorro domado, morador). */
-    public boolean persistent() { return type == BOAT || (type == DOG && tamed) || type == VILLAGER; }
+    public boolean persistent() {
+        return type == BOAT || ((type == DOG || type == CAT || type == HORSE || type == LLAMA) && tamed) || type == VILLAGER;
+    }
 
     public void makeBaby() {
         baby = true;

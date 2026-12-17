@@ -9,6 +9,8 @@ public class Entity {
     public boolean onGround, inWater, hitH, onLadder, inLava;
     /** Jogador correndo / agachado (tambem usados no desenho do boneco). */
     public boolean sprinting, sneaking;
+    /** Lentidao (flecha de gelo). */
+    public float slowTime;
     /** Pontos de experiencia (so jogadores). */
     public int xp;
     /** Pescaria (so jogadores): boia na agua, espera e fisgada. */

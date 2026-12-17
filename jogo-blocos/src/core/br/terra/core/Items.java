@@ -7,18 +7,25 @@ public final class Items {
             APPLE = 112, GOLDEN_APPLE = 113, BOW = 114, ARROW = 115, HOE = 116,
             FEATHER = 117, FISHING_ROD = 118, FISH_RAW = 119, FISH_COOKED = 152,
             BUCKET = 153, BUCKET_WATER = 154, BUCKET_LAVA = 155, SHIELD = 156, SHEARS = 157, BOAT = 158,
-            EMERALD = 159, COMPASS = 160, MAP = 161, BONE = 162, TOTEM = 163;
+            EMERALD = 159, COMPASS = 160, MAP = 161, BONE = 162, TOTEM = 163,
+            COPPER_BAR = 164, SADDLE = 173, STRING = 174, INK = 175, HONEY = 176, BUCKET_MILK = 177;
+    /** 2.7: ferramentas de cobre COPPER_TOOL + tipo (0 picareta .. 3 pa) e armaduras COPPER_ARMOR + peca. */
+    public static final int COPPER_TOOL = 165, COPPER_ARMOR = 169;
     /** Ferramentas: TOOL_BASE + tipo*4 + (nivel-1). Tipos: 0 picareta, 1 machado, 2 espada, 3 pa. */
     public static final int TOOL_BASE = 120;
     /** Armaduras: ARMOR_BASE + material*4 + peca. Material: 0 couro, 1 ferro, 2 diamante. Peca: 0 capacete .. 3 botas. */
     public static final int ARMOR_BASE = 140;
     public static final int ARMOR_LAST = 151;
-    public static final int LAST = 163;
+    public static final int LAST = 177;
 
     /** Ultima ferramenta valida: 4 tipos x 4 niveis. Os ids 136..139 nao existem. */
     public static final int TOOL_LAST = TOOL_BASE + 15;
 
-    public static boolean isTool(int id) { return id >= TOOL_BASE && id <= TOOL_LAST; }
+    public static boolean isTool(int id) { return (id >= TOOL_BASE && id <= TOOL_LAST) || isCopperTool(id); }
+
+    public static boolean isCopperTool(int id) { return id >= COPPER_TOOL && id < COPPER_TOOL + 4; }
+
+    public static boolean isCopperArmor(int id) { return id >= COPPER_ARMOR && id < COPPER_ARMOR + 4; }
 
     public static int tool(int type, int tier) { return TOOL_BASE + type * 4 + (tier - 1); }
 
@@ -44,6 +51,8 @@ public final class Items {
     public static String name(int id) {
         if (id <= 0) return "Mão vazia";
         if (isBlock(id)) return Blocks.NAME[id];
+        if (isCopperTool(id)) return TOOL_TYPE[id - COPPER_TOOL] + " de cobre";
+        if (isCopperArmor(id)) return PIECE[id - COPPER_ARMOR] + " de cobre";
         if (id >= TOOL_BASE && id < ARMOR_BASE) {
             if (!isTool(id)) return "?";
             int k = id - TOOL_BASE;
@@ -86,6 +95,12 @@ public final class Items {
             case MAP: return "Mapa";
             case BONE: return "Osso";
             case TOTEM: return "Totem do Guardião";
+            case COPPER_BAR: return "Barra de cobre";
+            case SADDLE: return "Sela";
+            case STRING: return "Linha";
+            case INK: return "Tinta de lula";
+            case HONEY: return "Mel";
+            case BUCKET_MILK: return "Balde de leite";
         }
         return "?";
     }
@@ -102,6 +117,8 @@ public final class Items {
             if (Blocks.FRONT[id] >= 0) return Blocks.FRONT[id];
             return Blocks.SIDE[id];
         }
+        if (isCopperTool(id)) return Tex.I_COPPER_TOOLS + (id - COPPER_TOOL);
+        if (isCopperArmor(id)) return Tex.I_COPPER_ARMOR + (id - COPPER_ARMOR);
         if (id >= TOOL_BASE && id < ARMOR_BASE) return isTool(id) ? Tex.I_TOOLS + (id - TOOL_BASE) : Tex.I_STICK;
         if (id >= ARMOR_BASE && id <= ARMOR_LAST) return Tex.I_ARMOR + (id - ARMOR_BASE);
         switch (id) {
@@ -137,6 +154,12 @@ public final class Items {
             case MAP: return Tex.I_MAP;
             case BONE: return Tex.I_BONE;
             case TOTEM: return Tex.I_TOTEM;
+            case COPPER_BAR: return Tex.I_COPPER_BAR;
+            case SADDLE: return Tex.I_SADDLE;
+            case STRING: return Tex.I_STRING;
+            case INK: return Tex.I_INK;
+            case HONEY: return Tex.I_HONEY;
+            case BUCKET_MILK: return Tex.I_BUCKET_MILK;
         }
         return Tex.WHITE;
     }
@@ -144,7 +167,7 @@ public final class Items {
     public static int maxStack(int id) {
         if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || id == BOW || id == HOE || id == FISHING_ROD
                 || id == SHIELD || id == SHEARS || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT
-                || id == COMPASS || id == MAP || id == TOTEM) return 1;
+                || id == COMPASS || id == MAP || id == TOTEM || id == SADDLE || id == BUCKET_MILK) return 1;
         if (id == BUCKET || id == Blocks.SIGN) return 16;
         if (id == Blocks.DOOR || id == Blocks.BED) return 16;
         return 64;
@@ -152,7 +175,7 @@ public final class Items {
 
     public static int toolType(int id) {
         if (!isTool(id)) return Blocks.TOOL_NONE;
-        switch ((id - TOOL_BASE) / 4) {
+        switch (isCopperTool(id) ? id - COPPER_TOOL : (id - TOOL_BASE) / 4) {
             case 0: return Blocks.TOOL_PICK;
             case 1: return Blocks.TOOL_AXE;
             case 2: return Blocks.TOOL_SWORD;
@@ -163,6 +186,7 @@ public final class Items {
     /** 1 madeira, 2 pedra, 3 ferro, 4 diamante. */
     public static int toolTier(int id) {
         if (toolType(id) == Blocks.TOOL_NONE) return 0;
+        if (isCopperTool(id)) return 2; // coleta como pedra, mas e mais rapido e dura mais
         return (id - TOOL_BASE) % 4 + 1;
     }
 
@@ -172,6 +196,7 @@ public final class Items {
         if (id == FISHING_ROD) return 64;
         if (id == SHIELD) return 336;
         if (id == SHEARS) return 238;
+        if (isCopperTool(id)) return 190;
         switch (toolTier(id)) {
             case 1: return 60;
             case 2: return 132;
@@ -181,12 +206,13 @@ public final class Items {
         return 0;
     }
 
-    public static boolean isArmor(int id) { return id >= ARMOR_BASE && id <= ARMOR_LAST; }
+    public static boolean isArmor(int id) { return (id >= ARMOR_BASE && id <= ARMOR_LAST) || isCopperArmor(id); }
 
-    public static int armorPiece(int id) { return (id - ARMOR_BASE) % 4; }
+    public static int armorPiece(int id) { return isCopperArmor(id) ? id - COPPER_ARMOR : (id - ARMOR_BASE) % 4; }
 
     public static int armorPoints(int id) {
         if (!isArmor(id)) return 0;
+        if (isCopperArmor(id)) return new int[]{2, 5, 4, 1}[armorPiece(id)];
         int m = (id - ARMOR_BASE) / 4, p = armorPiece(id);
         int[][] pts = {{1, 3, 2, 1}, {2, 6, 5, 2}, {3, 8, 6, 3}};
         return pts[m][p];
@@ -201,12 +227,15 @@ public final class Items {
             case GOLDEN_APPLE: return 6;
             case FISH_RAW: return 2;
             case FISH_COOKED: return 6;
+            case HONEY: return 6;
+            case BUCKET_MILK: return 6;
         }
         return 0;
     }
 
     public static float damage(int id) {
-        int t = toolType(id), tier = toolTier(id);
+        int t = toolType(id);
+        float tier = isCopperTool(id) ? 2.5f : toolTier(id);
         if (t == Blocks.TOOL_SWORD) return 3 + tier * 1.5f;
         if (t == Blocks.TOOL_AXE) return 2 + tier;
         if (t == Blocks.TOOL_PICK) return 1.5f + tier * 0.5f;
@@ -218,7 +247,7 @@ public final class Items {
     public static boolean usable(int id) {
         return food(id) > 0 || id == BOW || id == HOE || id == SEEDS || id == FISHING_ROD || isArmor(id)
                 || id == BUCKET || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT || id == BONE || id == TOTEM
-                || id == SHEARS;
+                || id == SHEARS || id == SADDLE;
     }
 
     /** Pode receber encantamento (nivel 1..3). */
