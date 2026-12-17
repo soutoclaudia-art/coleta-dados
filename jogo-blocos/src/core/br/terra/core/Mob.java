@@ -39,10 +39,10 @@ public final class Mob extends Entity {
         this.z = z;
         switch (type) {
             case CAPY:
-                w = 0.8f; h = 0.85f; health = maxHealth = 8;
+                w = 0.8f; h = 1.0f; health = maxHealth = 8;
                 break;
             case CHICKEN:
-                w = 0.45f; h = 0.7f; health = maxHealth = 4;
+                w = 0.45f; h = 0.9f; health = maxHealth = 4;
                 break;
             case BOOMER:
                 w = 0.6f; h = 1.6f; health = maxHealth = 14;

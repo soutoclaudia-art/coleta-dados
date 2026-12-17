@@ -44,6 +44,9 @@ public final class Tex {
             I_EMERALD = 208, I_COMPASS = 209, I_MAP = 210, I_BONE = 211, I_TOTEM = 212, DOG_FUR = 213,
             DOG_FACE = 214, SHEEP_FACE = 215, SHEEP_SKIN = 216, VILLAGER_BODY = 217, VILLAGER_FACE = 218,
             BOSS_BODY = 219, BOSS_FACE = 220, I_BOOK = 221, SIGN_FACE = 222;
+    /** 2.6.1: monstros mais detalhados. */
+    public static final int SHADOW_SHIRT = 223, SHADOW_LEGS = 224, SHADOW_HEAD = 225, ARCHER_LEGS = 226,
+            ARCHER_HOOD = 227, BOOMER_LEG = 228, GLOW_CYAN = 229, GLOW_ORANGE = 230, QUIVER = 231;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -751,7 +754,55 @@ public final class Tex {
     }
 
     /** Blocos, itens e criaturas novos da versao 2.6. */
+    private void monsters261() {
+        // Sombra: pele roxa, tunica rasgada, calca escura, rosto com olhos acesos e boca de dentes
+        int skin = rgb(92, 60, 130), skinD = rgb(58, 34, 92);
+        noise(SHADOW_BODY, skin, 0.12f);
+        specks(SHADOW_BODY, skinD, 8, 2);
+        noise(SHADOW_HEAD, skin, 0.1f);
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 5; y++) set(SHADOW_HEAD, x, y, shade(rgb(30, 18, 48), 0.85f + ((x * 5 + y * 3) % 4) * 0.06f));
+        for (int x = 0; x < 16; x += 3) set(SHADOW_HEAD, x, 5, rgb(30, 18, 48));
+        copy(SHADOW_HEAD, SHADOW_FACE);
+        for (int x = 2; x <= 13; x++) set(SHADOW_FACE, x, 6, skinD);          // sobrancelha franzida
+        for (int x = 3; x <= 6; x++) for (int y = 7; y <= 9; y++) set(SHADOW_FACE, x, y, rgb(15, 8, 25));
+        for (int x = 9; x <= 12; x++) for (int y = 7; y <= 9; y++) set(SHADOW_FACE, x, y, rgb(15, 8, 25));
+        for (int x = 4; x <= 5; x++) set(SHADOW_FACE, x, 8, rgb(90, 255, 235));
+        for (int x = 10; x <= 11; x++) set(SHADOW_FACE, x, 8, rgb(90, 255, 235));
+        for (int x = 7; x <= 8; x++) set(SHADOW_FACE, x, 10, skinD);            // nariz
+        for (int x = 4; x <= 11; x++) for (int y = 12; y <= 13; y++) set(SHADOW_FACE, x, y, rgb(20, 8, 30));
+        for (int x = 5; x <= 10; x += 2) { set(SHADOW_FACE, x, 12, rgb(225, 220, 200)); set(SHADOW_FACE, x + 1, 13, rgb(225, 220, 200)); }
+        int cloth = rgb(40, 70, 80);
+        noise(SHADOW_SHIRT, cloth, 0.1f);
+        for (int x = 0; x < 16; x++) {
+            int tear = 11 + ((x * 7) % 5);                                       // barra rasgada
+            for (int y = tear; y < 16; y++) set(SHADOW_SHIRT, x, y, get(SHADOW_BODY, x, y));
+        }
+        for (int y = 2; y < 10; y++) set(SHADOW_SHIRT, 7, y, shade(cloth, 0.65f));
+        set(SHADOW_SHIRT, 4, 4, rgb(170, 90, 255)); set(SHADOW_SHIRT, 11, 6, rgb(170, 90, 255)); set(SHADOW_SHIRT, 5, 8, rgb(170, 90, 255));
+        noise(SHADOW_LEGS, rgb(34, 30, 60), 0.1f);
+        for (int y = 0; y < 16; y++) set(SHADOW_LEGS, 7, y, rgb(22, 18, 40));
+        for (int x = 0; x < 16; x++) for (int y = 13; y < 16; y++) set(SHADOW_LEGS, x, y, rgb(28, 22, 20));
+        noise(GLOW_CYAN, rgb(110, 255, 240), 0.05f);
+        noise(GLOW_ORANGE, rgb(255, 170, 50), 0.05f);
+        // Arqueiro: capuz com dobras, calca de couro, aljava
+        int cloak = rgb(52, 70, 58);
+        noise(ARCHER_HOOD, cloak, 0.1f);
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) if ((x + y) % 6 == 0) set(ARCHER_HOOD, x, y, shade(cloak, 0.75f));
+        for (int x = 0; x < 16; x++) set(ARCHER_HOOD, x, 15, shade(cloak, 0.6f));
+        noise(ARCHER_LEGS, rgb(96, 72, 46), 0.1f);
+        for (int y = 0; y < 16; y++) set(ARCHER_LEGS, 7, y, rgb(70, 50, 30));
+        for (int x = 0; x < 16; x++) { set(ARCHER_LEGS, x, 0, rgb(150, 120, 60)); for (int y = 12; y < 16; y++) set(ARCHER_LEGS, x, y, rgb(48, 36, 26)); }
+        noise(QUIVER, rgb(120, 78, 40), 0.1f);
+        for (int x = 0; x < 16; x++) { set(QUIVER, x, 3, rgb(80, 50, 25)); set(QUIVER, x, 12, rgb(80, 50, 25)); }
+        // Estourao: talo verde das pernas
+        noise(BOOMER_LEG, rgb(70, 130, 50), 0.12f);
+        for (int y = 0; y < 16; y += 4) for (int x = 0; x < 16; x++) set(BOOMER_LEG, x, y, rgb(50, 100, 36));
+        // gomos da cabaca com brilho em cima
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 3; y++) set(BOOMER_BODY, x, y, shade(get(BOOMER_BODY, x, y), 1.12f));
+    }
+
     private void generate26() {
+        monsters261();
         // lava: laranja com veios amarelos e manchas escuras
         noise(LAVA, rgb(220, 90, 20), 0.12f);
         for (int i = 0; i < 7; i++) {
@@ -978,16 +1029,29 @@ public final class Tex {
         outline(tile, rgb(25, 10, 12));
     }
 
+    /** Coxa de carne com osso (fome): carne em cima a direita, osso com ponta dupla embaixo a esquerda. */
     private void drumstick(int tile, int fillCols) {
         clear(tile);
         for (int y = 0; y < LT; y++)
             for (int x = 0; x < LT; x++) {
-                float dx = x + 0.5f - 9.5f, dy = y + 0.5f - 6.5f;
-                boolean meat = dx * dx + dy * dy <= 22;
-                boolean bone = Math.abs((x - y) - (-1)) <= 1 && x >= 2 && x <= 7 && y >= 7 && y <= 13;
-                if (meat) set(tile, x, y, x < fillCols ? rgb(185, 105, 50) : rgb(60, 45, 35));
-                else if (bone) set(tile, x, y, x < fillCols ? rgb(240, 235, 220) : rgb(80, 78, 74));
+                float fx = x + 0.5f, fy = y + 0.5f;
+                // carne: elipse inclinada ao longo da diagonal
+                float dx = fx - 10f, dy = fy - 6f;
+                float u = (dx - dy) * 0.7071f, v = (dx + dy) * 0.7071f;
+                boolean meat = u * u / 30f + v * v / 16f <= 1;
+                // osso: segmento ate a carne e duas bolinhas na ponta
+                float t = Math.max(0, Math.min(1, ((fx - 3.5f) * 4.5f - (fy - 12.5f) * 4.5f) / 40.5f));
+                float bx = 3.5f + 4.5f * t, by = 12.5f - 4.5f * t;
+                boolean bone = sq(fx - bx) + sq(fy - by) <= 1.3f
+                        || sq(fx - 2.3f) + sq(fy - 12.2f) <= 1.9f || sq(fx - 3.8f) + sq(fy - 13.7f) <= 1.9f;
+                boolean on = x < fillCols;
+                if (meat) {
+                    int c = on ? (u + v * 0.3f < -1.2f ? rgb(222, 140, 72) : (v > 1.6f ? rgb(140, 70, 30) : rgb(190, 104, 46)))
+                            : rgb(60, 45, 35);
+                    set(tile, x, y, c);
+                } else if (bone) set(tile, x, y, on ? rgb(242, 238, 224) : rgb(84, 80, 76));
             }
+        if (fillCols > 9) set(tile, 9, 3, rgb(250, 190, 130));
         outline(tile, rgb(30, 18, 10));
     }
 

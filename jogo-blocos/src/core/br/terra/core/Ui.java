@@ -1013,7 +1013,7 @@ public final class Ui {
     private String[] items() {
         switch (state) {
             case MAIN: return new String[]{"1 Jogador", "2 Jogadores", "Configurar controle", "Como jogar", "Sair"};
-            case MODE: return new String[]{"Modo Criativo", "Modo Sobrevivência", "Modo Parkour", "Voltar"};
+            case MODE: return new String[]{"Modo Criativo", "Modo Sobrevivência", "Voltar"};
             case WORLD:
                 if (Game.exists(worldDir(worldMode)))
                     return new String[]{worldMode == Game.PARKOUR ? "Continuar percurso" : "Continuar mundo",
@@ -2092,7 +2092,7 @@ public final class Ui {
         for (int i = 0; i < tiles.length; i++) p.tile(tiles[i], cx - tw / 2 + i * (ts + 8 * s), 70 * s, ts);
         p.text("TERRA DE BLOCOS", cx + 4 * s, 205 * s, 78 * s, 0xFF000000, 1);
         p.text("TERRA DE BLOCOS", cx, 200 * s, 78 * s, ACCENT, 1);
-        p.text("Construa, explore, sobreviva e salte", cx, 248 * s, 26 * s, DIM, 1);
+        p.text("Construa, explore e sobreviva", cx, 248 * s, 26 * s, DIM, 1);
     }
 
     private void drawError(Painter p, float s) {
@@ -2495,7 +2495,6 @@ public final class Ui {
                     "  OK (segure)  quebrar bloco / atacar",
                     "  Voltar  volta a andar",
                     "Degraus de 1 bloco: o pulo é automático.",
-                    "Parkour: OK pula.",
                     "Fire TV: ◀◀ ▶▶ trocam o item, ≡ abre a mochila.",
             };
             right = new String[]{
@@ -2549,12 +2548,6 @@ public final class Ui {
                     "  Ruínas de pedra escondem baús com tesouro.",
                     "  Estourão (verde) explode: fique longe!",
                     "  Arqueiro atira de longe: proteja-se atrás de blocos.",
-                    "",
-                    "PARKOUR",
-                    "  Pule de bloco em bloco até a chegada.",
-                    "  Blocos verdes brilhantes são checkpoints:",
-                    "  se cair, você volta ao último.",
-                    "  O cronômetro guarda o seu recorde.",
             };
         }
         y += 60 * s;

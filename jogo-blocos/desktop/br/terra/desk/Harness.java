@@ -333,8 +333,6 @@ public final class Harness {
         key(Ui.K_BACK, false);
         perfTest(c);
         coopTests();
-        parkourTests();
-        coopParkour();
 
         // audio: 40 s de musica + efeitos em WAV, verifica nivel
         Audio au = new Audio();
@@ -846,6 +844,27 @@ public final class Harness {
         for (int i = 0; i < g.mobs.size(); i++) { Mob m = g.mobs.get(i); m.vx = m.vz = 0; m.aiTimer = 99; }
         shot("67_criaturas26");
         g.mobs.clear();
+        // 2.6.1: monstros e animais lado a lado, de dia e de noite
+        int[] kinds = {Mob.SHADOW, Mob.ARCHER, Mob.BOOMER, Mob.CAPY, Mob.CHICKEN, Mob.SHEEP, Mob.DOG};
+        for (int i = 0; i < kinds.length; i++) {
+            Mob mm = new Mob(kinds[i], px + 4.5, ty, pz - 3.0 + i * 1.1);
+            mm.yaw = (float) (Math.PI * 0.5);
+            mm.aiTimer = 99;
+            g.mobs.add(mm);
+        }
+        for (int t = 0; t < 2; t++) {
+            g.time = Game.DAY_LENGTH * (t == 0 ? 0.1 : 0.6);
+            g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+            g.p.yaw = (float) (Math.PI * 1.5);
+            g.pitch = -0.1f;
+            for (int k = 0; k < 3; k++) {
+                for (int i = 0; i < g.mobs.size(); i++) { Mob mm = g.mobs.get(i); mm.vx = mm.vz = 0; mm.x = px + 4.5; mm.z = pz - 3.0 + i * 1.1; mm.yaw = (float) (Math.PI * 0.5); mm.fuse = 0; }
+                run(1);
+            }
+            shot(t == 0 ? "71_bichos_dia" : "72_bichos_noite");
+        }
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
 
         // 13) conquistas na pausa
         System.out.printf("conquistas: %d/%d%n", g.achCount(), Game.ACH_NAME.length);
