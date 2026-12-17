@@ -2523,7 +2523,7 @@ public final class Ui {
                     "  Madeira > tábuas > bancada de trabalho.",
                     "  Perto da bancada: ferramentas, fornalha,",
                     "  baú, cama, porta, escadas, arco e armaduras.",
-                    "  Fornalha: minério vira barra, carne assa,",
+                    "  Fornalha: minério bruto vira barra, carne assa,",
                     "  areia vira vidro. Combustível: carvão/madeira.",
                     "  Picareta de ferro quebra ouro e diamante",
                     "  (fundo das cavernas).",

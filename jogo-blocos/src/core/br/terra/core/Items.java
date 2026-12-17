@@ -8,7 +8,8 @@ public final class Items {
             FEATHER = 117, FISHING_ROD = 118, FISH_RAW = 119, FISH_COOKED = 152,
             BUCKET = 153, BUCKET_WATER = 154, BUCKET_LAVA = 155, SHIELD = 156, SHEARS = 157, BOAT = 158,
             EMERALD = 159, COMPASS = 160, MAP = 161, BONE = 162, TOTEM = 163,
-            COPPER_BAR = 164, SADDLE = 173, STRING = 174, INK = 175, HONEY = 176, BUCKET_MILK = 177;
+            COPPER_BAR = 164, SADDLE = 173, STRING = 174, INK = 175, HONEY = 176, BUCKET_MILK = 177,
+            RAW_IRON = 178, RAW_GOLD = 179, RAW_COPPER = 180;
     /** 2.7: ferramentas de cobre COPPER_TOOL + tipo (0 picareta .. 3 pa) e armaduras COPPER_ARMOR + peca. */
     public static final int COPPER_TOOL = 165, COPPER_ARMOR = 169;
     /** Ferramentas: TOOL_BASE + tipo*4 + (nivel-1). Tipos: 0 picareta, 1 machado, 2 espada, 3 pa. */
@@ -16,7 +17,7 @@ public final class Items {
     /** Armaduras: ARMOR_BASE + material*4 + peca. Material: 0 couro, 1 ferro, 2 diamante. Peca: 0 capacete .. 3 botas. */
     public static final int ARMOR_BASE = 140;
     public static final int ARMOR_LAST = 151;
-    public static final int LAST = 177;
+    public static final int LAST = 180;
 
     /** Ultima ferramenta valida: 4 tipos x 4 niveis. Os ids 136..139 nao existem. */
     public static final int TOOL_LAST = TOOL_BASE + 15;
@@ -101,6 +102,9 @@ public final class Items {
             case INK: return "Tinta de lula";
             case HONEY: return "Mel";
             case BUCKET_MILK: return "Balde de leite";
+            case RAW_IRON: return "Ferro bruto";
+            case RAW_GOLD: return "Ouro bruto";
+            case RAW_COPPER: return "Cobre bruto";
         }
         return "?";
     }
@@ -160,6 +164,9 @@ public final class Items {
             case INK: return Tex.I_INK;
             case HONEY: return Tex.I_HONEY;
             case BUCKET_MILK: return Tex.I_BUCKET_MILK;
+            case RAW_IRON: return Tex.I_RAW_IRON;
+            case RAW_GOLD: return Tex.I_RAW_GOLD;
+            case RAW_COPPER: return Tex.I_RAW_COPPER;
         }
         return Tex.WHITE;
     }

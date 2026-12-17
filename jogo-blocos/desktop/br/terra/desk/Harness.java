@@ -964,6 +964,14 @@ public final class Harness {
 
         // 1) cobre: funde, receitas, ferramenta mais rapida que pedra
         expect(Container.smelt(Blocks.COPPER_ORE) == Items.COPPER_BAR, "minério de cobre vira barra na fornalha");
+        expect(Container.smelt(Items.RAW_IRON) == Items.IRON_BAR && Container.smelt(Items.RAW_GOLD) == Items.GOLD_BAR
+                && Container.smelt(Items.RAW_COPPER) == Items.COPPER_BAR, "minério bruto vira barra");
+        expect(Items.valid(Items.RAW_IRON) && Items.valid(Items.RAW_COPPER) && Items.icon(Items.RAW_GOLD) == Tex.I_RAW_GOLD,
+                "minério bruto é item válido com ícone");
+        expect(g.dropOfTest(Blocks.IRON_ORE) == Items.RAW_IRON && g.dropOfTest(Blocks.GOLD_ORE) == Items.RAW_GOLD
+                && g.dropOfTest(Blocks.COPPER_ORE) == Items.RAW_COPPER && g.dropOfTest(Blocks.COAL_ORE) == Items.COAL
+                && g.dropOfTest(Blocks.DIAMOND_ORE) == Items.DIAMOND && g.dropOfTest(Blocks.EMERALD_ORE) == Items.EMERALD,
+                "minérios soltam o material, não o bloco");
         boolean pick = false, saddle = false;
         for (Recipes.Recipe r : Recipes.ALL) {
             if (r.out == Items.COPPER_TOOL) pick = true;

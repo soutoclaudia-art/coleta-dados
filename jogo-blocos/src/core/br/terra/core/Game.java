@@ -871,6 +871,9 @@ public final class Game {
                 return r < 0.06f ? Items.APPLE : (r < 0.16f ? Blocks.SAPLING : 0);
             }
             case Blocks.EMERALD_ORE: return Items.EMERALD;
+            case Blocks.IRON_ORE: return Items.RAW_IRON;
+            case Blocks.GOLD_ORE: return Items.RAW_GOLD;
+            case Blocks.COPPER_ORE: return Items.RAW_COPPER;
             case Blocks.LAVA: return 0;
             case Blocks.SPAWNER: return 0;
             case Blocks.GLASS: return 0;
@@ -905,7 +908,8 @@ public final class Game {
             } else spawnDrop(Items.SEEDS, 1, 0, cx, cy, cz);
             return;
         }
-        spawnDrop(dropOf(b, meta), 1, 0, cx, cy, cz);
+        // cobre solta 2 a 4 pepitas, como no genero
+        spawnDrop(dropOf(b, meta), b == Blocks.COPPER_ORE ? 2 + rnd.nextInt(3) : 1, 0, cx, cy, cz);
     }
 
     /** Remove o bloco do mundo (com efeitos: conteudo, apoio, gravidade, agua). */
@@ -981,6 +985,7 @@ public final class Game {
             if (b == Blocks.COAL_ORE) addXp(1);
             else if (b == Blocks.IRON_ORE) addXp(2);
             else if (b == Blocks.GOLD_ORE) addXp(3);
+            else if (b == Blocks.COPPER_ORE) addXp(1);
             else if (b == Blocks.DIAMOND_ORE) addXp(7);
             else if (b == Blocks.EMERALD_ORE) addXp(7);
         }
@@ -1940,6 +1945,9 @@ public final class Game {
     public void breakNow() { breakBlock(true); }
 
     /** Solta um item no chao ja pronto para pegar (testes). */
+    /** Teste: o que o bloco solta ao ser minerado. */
+    public int dropOfTest(int b) { return dropOf(b, 0); }
+
     public void spawnDropTest(int item, int count, double x, double y, double z) {
         spawnDrop(item, count, 0, x, y, z);
         drops.get(drops.size() - 1).pickupDelay = 0;

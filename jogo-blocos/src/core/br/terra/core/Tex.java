@@ -62,6 +62,8 @@ public final class Tex {
             SQUID_SKIN = 308, SQUID_FACE = 309, SADDLE_LEATHER = 310, HORN = 311, PINK = 312, BLACK_NOSE = 313;
     public static final int SPIDER_BODY = 320, SPIDER_FACE = 321, SPIDER_LEG = 322, FROST_BODY = 323,
             FROST_FACE = 324, DROWNED_SKIN = 325, DROWNED_FACE = 326, DROWNED_SHIRT = 327;
+    /** Minerio bruto (pepitas) que cai de ferro, ouro e cobre. */
+    public static final int I_RAW_IRON = 328, I_RAW_GOLD = 329, I_RAW_COPPER = 330;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1020,6 +1022,9 @@ public final class Tex {
     }
 
     private void generate27() {
+        rawOre(I_RAW_IRON, rgb(214, 180, 150));
+        rawOre(I_RAW_GOLD, rgb(240, 200, 60));
+        rawOre(I_RAW_COPPER, rgb(214, 120, 72));
         int copper = rgb(214, 120, 72);
         // minerio e bloco de cobre
         copy(STONE, COPPER_ORE);
@@ -1197,6 +1202,17 @@ public final class Tex {
         set(tile, 9, 12, rgb(80, 175, 60));
         disc(tile, 8, 5.5f, 3f, 3f, c, 0.08f);
         set(tile, 8, 5, rgb(255, 240, 160));
+    }
+
+    /** Pepita irregular de minerio bruto: tres caroços com brilho e pontos escuros. */
+    private void rawOre(int tile, int c) {
+        clear(tile);
+        disc(tile, 6.5f, 9.5f, 4.2f, 3.8f, c, 0.12f);
+        disc(tile, 10f, 8f, 3.6f, 3.4f, shade(c, 0.92f), 0.12f);
+        disc(tile, 8.5f, 11.5f, 3.4f, 2.6f, shade(c, 0.85f), 0.1f);
+        set(tile, 5, 7, shade(c, 1.35f)); set(tile, 6, 7, shade(c, 1.25f)); set(tile, 9, 6, shade(c, 1.3f));
+        set(tile, 7, 10, shade(c, 0.6f)); set(tile, 11, 9, shade(c, 0.6f)); set(tile, 9, 12, shade(c, 0.55f));
+        outline(tile, shade(c, 0.35f));
     }
 
     private void bar(int tile, int body, int top, int edge) {
