@@ -294,6 +294,7 @@ public final class Harness {
         tests31(g2);
         tests32(g2);
         tests33(g2);
+        tests34(g2);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -732,6 +733,7 @@ public final class Harness {
         expect(ui.state == Ui.LIST, "abre a troca com o morador");
         run(2);
         shot("60_troca");
+        key(Ui.K_DOWN, false); // linha 0 e o pedido do dia
         key(Ui.K_OK, false);
         System.out.printf("troca: esmeraldas=%d trigo=%d%n", g.inv.total(Items.EMERALD), g.inv.total(Items.WHEAT_ITEM));
         expect(g.inv.total(Items.EMERALD) == 1 && g.inv.total(Items.WHEAT_ITEM) == wheat0 - 20 && g.hasAch(Game.ACH_TRADE), "troca 20 trigos por 1 esmeralda");
@@ -1359,6 +1361,110 @@ public final class Harness {
         g.pitch = 0.1f;
         run(2);
         shot("84_morador_perto");
+        g.mobs.clear();
+    }
+
+    static void tests34(Game g) throws Exception {
+        System.out.println("--- novidades 3.4 ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y);
+        int ty = Math.min(gy + 16, Chunk.H - 14);
+        for (int x = px - 10; x <= px + 10; x++)
+            for (int z = pz - 10; z <= pz + 10; z++) {
+                w.set(x, ty - 1, z, Blocks.STONE);
+                for (int y = ty; y <= ty + 12; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz + 0.5; g.p.vx = g.p.vy = g.p.vz = 0;
+        run(3);
+        // alavanca -> fio -> porta de ferro
+        int dx = px + 3, dz = pz + 3;
+        g.mechSet(dx, ty, dz, Blocks.LEVER, 0);
+        for (int k = 1; k <= 3; k++) g.mechSet(dx + k, ty, dz, Blocks.WIRE, 0);
+        g.mechSet(dx + 4, ty, dz, Blocks.IRON_DOOR, 0);
+        w.set(dx + 4, ty + 1, dz, Blocks.IRON_DOOR, 8);
+        for (int k = 0; k < 5; k++) g.mechTickTest(0.11f);
+        expect((w.meta(dx + 4, ty, dz) & 4) == 0, "porta de ferro fechada sem energia");
+        w.setMeta(dx, ty, dz, 1);
+        for (int k = 0; k < 5; k++) g.mechTickTest(0.11f);
+        expect((w.meta(dx + 2, ty, dz) & 1) != 0 || w.meta(dx + 2, ty, dz) != 0, "fio fica energizado");
+        expect((w.meta(dx + 4, ty, dz) & 4) != 0 && (w.meta(dx + 4, ty + 1, dz) & 4) != 0, "alavanca + fio abrem a porta de ferro");
+        g.p.x = dx - 1.5; g.p.z = dz - 3.5;
+        g.p.yaw = (float) Math.atan2(-(dx + 2.5 - g.p.x), -(dz + 0.5 - g.p.z));
+        g.pitch = -0.35f;
+        run(2);
+        drawUi();
+        shot("87_mecanismos");
+        g.p.x = px + 0.5; g.p.z = pz + 0.5;
+        w.setMeta(dx, ty, dz, 0);
+        for (int k = 0; k < 5; k++) g.mechTickTest(0.11f);
+        expect((w.meta(dx + 4, ty, dz) & 4) == 0, "desligar a alavanca fecha a porta");
+        // botao volta sozinho
+        int bx = px - 4, bz = pz + 3;
+        g.mechSet(bx, ty, bz, Blocks.BUTTON, 1);
+        g.buttonTime.put(Game.key(bx, ty, bz), 1.0f);
+        for (int k = 0; k < 15; k++) g.mechTickTest(0.11f);
+        expect(w.meta(bx, ty, bz) == 0, "botão volta sozinho depois de 1 s");
+        // pistao empurra pedra para cima (elevador)
+        int sx = px - 4, sz = pz - 4;
+        g.mechSet(sx, ty, sz, Blocks.PISTON, 0);
+        w.set(sx, ty + 1, sz, Blocks.PLANKS);
+        g.mechSet(sx + 1, ty, sz, Blocks.LEVER, 1);
+        for (int k = 0; k < 5; k++) g.mechTickTest(0.11f);
+        expect(w.get(sx, ty + 2, sz) == Blocks.PLANKS && w.get(sx, ty + 1, sz) == Blocks.PISTON_HEAD, "pistão empurra o bloco para cima");
+        w.setMeta(sx + 1, ty, sz, 0);
+        for (int k = 0; k < 5; k++) g.mechTickTest(0.11f);
+        expect(w.get(sx, ty + 1, sz) == Blocks.AIR, "pistão recolhe a cabeça");
+        // placa de pressao abre porta com o jogador em cima
+        int qx = px, qz = pz - 5;
+        g.mechSet(qx, ty, qz, Blocks.PLATE, 0);
+        g.mechSet(qx + 1, ty, qz, Blocks.IRON_DOOR, 0);
+        w.set(qx + 1, ty + 1, qz, Blocks.IRON_DOOR, 8);
+        g.p.x = qx + 0.5; g.p.z = qz + 0.5; g.p.y = ty;
+        for (int k = 0; k < 5; k++) g.mechTickTest(0.11f);
+        expect((w.meta(qx + 1, ty, qz) & 4) != 0, "placa de pressão abre a porta");
+        g.p.x = px + 0.5; g.p.z = pz + 0.5;
+        // coletor manda itens para o bau embaixo
+        int cx = px + 5, cz = pz - 5;
+        w.set(cx, ty - 1, cz, Blocks.CHEST);
+        Container chest = g.containerAt(cx, ty - 1, cz, Blocks.CHEST);
+        g.mechSet(cx, ty, cz, Blocks.COLLECTOR, 0);
+        g.spawnDropTest(Items.COAL, 5, cx + 0.5, ty + 1.2, cz + 0.5);
+        for (int k = 0; k < 10; k++) g.mechTickTest(0.11f);
+        expect(chest.inv.total(Items.COAL) == 5, "coletor guarda os itens no baú (" + chest.inv.total(Items.COAL) + ")");
+        // dificuldade
+        g.difficulty = 0;
+        float hp = g.p.health;
+        g.invulnTest(0);
+        g.damage(4);
+        expect(Math.abs((hp - g.p.health) - 2f) < 0.01f, "pacífico: metade do dano");
+        g.p.health = g.p.maxHealth;
+        g.difficulty = 2;
+        hp = g.p.health;
+        g.invulnTest(0);
+        g.damage(4);
+        expect(Math.abs((hp - g.p.health) - 6f) < 0.01f, "difícil: dano 1,5x");
+        g.p.health = g.p.maxHealth;
+        g.difficulty = 1;
+        // missao do morador
+        Mob v = new Mob(Mob.VILLAGER, px + 0.5, ty, pz + 2.5);
+        v.homeX = px; v.homeZ = pz; v.job = 0;
+        int[] q = g.quest(v);
+        expect(q != null && q[1] > 0, "morador tem pedido do dia");
+        g.inv.add(q[0], q[1]);
+        int em = g.inv.total(q[2]);
+        expect(g.completeQuest(v) == null && g.inv.total(q[2]) == em + q[3], "entregar o pedido dá a recompensa");
+        expect(g.quest(v) == null, "pedido só uma vez por dia");
+        // estruturas
+        int mines = 0, huts = 0;
+        for (int a = -60; a <= 60; a++)
+            for (int b = -60; b <= 60; b++) {
+                if (w.gen.mineY(a, b) >= 0) mines++;
+                if (w.gen.hasSwampHut(a, b)) huts++;
+            }
+        expect(mines > 0, "mundo tem minas abandonadas (" + mines + " trechos)");
+        expect(huts > 0, "mundo tem cabanas no pântano (" + huts + ")");
         g.mobs.clear();
     }
 

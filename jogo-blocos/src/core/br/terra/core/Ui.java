@@ -1053,7 +1053,8 @@ public final class Ui {
                     "Minimapa: " + (minimapOn ? "ligado" : "desligado"),
                     "Tamanho do placar: " + HUD_NAME[hudIdx],
                     "Balanço da mão: " + (Renderer.bobOn ? "ligado" : "desligado"),
-                    "Minérios: " + (TexHi.contrast ? "alto contraste" : "normais"), "Voltar"};
+                    "Minérios: " + (TexHi.contrast ? "alto contraste" : "normais"),
+                    "Dificuldade: " + (game == null ? "Normal" : Game.DIFF_NAMES[game.difficulty]), "Voltar"};
             case DEAD: return new String[]{"Renascer"};
             case LIST: return listItems();
         }
@@ -1215,6 +1216,12 @@ public final class Ui {
         } else if (s.startsWith("Balanço")) {
             Renderer.bobOn = !Renderer.bobOn;
             saveSettings();
+        } else if (s.startsWith("Dificuldade")) {
+            if (game != null) {
+                game.difficulty = (game.difficulty + 1) % 3;
+                showToast(game.difficulty == 0 ? "Pacífico: sem monstros, sem fome, metade do dano"
+                        : game.difficulty == 1 ? "Normal" : "Difícil: dano maior e monstros com mais armadura");
+            }
         } else if (s.startsWith("Minérios")) {
             TexHi.contrast = !TexHi.contrast;
             renderer.rebuildAtlas();
@@ -1545,12 +1552,16 @@ public final class Ui {
             Mob v = game.tradeMob;
             if (v == null) return new String[]{"Fechar"};
             int[][] o = game.offers(v);
-            String[] r = new String[o.length + 1];
+            int[] q = game.quest(v);
+            String[] r = new String[o.length + 2];
+            r[0] = q == null ? "Pedido de hoje: entregue ✓ (volte amanhã)"
+                    : "PEDIDO: " + q[1] + " " + Items.name(q[0]) + "  →  " + q[3] + " " + Items.name(q[2]) + " + XP  (tem "
+                    + game.inv.total(q[0]) + ")";
             for (int i = 0; i < o.length; i++) {
                 boolean can = game.inv.total(o[i][0]) >= o[i][1];
-                r[i] = o[i][1] + " " + Items.name(o[i][0]) + "  →  " + o[i][3] + " " + Items.name(o[i][2]) + (can ? "" : "   (falta)");
+                r[i + 1] = o[i][1] + " " + Items.name(o[i][0]) + "  →  " + o[i][3] + " " + Items.name(o[i][2]) + (can ? "" : "   (falta)");
             }
-            r[o.length] = "Fechar";
+            r[o.length + 1] = "Fechar";
             return r;
         }
         if (listKind == 1) {
@@ -1610,7 +1621,12 @@ public final class Ui {
         if (listKind == 0) {
             Mob v = game.tradeMob;
             if (v == null) return;
-            int[] o = game.offers(v)[i];
+            if (i == 0) {
+                String err = game.completeQuest(v);
+                showToast(err == null ? "Pedido entregue! Obrigado" : err);
+                return;
+            }
+            int[] o = game.offers(v)[i - 1];
             if (game.trade(o)) showToast("Troca feita: " + o[3] + " " + Items.name(o[2]));
             else showToast("Faltam " + Items.name(o[0]));
         } else if (listKind == 1) {
@@ -2685,6 +2701,11 @@ public final class Ui {
                     "  arada. Poções: suporte + frasco de água.",
                     "  Trilho ao lado de outro 1 bloco acima vira rampa.",
                     "  Bigorna (10 ferro): conserta com o material.",
+                    "  Mecanismos: alavanca/botão/placa + fio (cobre)",
+                    "  abrem porta de ferro e movem pistões.",
+                    "  Coletor sobre baú guarda o que cair em cima.",
+                    "  Moradores têm 1 pedido por dia (veja na troca).",
+                    "  Dificuldade: pausa > Opções.",
                     "  Argila (fundo dos rios): tijolo e terracota.",
                     "  Ferramentas gastam: veja a barrinha no item.",
                     "  Tochas (carvão + graveto) iluminam cavernas",

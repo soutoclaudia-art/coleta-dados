@@ -154,6 +154,14 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.FLOWER_POT, 1, Items.BRICK_ITEM, 3));
         l.add(new Recipe(true, Blocks.ANVIL, 1, Items.IRON_BAR, 10));
         l.add(new Recipe(true, Blocks.BELL, 1, Items.GOLD_BAR, 4, Items.STICK, 1));
+        // 3.4: mecanismos
+        l.add(new Recipe(false, Blocks.LEVER, 1, Items.STICK, 1, Blocks.COBBLE, 1));
+        l.add(new Recipe(false, Blocks.BUTTON, 1, Blocks.STONE, 1));
+        l.add(new Recipe(true, Blocks.PLATE, 1, Blocks.STONE, 2));
+        l.add(new Recipe(true, Blocks.WIRE, 8, Items.COPPER_BAR, 1));
+        l.add(new Recipe(true, Blocks.IRON_DOOR, 1, Items.IRON_BAR, 6));
+        l.add(new Recipe(true, Blocks.PISTON, 1, Blocks.PLANKS, 3, Blocks.COBBLE, 4, Items.IRON_BAR, 1, Blocks.WIRE, 1));
+        l.add(new Recipe(true, Blocks.COLLECTOR, 1, Items.IRON_BAR, 5, Blocks.CHEST, 1));
         l.add(new Recipe(true, Blocks.CLAY, 1, Items.CLAY_BALL, 4));
         for (int i = 0; i < Blocks.WOOL_COLORS; i++) {
             int[] d = DYE[i];

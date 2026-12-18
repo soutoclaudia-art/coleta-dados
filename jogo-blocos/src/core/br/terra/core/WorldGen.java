@@ -233,8 +233,10 @@ public final class WorldGen {
         ruin(c, hm);
         temple(c, hm);
         igloo(c, hm);
+        swampHut(c, hm);
         house(c, hm);
         dungeon(c);
+        mine(c);
         c.recomputeMaxY();
     }
 
@@ -410,6 +412,83 @@ public final class WorldGen {
         c.set(10, base + 1, 10, Blocks.FURNACE);
         c.set(10, base + 1, 7, Blocks.TABLE);
         c.set(6, base + 1, 7, Blocks.TORCH);
+    }
+
+    // ---------------------------------------------------------------- 3.4: mina abandonada e cabana do pantano
+    /** Altura do tunel da mina que passa por este chunk (ao longo de X), ou -1. */
+    public int mineY(int cx, int cz) {
+        if (parkour != null) return -1;
+        int gx = cx >> 2;
+        if (Noise.hash2(seed ^ 0x313EL, gx, cz) >= 0.09) return -1;
+        if (dungeonSpawner(cx, cz) != null) return -1;
+        int y = 14 + (int) (Noise.hash2(seed ^ 0x313FL, gx, cz) * 10);
+        int surface = height(cx * 16 + 8, cz * 16 + 8);
+        if (y > surface - 7 || y < LAVA_LEVEL + 3) return -1;
+        return y;
+    }
+
+    private void mine(Chunk c) {
+        int y = mineY(c.cx, c.cz);
+        if (y < 0) return;
+        long hs = seed ^ (c.cx * 73856093L + c.cz * 19349663L);
+        for (int lx = 0; lx < 16; lx++) {
+            for (int lz = 7; lz <= 9; lz++)
+                for (int dy = 0; dy <= 2; dy++) c.set(lx, y + dy, lz, Blocks.AIR);
+            // chao firme e trilho no meio (alguns faltando)
+            for (int lz = 7; lz <= 9; lz++) if (!Blocks.SOLID[c.get(lx, y - 1, lz)]) c.set(lx, y - 1, lz, Blocks.PLANKS);
+            if (Noise.hash2(hs, lx, 3) < 0.85) c.set(lx, y, 8, Blocks.RAIL, 1);
+            // escoras de madeira a cada 4 blocos
+            if ((c.cx * 16 + lx) % 4 == 0) {
+                c.set(lx, y, 7, Blocks.FENCE);
+                c.set(lx, y + 1, 7, Blocks.FENCE);
+                c.set(lx, y, 9, Blocks.FENCE);
+                c.set(lx, y + 1, 9, Blocks.FENCE);
+                for (int lz = 7; lz <= 9; lz++) c.set(lx, y + 2, lz, Blocks.PLANKS);
+                if (Noise.hash2(hs, lx, 5) < 0.4) c.set(lx, y + 1, 8, Blocks.TORCH);
+            }
+        }
+        // bau de tesouro num nicho, em parte dos trechos
+        if (Noise.hash2(hs, 9, 9) < 0.45) {
+            c.set(6, y, 10, Blocks.AIR);
+            c.set(6, y + 1, 10, Blocks.AIR);
+            c.set(6, y, 10, Blocks.CHEST, LOOT_META);
+        }
+    }
+
+    public boolean hasSwampHut(int cx, int cz) {
+        if (parkour != null || hasRuin(cx, cz) || hasTemple(cx, cz) || hasIgloo(cx, cz)) return false;
+        if (Noise.hash2(seed ^ 0x5A4BL, cx, cz) >= 0.08) return false;
+        int x = cx * 16 + 8, z = cz * 16 + 8;
+        int h = height(x, z);
+        return biome(x, z) == SWAMP && h < 44;
+    }
+
+    /** Cabana de madeira sobre palafitas no pantano, com bau. */
+    private void swampHut(Chunk c, int[] hm) {
+        if (!hasSwampHut(c.cx, c.cz)) return;
+        int base = Math.max(hm[(8 + 2) * 20 + 8 + 2], SEA) + 3;
+        if (base + 5 >= Chunk.H) return;
+        // palafitas ate o fundo
+        int[][] st = {{5, 5}, {11, 5}, {5, 11}, {11, 11}};
+        for (int[] s : st)
+            for (int y = base - 1; y > 1 && (y >= base - 1 || !Blocks.SOLID[c.get(s[0], y, s[1])]); y--) c.set(s[0], y, s[1], Blocks.LOG);
+        for (int lz = 5; lz <= 11; lz++)
+            for (int lx = 5; lx <= 11; lx++) {
+                c.set(lx, base, lz, Blocks.PLANKS);
+                boolean wall = lx == 5 || lx == 11 || lz == 5 || lz == 11;
+                for (int y = base + 1; y <= base + 3; y++) c.set(lx, y, lz, wall ? Blocks.PLANKS : Blocks.AIR);
+                c.set(lx, base + 4, lz, Blocks.LOG);
+            }
+        // porta, janelas, varanda e escada de madeira (degraus de tabua)
+        c.set(8, base + 1, 5, Blocks.AIR);
+        c.set(8, base + 2, 5, Blocks.AIR);
+        c.set(5, base + 2, 8, Blocks.GLASS);
+        c.set(11, base + 2, 8, Blocks.GLASS);
+        for (int lx = 6; lx <= 10; lx++) c.set(lx, base, 4, Blocks.PLANKS);
+        for (int i = 1; i <= 3; i++) if (base - i > 1) c.set(8, base - i, 4 - i, Blocks.PLANKS);
+        c.set(9, base + 1, 10, Blocks.CHEST, LOOT_META);
+        c.set(7, base + 1, 10, Blocks.TABLE);
+        c.set(10, base + 3, 7, Blocks.LANTERN);
     }
 
     /** Ha uma ruina com bau neste chunk? (centro do chunk, terreno firme). */

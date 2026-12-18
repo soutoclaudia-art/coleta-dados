@@ -111,6 +111,31 @@ public final class Shapes {
             }
             case Blocks.S_POT:
                 return put(o, 0, 0.3125f, 0, 0.3125f, 0.6875f, 0.375f, 0.6875f);
+            case Blocks.S_LEVER: {
+                // base de pedra e haste inclinada para um lado (desligada) ou outro (ligada)
+                int n = put(o, 0, 0.3125f, 0, 0.375f, 0.6875f, 0.125f, 0.625f);
+                if ((meta & 1) != 0) return put(o, n, 0.5625f, 0.125f, 0.4375f, 0.6875f, 0.625f, 0.5625f);
+                return put(o, n, 0.3125f, 0.125f, 0.4375f, 0.4375f, 0.625f, 0.5625f);
+            }
+            case Blocks.S_BUTTON:
+                return put(o, 0, 0.3125f, 0, 0.375f, 0.6875f, (meta & 1) != 0 ? 0.0625f : 0.125f, 0.625f);
+            case Blocks.S_PLATE:
+                return put(o, 0, 0.0625f, 0, 0.0625f, 0.9375f, (meta & 1) != 0 ? 0.03125f : 0.0625f, 0.9375f);
+            case Blocks.S_WIRE:
+                return put(o, 0, 0, 0, 0, 1, 0.03125f, 1);
+            case Blocks.S_HEAD: {
+                // cabeca do pistao: placa no lado de fora e haste ate o pistao (meta = face 0..5)
+                int d = meta & 7;
+                int axis = d < 2 ? 1 : (d < 4 ? 0 : 2);
+                boolean pos = (d & 1) == 0;
+                float p0 = pos ? 0.75f : 0f, p1 = pos ? 1f : 0.25f, r0 = pos ? 0f : 0.25f, r1 = pos ? 0.75f : 1f;
+                float[] a = new float[6], rr = new float[6];
+                for (int k = 0; k < 3; k++) { a[k] = 0; a[k + 3] = 1; rr[k] = 0.375f; rr[k + 3] = 0.625f; }
+                a[axis] = p0; a[axis + 3] = p1;
+                rr[axis] = r0; rr[axis + 3] = r1;
+                int n = put(o, 0, a[0], a[1], a[2], a[3], a[4], a[5]);
+                return put(o, n, rr[0], rr[1], rr[2], rr[3], rr[4], rr[5]);
+            }
             case Blocks.S_ANVIL: {
                 boolean ax = (meta & 1) != 0;
                 int n = sw(o, 0, ax, 0.125f, 0, 0.125f, 0.875f, 0.25f, 0.875f);

@@ -245,13 +245,16 @@ public final class Mesher {
     private void cube(int b, int meta, int x, int y, int z) {
         boolean emis = Blocks.emissive(b);
         int frontFace = Blocks.FRONT[b] >= 0 ? FRONT_FACE[meta & 3] : -1;
+        if (b == Blocks.PISTON) frontFace = meta & 7;
         for (int f = 0; f < 6; f++) {
             int nx = x + DIR[f][0], ny = y + DIR[f][1], nz = z + DIR[f][2];
             int n = at(nx, ny, nz);
             if (Blocks.OPAQUE[n]) continue;
             if (n == b) continue; // vidro com vidro
             int tile;
-            if (f == frontFace) tile = (b == Blocks.FURNACE && (meta & 4) != 0) ? Tex.FURNACE_LIT : Blocks.FRONT[b];
+            if (b == Blocks.PISTON) tile = f == frontFace ? ((meta & 8) != 0 ? Tex.PISTON_INNER : Tex.PISTON_FRONT)
+                    : (f == (frontFace ^ 1) ? Tex.PISTON_BACK : Tex.PISTON_SIDE);
+            else if (f == frontFace) tile = (b == Blocks.FURNACE && (meta & 4) != 0) ? Tex.FURNACE_LIT : Blocks.FRONT[b];
             else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
             float sh = emis ? 2f : SHADE[f];
             ensureOp();
@@ -309,6 +312,10 @@ public final class Mesher {
                 }
                 int tile;
                 if (b == Blocks.DOOR) tile = (meta & 8) != 0 ? Tex.DOOR_TOP : Tex.DOOR_BOTTOM;
+                else if (b == Blocks.IRON_DOOR) tile = (meta & 8) != 0 ? Tex.IRON_DOOR_T : Tex.IRON_DOOR_B;
+                else if (b == Blocks.LEVER) tile = i == 0 ? Tex.COBBLE : Tex.LOG_SIDE;
+                else if (b == Blocks.WIRE) tile = (meta & 1) != 0 ? Tex.WIRE_ON : Tex.WIRE_OFF;
+                else if (b == Blocks.PISTON_HEAD) tile = i == 0 ? (f == (meta & 7) ? Tex.PISTON_FRONT : Tex.PLANKS) : Tex.LOG_SIDE;
                 else if (b == Blocks.SIGN) tile = i > 0 && f >= 2 ? Tex.SIGN_FACE : Tex.PLANKS;
                 else if (b == Blocks.RAIL) tile = Tex.RAIL_NS + Math.min(5, meta & 15);
                 else if (b == Blocks.POWERED_RAIL) tile = Tex.PRAIL_NS + (meta & 1);

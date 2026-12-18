@@ -13,7 +13,8 @@ public final class Blocks {
             LAVA = 53, SAPLING = 54, WOOL = 55, FLOWER_BLUE = 63, EMERALD_ORE = 64, SPAWNER = 65,
             ENCHANT_TABLE = 66, SIGN = 67, COPPER_ORE = 68, COPPER_BLOCK = 69, BEEHIVE = 70, SANDSTONE = 71,
             RAIL = 72, POWERED_RAIL = 73, CARROTS = 74, MELON_STEM = 75, MELON = 76, BREWING_STAND = 77,
-            FIRE = 78;
+            FIRE = 78, LEVER = 79, BUTTON = 80, PLATE = 81, WIRE = 82, IRON_DOOR = 83, PISTON = 84, PISTON_HEAD = 85,
+            COLLECTOR = 86;
     /** 3.0: blocos novos ficam de 220 em diante (100..219 sao itens). Cores seguem a ordem da la. */
     public static final int FENCE = 220, FENCE_GATE = 221, GLASS_C = 222, CARPET = 230, CLAY = 238, TERRACOTTA = 239,
             TERRA_C = 240, BOOKSHELF = 248, LANTERN = 249, FLOWER_POT = 250, ANVIL = 251, BELL = 252;
@@ -28,7 +29,7 @@ public final class Blocks {
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
             S_LADDER = 6, S_BED = 7, S_FARMLAND = 8, S_SIGN = 9, S_ENCHANT = 10,
             S_RAIL = 11, S_BREW = 12, S_FENCE = 13, S_GATE = 14, S_CARPET = 15, S_LANTERN = 16, S_POT = 17,
-            S_ANVIL = 18, S_BELL = 19;
+            S_ANVIL = 18, S_BELL = 19, S_LEVER = 20, S_BUTTON = 21, S_PLATE = 22, S_WIRE = 23, S_HEAD = 24;
 
     public static final String[] NAME = new String[COUNT];
     public static final int[] TOP = new int[COUNT], SIDE = new int[COUNT], BOTTOM = new int[COUNT], FRONT = new int[COUNT];
@@ -218,6 +219,28 @@ public final class Blocks {
         shape(ANVIL, S_ANVIL, true);
         def(BELL, "Sino", Tex.BELL, 2f, TOOL_PICK, 0);
         shape(BELL, S_BELL, true);
+        // 3.4: mecanismos
+        def(LEVER, "Alavanca", Tex.COBBLE, 0.5f, TOOL_NONE, 0);
+        shape(LEVER, S_LEVER, false);
+        def(BUTTON, "Botão", Tex.STONE, 0.5f, TOOL_NONE, 0);
+        shape(BUTTON, S_BUTTON, false);
+        def(PLATE, "Placa de pressão", Tex.STONE, 0.5f, TOOL_PICK, 0);
+        shape(PLATE, S_PLATE, false);
+        def(WIRE, "Fio de cobre", Tex.WIRE_OFF, 0f, TOOL_NONE, 0);
+        shape(WIRE, S_WIRE, false);
+        def(IRON_DOOR, "Porta de ferro", Tex.IRON_DOOR_B, 5f, TOOL_PICK, 1);
+        shape(IRON_DOOR, S_DOOR, true);
+        def(PISTON, "Pistão", Tex.PISTON_SIDE, Tex.PISTON_SIDE, Tex.PISTON_SIDE, 1.5f, TOOL_PICK, 0);
+        def(PISTON_HEAD, "Cabeça do pistão", Tex.PISTON_FRONT, 1.5f, TOOL_PICK, 0);
+        shape(PISTON_HEAD, S_HEAD, true);
+        def(COLLECTOR, "Coletor", Tex.COLLECTOR_TOP, Tex.COLLECTOR_SIDE, Tex.COLLECTOR_SIDE, 3f, TOOL_PICK, 1);
+    }
+
+    public static boolean isDoor(int b) { return b == DOOR || b == IRON_DOOR; }
+
+    /** Fontes de energia e o que reage a ela (mecanismos rastreados pelo jogo). */
+    public static boolean isMech(int b) {
+        return b == LEVER || b == BUTTON || b == PLATE || b == WIRE || b == IRON_DOOR || b == PISTON || b == COLLECTOR;
     }
 
     public static boolean isStainedGlass(int b) { return b >= GLASS_C && b < GLASS_C + WOOL_COLORS; }
@@ -246,13 +269,15 @@ public final class Blocks {
     /** Plantas, tochas e escadas de mao: caem quando o bloco de baixo some. */
     public static boolean needsSupport(int b) {
         int s = SHAPE[b];
-        return s == S_CROSS || s == S_TORCH || s == S_RAIL || s == S_CARPET || s == S_POT || b == DOOR || b == SIGN;
+        return s == S_CROSS || s == S_TORCH || s == S_RAIL || s == S_CARPET || s == S_POT || isDoor(b) || b == SIGN
+                || s == S_LEVER || s == S_BUTTON || s == S_PLATE || s == S_WIRE;
     }
 
     public static boolean falls(int b) { return b == SAND || b == GRAVEL; }
 
     public static boolean usable(int b) {
-        return b == TABLE || b == FURNACE || b == CHEST || b == BED || b == DOOR || b == ENCHANT_TABLE || b == SIGN
+        return b == TABLE || b == FURNACE || b == CHEST || b == BED || isDoor(b) || b == ENCHANT_TABLE || b == SIGN
+                || b == LEVER || b == BUTTON
                 || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL;
     }
 

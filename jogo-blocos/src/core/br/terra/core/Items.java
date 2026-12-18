@@ -56,7 +56,8 @@ public final class Items {
 
     public static boolean placeable(int id) {
         return isBlock(id) && id != Blocks.WATER && id != Blocks.LAVA && id != Blocks.WHEAT && id != Blocks.FARMLAND
-                && id != Blocks.SPAWNER && id != Blocks.CARROTS && id != Blocks.MELON_STEM && id != Blocks.FIRE;
+                && id != Blocks.SPAWNER && id != Blocks.CARROTS && id != Blocks.MELON_STEM && id != Blocks.FIRE
+                && id != Blocks.PISTON_HEAD;
     }
 
     private static final String[] TOOL_TYPE = {"Picareta", "Machado", "Espada", "Pá"};
@@ -150,6 +151,10 @@ public final class Items {
     public static int icon(int id) {
         if (isBlock(id)) {
             if (id == Blocks.DOOR) return Tex.I_DOOR;
+            if (id == Blocks.IRON_DOOR) return Tex.I_IRON_DOOR;
+            if (id == Blocks.LEVER) return Tex.I_LEVER;
+            if (id == Blocks.WIRE) return Tex.I_WIRE;
+            if (id == Blocks.PISTON) return Tex.PISTON_FRONT;
             if (id == Blocks.BED) return Tex.I_BED;
             if (id == Blocks.TORCH) return Tex.TORCH;
             if (id == Blocks.LADDER) return Tex.LADDER;
@@ -245,7 +250,7 @@ public final class Items {
                 || id == COMPASS || id == MAP || id == TOTEM || id == SADDLE || id == BUCKET_MILK || id == CLOCK || id == MINECART || isPotion(id)) return 1;
         if (id == BOTTLE || id == BOTTLE_WATER) return 16;
         if (id == BUCKET || id == Blocks.SIGN) return 16;
-        if (id == Blocks.DOOR || id == Blocks.BED) return 16;
+        if (id == Blocks.DOOR || id == Blocks.IRON_DOOR || id == Blocks.BED) return 16;
         return 64;
     }
 

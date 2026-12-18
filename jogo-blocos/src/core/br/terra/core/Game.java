@@ -488,7 +488,7 @@ public final class Game {
 
     public int armor() { return inv.armorPoints(); }
 
-    private static long key(int x, int y, int z) {
+    public static long key(int x, int y, int z) {
         return ((long) (x & 0x3FFFFFF) << 32) | ((long) (z & 0x3FFFFFF) << 6) | (y & 63);
     }
 
@@ -506,6 +506,7 @@ public final class Game {
         if (!parkour) time += dt;
         weatherTick(dt);
         tickContainers(dt);
+        mechTick(dt);
         int n = Math.min(players, cs.length);
         for (int i = 0; i < n; i++) {
             bind(i);
@@ -895,6 +896,7 @@ public final class Game {
             case Blocks.SWAMP_GRASS: return Blocks.DIRT;
             case Blocks.ICE: return 0;
             case Blocks.FIRE: return 0;
+            case Blocks.PISTON_HEAD: return 0;
             case Blocks.DEAD_BUSH: return rnd.nextFloat() < 0.5f ? Items.STICK : 0;
             case Blocks.FARMLAND: return Blocks.DIRT;
             case Blocks.STONE: return Blocks.COBBLE;
@@ -978,9 +980,22 @@ public final class Game {
         if (b == Blocks.WHEAT || b == Blocks.SAPLING || b == Blocks.CARROTS || b == Blocks.MELON_STEM) crops.remove(key(x, y, z));
         if (b == Blocks.SIGN) signs.remove(key(x, y, z));
         // porta: remove a outra metade
-        if (b == Blocks.DOOR) {
+        if (Blocks.isDoor(b)) {
             int oy = (meta & 8) != 0 ? y - 1 : y + 1;
-            if (world.get(x, oy, z) == Blocks.DOOR) world.set(x, oy, z, Blocks.AIR);
+            if (world.get(x, oy, z) == b) world.set(x, oy, z, Blocks.AIR);
+        }
+        // 3.4: pistao esticado leva a cabeca junto; cabeca quebrada recolhe o pistao
+        if (b == Blocks.PISTON && (meta & 8) != 0) {
+            int[] d = D6[meta & 7];
+            if (world.get(x + d[0], y + d[1], z + d[2]) == Blocks.PISTON_HEAD) world.set(x + d[0], y + d[1], z + d[2], Blocks.AIR);
+        }
+        if (b == Blocks.PISTON_HEAD) {
+            int[] d = D6[meta & 7];
+            if (world.get(x - d[0], y - d[1], z - d[2]) == Blocks.PISTON) world.setMeta(x - d[0], y - d[1], z - d[2], meta & 7);
+        }
+        if (Blocks.isMech(b)) {
+            mechs.remove(key(x, y, z));
+            buttonTime.remove(key(x, y, z));
         }
         // agua vizinha (acima ou ao lado) ocupa o buraco
         if (world.get(x, y + 1, z) == Blocks.WATER || world.get(x + 1, y, z) == Blocks.WATER
@@ -995,7 +1010,7 @@ public final class Game {
     /** Depois de remover um bloco: o que dependia dele cai ou se solta. */
     private void neighborsChanged(int x, int y, int z, boolean drops) {
         int above = world.get(x, y + 1, z);
-        if (Blocks.needsSupport(above) && !(above == Blocks.DOOR && (world.meta(x, y + 1, z) & 8) != 0))
+        if (Blocks.needsSupport(above) && !(Blocks.isDoor(above) && (world.meta(x, y + 1, z) & 8) != 0))
             removeBlock(x, y + 1, z, drops);
         else if (Blocks.falls(above)) settle(x, y + 1, z);
         else if (above == Blocks.FARMLAND) { /* nada */ }
@@ -1678,8 +1693,9 @@ public final class Game {
                     say("Sem espaço para a porta");
                     return;
                 }
-                world.set(x, y, z, Blocks.DOOR, f);
-                world.set(x, y + 1, z, Blocks.DOOR, f | 8);
+                world.set(x, y, z, held, f);
+                world.set(x, y + 1, z, held, f | 8);
+                if (held == Blocks.IRON_DOOR) mechs.add(key(x, y, z));
                 sfx(Audio.DOOR);
                 if (!creative) inv.takeOne(selected);
                 return;
@@ -1707,6 +1723,15 @@ public final class Game {
                     return;
                 }
                 break;
+            case Blocks.S_LEVER:
+            case Blocks.S_BUTTON:
+            case Blocks.S_PLATE:
+            case Blocks.S_WIRE:
+                if (!Blocks.SOLID[below] || Blocks.SHAPE[below] == Blocks.S_WIRE) {
+                    say("Precisa de chão firme embaixo");
+                    return;
+                }
+                break;
             case Blocks.S_RAIL:
                 if (!Blocks.SOLID[below] || Blocks.SHAPE[below] == Blocks.S_RAIL) {
                     say("O trilho precisa de chão firme");
@@ -1716,8 +1741,10 @@ public final class Game {
                 break;
             default:
                 if (Blocks.FRONT[held] >= 0) meta = f;
+                if (held == Blocks.PISTON) meta = pitch < -0.75f ? 0 : (pitch > 0.75f ? 1 : Mesher.FRONT_FACE[f]);
         }
         world.set(x, y, z, held, meta);
+        if (Blocks.isMech(held)) mechs.add(key(x, y, z));
         if (held == Blocks.FURNACE || held == Blocks.CHEST) containers.put(key(x, y, z), new Container(held, x, y, z));
         if (held == Blocks.SAPLING) crops.add(key(x, y, z));
         if (Blocks.isRail(held)) refreshRailsAround(x, y, z);
@@ -1771,6 +1798,20 @@ public final class Game {
                 sfx(Audio.DOOR);
                 return true;
             }
+            case Blocks.LEVER:
+                world.setMeta(hit.x, hit.y, hit.z, hit.meta ^ 1);
+                mechs.add(key(hit.x, hit.y, hit.z));
+                sfx(Audio.CLICK);
+                return true;
+            case Blocks.BUTTON:
+                world.setMeta(hit.x, hit.y, hit.z, 1);
+                mechs.add(key(hit.x, hit.y, hit.z));
+                buttonTime.put(key(hit.x, hit.y, hit.z), 1.0f);
+                sfx(Audio.CLICK);
+                return true;
+            case Blocks.IRON_DOOR:
+                say("A porta de ferro abre com energia: alavanca, botão ou placa de pressão");
+                return true;
             case Blocks.FENCE_GATE:
                 world.setMeta(hit.x, hit.y, hit.z, hit.meta ^ 4);
                 sfx(Audio.DOOR);
@@ -1896,6 +1937,7 @@ public final class Game {
         if (!parkour) time += dt;
         weatherTick(dt);
         tickContainers(dt);
+        mechTick(dt);
         for (int i = 0; i < players; i++) {
             bind(i);
             if (messageTime > 0) messageTime -= dt;
@@ -2737,6 +2779,227 @@ public final class Game {
         }
     }
 
+    // ---------------------------------------------------------------- 3.4: mecanismos
+    /** Posicoes de alavancas, botoes, placas, fios, portas de ferro, pistoes e coletores. */
+    public final HashSet<Long> mechs = new HashSet<Long>();
+    /** 3.4: 0 pacifico, 1 normal, 2 dificil. */
+    public int difficulty = 1;
+    public static final String[] DIFF_NAMES = {"Pacífico", "Normal", "Difícil"};
+    /** Missoes ja cumpridas: chave = id do morador << 16 | dia. */
+    public final HashSet<Long> questsDone = new HashSet<Long>();
+    public final HashMap<Long, Float> buttonTime = new HashMap<Long, Float>();
+    private float mechClock, collectClock;
+    private final HashSet<Long> powered = new HashSet<Long>();
+    private final ArrayList<Long> mechTmp = new ArrayList<Long>();
+    private final java.util.ArrayDeque<Long> bfs = new java.util.ArrayDeque<Long>();
+
+    private static int kx(long k) { return ((int) (k >> 32)) << 6 >> 6; }
+    private static int ky(long k) { return (int) (k & 63); }
+    private static int kz(long k) { return ((int) ((k >> 6) & 0x3FFFFFF)) << 6 >> 6; }
+
+    private static final int[][] D6 = {{0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+
+    private boolean activeSource(int b, int meta) {
+        return (b == Blocks.LEVER || b == Blocks.BUTTON || b == Blocks.PLATE) && (meta & 1) != 0;
+    }
+
+    /** Recalcula a energia (10 vezes por segundo): placas, botoes, fios e o que eles ligam. */
+    private void mechTick(float dt) {
+        if (mechs.isEmpty()) return;
+        // botoes voltam sozinhos
+        if (!buttonTime.isEmpty()) {
+            java.util.Iterator<java.util.Map.Entry<Long, Float>> it = buttonTime.entrySet().iterator();
+            while (it.hasNext()) {
+                java.util.Map.Entry<Long, Float> e = it.next();
+                float t = e.getValue() - dt;
+                if (t <= 0) {
+                    long k = e.getKey();
+                    if (world.get(kx(k), ky(k), kz(k)) == Blocks.BUTTON) world.setMeta(kx(k), ky(k), kz(k), 0);
+                    it.remove();
+                } else e.setValue(t);
+            }
+        }
+        collectClock += dt;
+        if (collectClock >= 0.25f) {
+            collectClock = 0;
+            collectorsTick();
+        }
+        mechClock += dt;
+        if (mechClock < 0.1f) return;
+        mechClock = 0;
+        mechTmp.clear();
+        mechTmp.addAll(mechs);
+        // placas de pressao: alguem em cima?
+        for (int i = 0; i < mechTmp.size(); i++) {
+            long k = mechTmp.get(i);
+            int x = kx(k), y = ky(k), z = kz(k);
+            if (!world.loaded(x, z)) continue;
+            int b = world.get(x, y, z);
+            if (!Blocks.isMech(b)) {
+                mechs.remove(k);
+                continue;
+            }
+            if (b == Blocks.PLATE) {
+                boolean on = standingOn(x, y, z);
+                int m = world.meta(x, y, z);
+                if (on != ((m & 1) != 0)) {
+                    world.setMeta(x, y, z, on ? 1 : 0);
+                    sfx(Audio.CLICK);
+                }
+            }
+        }
+        // energia: das fontes ativas pelos fios
+        powered.clear();
+        bfs.clear();
+        for (int i = 0; i < mechTmp.size(); i++) {
+            long k = mechTmp.get(i);
+            int x = kx(k), y = ky(k), z = kz(k);
+            if (!world.loaded(x, z)) continue;
+            if (!activeSource(world.get(x, y, z), world.meta(x, y, z))) continue;
+            for (int[] d : D6) {
+                int nx = x + d[0], ny = y + d[1], nz = z + d[2];
+                if (ny < 0 || ny >= Chunk.H) continue;
+                long nk = key(nx, ny, nz);
+                if (powered.add(nk) && world.get(nx, ny, nz) == Blocks.WIRE) bfs.add(nk);
+            }
+            powered.add(k);
+        }
+        int guard = 0;
+        while (!bfs.isEmpty() && guard++ < 2048) {
+            long k = bfs.poll();
+            int x = kx(k), y = ky(k), z = kz(k);
+            for (int[] d : D6) {
+                int nx = x + d[0], ny = y + d[1], nz = z + d[2];
+                if (ny < 0 || ny >= Chunk.H) continue;
+                long nk = key(nx, ny, nz);
+                if (powered.add(nk) && world.get(nx, ny, nz) == Blocks.WIRE) bfs.add(nk);
+            }
+        }
+        // consumidores
+        for (int i = 0; i < mechTmp.size(); i++) {
+            long k = mechTmp.get(i);
+            int x = kx(k), y = ky(k), z = kz(k);
+            if (!world.loaded(x, z)) continue;
+            int b = world.get(x, y, z), m = world.meta(x, y, z);
+            boolean on = powered.contains(k);
+            if (b == Blocks.WIRE) {
+                if (on != ((m & 1) != 0)) world.setMeta(x, y, z, on ? 1 : 0);
+            } else if (b == Blocks.IRON_DOOR && (m & 8) == 0) {
+                on |= powered.contains(key(x, y + 1, z));
+                if (on != ((m & 4) != 0)) {
+                    world.setMeta(x, y, z, m ^ 4);
+                    if (world.get(x, y + 1, z) == Blocks.IRON_DOOR) world.setMeta(x, y + 1, z, world.meta(x, y + 1, z) ^ 4);
+                    sfx(Audio.DOOR);
+                }
+            } else if (b == Blocks.PISTON) {
+                boolean ext = (m & 8) != 0;
+                if (on && !ext) pistonPush(x, y, z, m & 7);
+                else if (!on && ext) pistonPull(x, y, z, m & 7);
+            }
+        }
+    }
+
+    private boolean standingOn(int x, int y, int z) {
+        for (int j = 0; j < players; j++) {
+            Entity e = playerEntity(j);
+            if (Math.floor(e.x) == x && Math.floor(e.z) == z && e.y >= y - 0.05 && e.y < y + 0.6) return true;
+        }
+        for (int i = 0; i < mobs.size(); i++) {
+            Mob e = mobs.get(i);
+            if (Math.floor(e.x) == x && Math.floor(e.z) == z && e.y >= y - 0.05 && e.y < y + 0.6) return true;
+        }
+        return false;
+    }
+
+    private boolean pushable(int b) {
+        if (b == Blocks.BEDROCK || b == Blocks.PISTON_HEAD || b == Blocks.PISTON || b == Blocks.SPAWNER) return false;
+        if (Blocks.isDoor(b) || b == Blocks.CHEST || b == Blocks.FURNACE || b == Blocks.BED || b == Blocks.SIGN) return false;
+        if (Blocks.isMech(b) || b == Blocks.BREWING_STAND || b == Blocks.ENCHANT_TABLE || b == Blocks.BEEHIVE) return false;
+        return Blocks.HARD[b] >= 0;
+    }
+
+    /** Pistao liga: empurra ate 12 blocos em linha e estica a cabeca. */
+    public boolean pistonPush(int x, int y, int z, int face) {
+        int[] d = D6[face];
+        int len = 0;
+        while (true) {
+            int k = len + 1;
+            int bx = x + d[0] * k, by = y + d[1] * k, bz = z + d[2] * k;
+            if (by < 1 || by >= Chunk.H - 1 || !world.loaded(bx, bz)) return false;
+            int b = world.get(bx, by, bz);
+            if (Blocks.replaceable(b) || b == Blocks.FIRE) break;
+            if (!pushable(b) || Blocks.needsSupport(b)) return false;
+            if (++len > 12) return false;
+        }
+        for (int k = len; k >= 1; k--) {
+            int sx = x + d[0] * k, sy = y + d[1] * k, sz = z + d[2] * k;
+            int tx = sx + d[0], ty = sy + d[1], tz = sz + d[2];
+            world.set(tx, ty, tz, world.get(sx, sy, sz), world.meta(sx, sy, sz));
+            pushEntities(tx, ty, tz, d);
+        }
+        int hx = x + d[0], hy = y + d[1], hz = z + d[2];
+        world.set(hx, hy, hz, Blocks.PISTON_HEAD, face);
+        pushEntities(hx, hy, hz, d);
+        world.setMeta(x, y, z, face | 8);
+        sfx(Audio.PLACE_HARD);
+        return true;
+    }
+
+    public void pistonPull(int x, int y, int z, int face) {
+        int[] d = D6[face];
+        int hx = x + d[0], hy = y + d[1], hz = z + d[2];
+        if (world.get(hx, hy, hz) == Blocks.PISTON_HEAD) world.set(hx, hy, hz, Blocks.AIR);
+        if (world.get(x, y, z) == Blocks.PISTON) world.setMeta(x, y, z, face);
+        sfx(Audio.PLACE_WOOD);
+    }
+
+    /** Quem estava onde o bloco entrou e empurrado junto (elevador!). */
+    private void pushEntities(int x, int y, int z, int[] d) {
+        for (int j = 0; j < players; j++) {
+            Entity e = playerEntity(j);
+            if (e.intersectsBlock(x, y, z)) {
+                e.x += d[0];
+                e.y += d[1] > 0 ? (y + 1.0 - e.y) : d[1];
+                e.z += d[2];
+                if (d[1] > 0) e.vy = Math.max(e.vy, 0);
+            }
+        }
+        for (int i = 0; i < mobs.size(); i++) {
+            Mob e = mobs.get(i);
+            if (e.intersectsBlock(x, y, z)) {
+                e.x += d[0];
+                e.y += d[1] > 0 ? (y + 1.0 - e.y) : d[1];
+                e.z += d[2];
+            }
+        }
+    }
+
+    /** Coletor: puxa itens caidos em cima dele para o bau embaixo (ou ao lado). */
+    private void collectorsTick() {
+        for (Long k : mechs) {
+            int x = kx(k), y = ky(k), z = kz(k);
+            if (!world.loaded(x, z) || world.get(x, y, z) != Blocks.COLLECTOR) continue;
+            Container ct = containers.get(key(x, y - 1, z));
+            if (ct == null || ct.type != Blocks.CHEST) {
+                ct = null;
+                for (int q = 2; q < 6 && ct == null; q++) {
+                    Container c2 = containers.get(key(x + D6[q][0], y, z + D6[q][2]));
+                    if (c2 != null && c2.type == Blocks.CHEST) ct = c2;
+                }
+            }
+            if (ct == null) continue;
+            for (int i = drops.size() - 1; i >= 0; i--) {
+                Drop dr = drops.get(i);
+                double dx = dr.x - (x + 0.5), dz = dr.z - (z + 0.5), dy = dr.y - (y + 1);
+                if (Math.abs(dx) > 1.1 || Math.abs(dz) > 1.1 || dy < -0.3 || dy > 1.6) continue;
+                int left = ct.inv.add(dr.item, dr.count, dr.wear);
+                if (left == dr.count) continue;
+                if (left <= 0) drops.remove(i);
+                else dr.count = left;
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- 3.3: tempestade
     /** Tempestade (chuva com raios); nao e salva: a proxima chuva sorteia de novo. */
     public boolean storm;
@@ -2747,6 +3010,14 @@ public final class Game {
     public int boltSeed;
 
     public void invulnTest(float v) { invuln = v; }
+
+    /** Para testes: interage com o bloco em (x,y,z) como se o jogador usasse. */
+    public void mechSet(int x, int y, int z, int b, int meta) {
+        world.set(x, y, z, b, meta);
+        if (Blocks.isMech(b)) mechs.add(key(x, y, z));
+    }
+
+    public void mechTickTest(float dt) { mechTick(dt); }
 
     /** Para testes: roda so o efeito de tochas/fogo/lava. */
     public void envTickTest(float dt) { torchFx(dt); }
@@ -2883,6 +3154,8 @@ public final class Game {
 
     public void damage(float d) {
         if (creative || parkour || dead || invuln > 0 || d <= 0) return;
+        if (difficulty == 0) d *= 0.5f;
+        else if (difficulty == 2) d *= 1.5f;
         p.health -= d;
         sfx(Audio.HURT);
         invuln = 0.5f;
@@ -2934,7 +3207,7 @@ public final class Game {
         foodTimer += dt * (moving ? (p.sprinting ? 2.6f : 1.6f) : 1f);
         if (foodTimer >= 40) {
             foodTimer = 0;
-            if (food > 0) food--;
+            if (food > 0 && difficulty > 0) food--;
         }
         if (food >= 16 && p.health < 20) {
             regenTimer += dt;
@@ -3010,7 +3283,7 @@ public final class Game {
                 m.vx = m.vy = m.vz = 0;
                 continue;
             }
-            if (!loadedHere || dist > 80 || (m.hostile() && creative)) {
+            if (!loadedHere || dist > 80 || (m.hostile() && (creative || difficulty == 0) && m.type != Mob.BOSS)) {
                 if (m.persistent() && m.type != Mob.VILLAGER) continue; // espera o jogador voltar
                 mobs.remove(i);
                 continue;
@@ -3679,6 +3952,7 @@ public final class Game {
     private void trySpawn(int type) {
         double a = rnd.nextDouble() * Math.PI * 2;
         boolean animal = !new Mob(type, 0, 0, 0).hostile();
+        if (!animal && difficulty == 0) return;
         double d = animal ? 12 + rnd.nextDouble() * 16 : 14 + rnd.nextDouble() * 12;
         int x = (int) Math.floor(p.x + Math.cos(a) * d), z = (int) Math.floor(p.z + Math.sin(a) * d);
         int top = world.top(x, z);
@@ -3763,8 +4037,8 @@ public final class Game {
     /** 3.2: a partir do dia 3 alguns monstros vem com armadura de cobre; do dia 7, de ferro. */
     private void giveArmor(Mob m) {
         if (!m.hostile() || m.type == Mob.BOOMER || m.type == Mob.SPIDER || m.type == Mob.CAVE_SPIDER || m.type == Mob.BOSS) return;
-        int d = day();
-        float chance = d >= 7 ? 0.4f : d >= 3 ? 0.2f : 0f;
+        int d = day() + (difficulty == 2 ? 3 : 0);
+        float chance = (d >= 7 ? 0.4f : d >= 3 ? 0.2f : 0f) + (difficulty == 2 ? 0.2f : 0f);
         if (rnd.nextFloat() >= chance) return;
         m.armor = d >= 7 && rnd.nextBoolean() ? 2 : 1;
         m.maxHealth += m.armor * 4;
@@ -4512,6 +4786,47 @@ public final class Game {
 
     public static final String[] JOB_NAME = {"Fazendeiro", "Ferreiro", "Explorador", "Pescador", "Bibliotecário", "Pastor"};
 
+    // ---------------------------------------------------------------- 3.4: missoes dos moradores
+    /** Pedidos por profissao: {item pedido, quantidade, recompensa, quantidade}. */
+    private static final int[][][] QUESTS = {
+        {{Items.WHEAT_ITEM, 10, Items.EMERALD, 3}, {Items.CARROT, 8, Items.EMERALD, 3}, {Items.APPLE, 5, Items.GOLDEN_APPLE, 1}},
+        {{Blocks.COAL_ORE, 0, 0, 0}, {Items.IRON_BAR, 4, Items.EMERALD, 4}, {Items.COAL, 12, Items.EMERALD, 2}},
+        {{Blocks.LOG, 16, Items.EMERALD, 2}, {Items.BONE, 6, Items.EMERALD, 2}, {Items.STRING, 4, Items.EMERALD, 2}},
+        {{Items.FISH_RAW, 6, Items.EMERALD, 3}, {Items.STRING, 3, Items.EMERALD, 1}, {Items.FISH_RAW, 10, Items.EMERALD, 5}},
+        {{Items.LEATHER, 4, Items.EMERALD, 3}, {Blocks.WOOL, 8, Items.EMERALD, 2}, {Items.COAL, 8, Items.EMERALD, 2}},
+        {{Blocks.WOOL, 12, Items.EMERALD, 3}, {Items.WHEAT_ITEM, 12, Items.EMERALD, 3}, {Items.LEATHER, 3, Items.EMERALD, 2}},
+    };
+
+    private long questKey(Mob v) {
+        long hx = (long) Math.floor(v.homeX) & 0xFFFFFL, hz = (long) Math.floor(v.homeZ) & 0xFFFFFL;
+        return (hx << 40) | (hz << 20) | (day() & 0xFFFFF);
+    }
+
+    /** Pedido de hoje deste morador, ou null se ja foi cumprido. */
+    public int[] quest(Mob v) {
+        if (questsDone.contains(questKey(v))) return null;
+        int[][] pool = QUESTS[Math.max(0, Math.min(QUESTS.length - 1, v.job))];
+        int i = (int) ((Math.abs((long) Math.floor(v.homeX) * 31 + (long) Math.floor(v.homeZ) * 17) + day()) % pool.length);
+        int[] q = pool[i];
+        if (q[1] == 0) q = new int[]{Items.IRON_BAR, 3, Items.EMERALD, 3};
+        return q;
+    }
+
+    /** Entrega o pedido; devolve null se deu certo ou a mensagem de erro. */
+    public String completeQuest(Mob v) {
+        int[] q = quest(v);
+        if (q == null) return "Pedido de hoje já entregue. Volte amanhã";
+        if (!creative && inv.total(q[0]) < q[1]) return "Faltam " + (q[1] - inv.total(q[0])) + " " + Items.name(q[0]);
+        if (!creative) inv.remove(q[0], q[1]);
+        int left = inv.add(q[2], q[3]);
+        if (left > 0) spawnDrop(q[2], left, 0, p.x, p.y + 1, p.z);
+        questsDone.add(questKey(v));
+        addXp(8);
+        sfx(Audio.TRADE);
+        hearts(v);
+        return null;
+    }
+
     public boolean trade(int[] o) {
         if (inv.total(o[0]) < o[1]) return false;
         inv.remove(o[0], o[1]);
@@ -4749,7 +5064,7 @@ public final class Game {
         File f = new File(dir, "entidades.dat"), tmp = new File(dir, "entidades.dat.tmp");
         DataOutputStream out = new DataOutputStream(new FileOutputStream(tmp));
         try {
-            out.writeInt(3);
+            out.writeInt(4);
             out.writeInt(containers.size());
             for (Container ct : containers.values()) {
                 out.writeInt(ct.type);
@@ -4790,6 +5105,12 @@ public final class Game {
                 out.writeBoolean(m.box != null);
                 if (m.box != null) m.box.inv.write(out);
             }
+            // versao 4: mecanismos, dificuldade e missoes cumpridas
+            out.writeInt(mechs.size());
+            for (Long k : mechs) out.writeLong(k);
+            out.writeInt(difficulty);
+            out.writeInt(questsDone.size());
+            for (Long k : questsDone) out.writeLong(k);
         } finally {
             out.close();
         }
@@ -4862,6 +5183,13 @@ public final class Game {
                     }
                     mobs.add(m);
                 }
+            }
+            if (ver >= 4) {
+                int nm = in.readInt();
+                for (int i = 0; i < nm; i++) mechs.add(in.readLong());
+                difficulty = in.readInt();
+                int nq = in.readInt();
+                for (int i = 0; i < nq; i++) questsDone.add(in.readLong());
             }
         } catch (IOException e) {
             // segue com o que conseguiu ler

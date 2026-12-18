@@ -89,6 +89,10 @@ public final class Tex {
     public static final int MOON_PH = 442;
     /** 3.3: fogo (raio da tempestade). */
     public static final int FIRE = 450;
+    /** 3.4: mecanismos. */
+    public static final int WIRE_OFF = 451, WIRE_ON = 452, PISTON_SIDE = 453, PISTON_FRONT = 454, PISTON_BACK = 455,
+            IRON_DOOR_T = 456, IRON_DOOR_B = 457, COLLECTOR_TOP = 458, COLLECTOR_SIDE = 459, I_LEVER = 460,
+            I_WIRE = 461, I_IRON_DOOR = 462, PISTON_INNER = 463;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1528,6 +1532,49 @@ public final class Tex {
         noise(VILLAGER_HEAD, rgb(205, 160, 125), 0.05f);
         for (int x = 0; x < LT; x++) for (int y = 0; y <= 4; y++) set(VILLAGER_HEAD, x, y, rgb(70, 45, 25));
         noise(VILLAGER_NOSE, rgb(185, 138, 105), 0.04f);
+        // fio: trilha de cobre em cruz (desligado escuro, ligado brilhante)
+        for (int t = 0; t < 2; t++) {
+            int tile = t == 0 ? WIRE_OFF : WIRE_ON, c = t == 0 ? rgb(120, 55, 30) : rgb(255, 120, 50);
+            for (int y = 0; y < LT; y++) for (int x = 0; x < LT; x++) set(tile, x, y, 0);
+            for (int k = 0; k < LT; k++)
+                for (int w = 6; w <= 9; w++) {
+                    set(tile, k, w, shade(c, w == 6 || w == 9 ? 0.75f : 1f));
+                    set(tile, w, k, shade(c, w == 6 || w == 9 ? 0.75f : 1f));
+                }
+            if (t == 1) for (int k = 7; k <= 8; k++) for (int j = 7; j <= 8; j++) set(tile, k, j, rgb(255, 220, 160));
+        }
+        // pistao: lados de pedra com faixa de madeira, frente de tabua, fundo de pedra
+        noise(PISTON_SIDE, rgb(125, 125, 125), 0.08f);
+        for (int x = 0; x < LT; x++) for (int y = 0; y < 4; y++) set(PISTON_SIDE, x, y, shade(rgb(176, 136, 82), y == 3 ? 0.7f : 1f));
+        noise(PISTON_FRONT, rgb(176, 136, 82), 0.06f);
+        for (int k = 0; k < LT; k++) { set(PISTON_FRONT, k, 0, rgb(90, 90, 90)); set(PISTON_FRONT, k, LT - 1, rgb(90, 90, 90));
+            set(PISTON_FRONT, 0, k, rgb(90, 90, 90)); set(PISTON_FRONT, LT - 1, k, rgb(90, 90, 90)); }
+        noise(PISTON_BACK, rgb(110, 110, 110), 0.08f);
+        for (int x = 5; x <= 10; x++) for (int y = 5; y <= 10; y++) set(PISTON_BACK, x, y, rgb(70, 70, 70));
+        noise(PISTON_INNER, rgb(95, 95, 95), 0.08f);
+        for (int x = 6; x <= 9; x++) for (int y = 6; y <= 9; y++) set(PISTON_INNER, x, y, rgb(176, 136, 82));
+        // porta de ferro
+        for (int t = 0; t < 2; t++) {
+            int tile = t == 0 ? IRON_DOOR_T : IRON_DOOR_B;
+            noise(tile, rgb(200, 200, 205), 0.05f);
+            for (int k = 0; k < LT; k++) { set(tile, 0, k, rgb(150, 150, 158)); set(tile, LT - 1, k, rgb(150, 150, 158)); }
+            for (int x = 3; x <= 12; x += 3) for (int y = 2; y < LT - 2; y++) set(tile, x, y, rgb(170, 170, 178));
+            if (t == 0) for (int x = 4; x <= 11; x++) for (int y = 3; y <= 7; y++) set(tile, x, y, rgb(60, 70, 90));
+            else set(IRON_DOOR_B, 12, 3, rgb(90, 90, 90));
+        }
+        // coletor: funil de ferro
+        noise(COLLECTOR_SIDE, rgb(95, 95, 100), 0.06f);
+        for (int x = 0; x < LT; x++) for (int y = 0; y < 5; y++) set(COLLECTOR_SIDE, x, y, rgb(70, 70, 75));
+        noise(COLLECTOR_TOP, rgb(80, 80, 85), 0.06f);
+        for (int x = 3; x <= 12; x++) for (int y = 3; y <= 12; y++) set(COLLECTOR_TOP, x, y, rgb(30, 30, 34));
+        // icones
+        for (int y = 0; y < LT; y++) for (int x = 0; x < LT; x++) { set(I_LEVER, x, y, 0); set(I_WIRE, x, y, 0); }
+        for (int x = 3; x <= 12; x++) for (int y = 12; y <= 14; y++) set(I_LEVER, x, y, rgb(130, 130, 130));
+        for (int k = 0; k < 9; k++) { set(I_LEVER, 5 + k / 2 + 1, 11 - k, rgb(150, 110, 60)); set(I_LEVER, 6 + k / 2 + 1, 11 - k, rgb(120, 85, 45)); }
+        for (int k = 2; k < 14; k++) { set(I_WIRE, k, 8 + (int) Math.round(Math.sin(k * 0.7) * 3), rgb(255, 120, 50));
+            set(I_WIRE, k, 9 + (int) Math.round(Math.sin(k * 0.7) * 3), rgb(160, 70, 30)); }
+        for (int y = 0; y < LT; y++) for (int x = 0; x < LT; x++)
+            set(I_IRON_DOOR, x, y, x >= 4 && x <= 11 ? (y < 8 ? get(IRON_DOOR_T, x, y * 2) : get(IRON_DOOR_B, x, (y - 8) * 2)) : 0);
         for (int y = 0; y < LT; y++)
             for (int x = 0; x < LT; x++) {
                 float h = (float) Math.abs(Math.sin(x * 1.7 + 0.5)) * 7 + 4 + ((x * 7 + 3) % 5);
