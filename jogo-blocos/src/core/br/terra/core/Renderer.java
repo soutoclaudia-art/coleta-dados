@@ -171,6 +171,13 @@ public final class Renderer {
         gl.uniform1i(uTex, 0);
         gl.uniform1f(uWave, 0f);
         gl.uniform3f(uOffset, 0, 0, 0);
+        // Uniformes da 3.1: sem eles a previa ficava preta antes de abrir um mundo
+        gl.uniform1f(uTime, t);
+        gl.uniform3f(uCam, 0, 0, 0);
+        gl.uniform1f(uWind, 0f);
+        gl.uniform1f(uShim, 0f);
+        gl.uniform1f(uFlick, 1f);
+        gl.uniform3f(uTint, 1f, 1f, 1f);
         gl.activeTexture(GL.TEXTURE0);
         gl.bindTexture(GL.TEXTURE_2D, tex);
         gl.enable(GL.DEPTH_TEST);
