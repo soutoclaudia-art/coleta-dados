@@ -839,7 +839,7 @@ public final class Renderer {
         }
         n = ensureDyn(n, 8 * Mesher.FLOATS);
         if (sy > -0.25f) n = skyQuad(n, sx, sy, sz, d, d * 0.16f * (1f + 0.5f * glow), Tex.SUN, 2f);
-        if (-sy > -0.25f) n = skyQuad(n, -sx, -sy, -sz, d, d * 0.12f, Tex.MOON_PH + Math.floorMod(g.day() - 1, 8), 2f);
+        if (-sy > -0.25f) n = skyQuad(n, -sx, -sy, -sz, d, d * 0.12f, Tex.MOON_PH + ((g.day() - 1) % 8 + 8) % 8, 2f);
         if (n == 0) return;
         gl.disable(GL.DEPTH_TEST);
         gl.disable(GL.CULL_FACE);
