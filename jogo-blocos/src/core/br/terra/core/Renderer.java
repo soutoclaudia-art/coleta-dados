@@ -1072,7 +1072,7 @@ public final class Renderer {
                 if (m.sleeping) {
                     // deitado, de barriga para cima
                     n = mbox(n, ox, oy, oz, y, -0.26f, 0.05f, -0.35f, 0.26f, 0.37f, 0.5f, robe, robe, light, lt);
-                    n = mbox(n, ox, oy, oz, y, -0.25f, 0.05f, -0.86f, 0.25f, 0.5f, -0.36f, Tex.VILLAGER_FACE, Tex.VILLAGER_FACE, light, lt);
+                    n = mbox(n, ox, oy, oz, y, -0.25f, 0.05f, -0.86f, 0.25f, 0.5f, -0.36f, Tex.VILLAGER_HEAD, Tex.VILLAGER_FACE, light, lt);
                     n = mbox(n, ox, oy, oz, y, -0.22f, 0.05f, 0.5f, 0.22f, 0.3f, 1.05f, b, b, light, lt);
                     break;
                 }
@@ -1085,8 +1085,8 @@ public final class Renderer {
                     n = mbox(n, ox, oy, oz, y, -0.28f, 1.38f, -0.18f, 0.28f, 1.5f, 0.18f, Tex.WOOL0 + 7, Tex.WOOL0 + 7, light, lt);
                 }
                 n = mbox(n, ox, oy, oz, y, -0.26f, 0.6f, -0.16f, 0.26f, 1.45f, 0.16f, robe, robe, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.25f, 1.45f, -0.25f, 0.25f, 1.98f, 0.25f, Tex.VILLAGER_FACE, Tex.VILLAGER_FACE, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.05f, 1.55f, -0.34f, 0.05f, 1.75f, -0.25f, Tex.VILLAGER_FACE, Tex.VILLAGER_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f, 1.45f, -0.25f, 0.25f, 1.98f, 0.25f, Tex.VILLAGER_HEAD, Tex.VILLAGER_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.05f, 1.55f, -0.34f, 0.05f, 1.75f, -0.25f, Tex.VILLAGER_NOSE, Tex.VILLAGER_NOSE, light, lt);
                 // bracos cruzados
                 n = mbox(n, ox, oy, oz, y, -0.3f, 1.0f, -0.3f, 0.3f, 1.2f, -0.12f, b, b, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.18f, 0f, -0.08f + leg, -0.04f, 0.6f, 0.08f + leg, b, b, light, lt);

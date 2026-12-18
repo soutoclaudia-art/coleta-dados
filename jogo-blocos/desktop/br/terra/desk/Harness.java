@@ -87,7 +87,7 @@ public final class Harness {
         int hStone = g.hitsNeeded(Blocks.STONE, Items.tool(0, 1)), hStoneDia = g.hitsNeeded(Blocks.STONE, Items.tool(0, 4));
         System.out.printf("golpes: terra=%d tronco(mao)=%d tronco(machado)=%d pedra(picareta madeira)=%d pedra(diamante)=%d%n",
                 hDirt, hLog, hLogAxe, hStone, hStoneDia);
-        expect(hDirt >= 2 && hDirt < hStone && hLogAxe < hLog && hStoneDia < hStone && hStone >= 4 && g.hitsNeeded(Blocks.BEDROCK, 0) < 0,
+        expect(hDirt == 1 && hDirt < hStone && hLogAxe < hLog && hStoneDia < hStone && hStone >= 4 && g.hitsNeeded(Blocks.BEDROCK, 0) < 0,
                 "quebrar exige varios golpes; ferramenta melhor exige menos");
         shot("04_jogo_dia");
 
@@ -1053,9 +1053,10 @@ public final class Harness {
         int[] helds = {0, Items.tool(0, 1), Items.tool(0, 2), Items.tool(0, 3), Items.tool(0, 4), Items.GOLD_TOOL, Items.COPPER_TOOL, Items.tool(3, 1)};
         for (int h : helds)
             for (int sb : new int[]{Blocks.SAND, Blocks.DIRT, Blocks.GRAVEL, Blocks.GRASS})
-                if (g.hitsNeeded(sb, h) > g.hitsNeeded(Blocks.STONE, h)) soft = false;
-        expect(soft && g.hitsNeeded(Blocks.SAND, 0) == 2 && g.hitsNeeded(Blocks.SAND, Items.tool(0, 3)) == 1,
-                "areia e terra quebram mais rápido que pedra");
+                if (g.hitsNeeded(sb, h) >= g.hitsNeeded(Blocks.STONE, h) || g.hitsNeeded(sb, h) != 1) soft = false;
+        boolean stone2 = true;
+        for (int h : helds) if (g.hitsNeeded(Blocks.STONE, h) < 2) stone2 = false;
+        expect(soft && stone2, "areia e terra: 1 golpe; pedra: 2 ou mais, com qualquer picareta");
     }
 
     static void tests30(Game g) throws Exception {
@@ -1346,6 +1347,17 @@ public final class Harness {
         }
         run(2);
         shot("83_armadura_profissoes");
+        g.mobs.clear();
+        // morador de perto: rosto so na frente, nariz liso
+        float[] vy = {0f, (float) (Math.PI / 2), (float) Math.PI};
+        for (int k = 0; k < 3; k++) {
+            Mob v3 = new Mob(Mob.VILLAGER, px - 0.7 + k * 1.2, py, pz - 1.3);
+            v3.job = k; v3.yaw = vy[k]; v3.aiTimer = 999;
+            g.mobs.add(v3);
+        }
+        g.pitch = 0.1f;
+        run(2);
+        shot("84_morador_perto");
         g.mobs.clear();
     }
 

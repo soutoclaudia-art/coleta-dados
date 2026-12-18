@@ -83,6 +83,8 @@ public final class Tex {
             FROG_FACE = 421, ARMA_SHELL = 422, ARMA_FACE = 423, CAMEL_FUR = 424, CAMEL_FACE = 425, DONKEY_FUR = 426,
             DONKEY_FACE = 427, BAT_FUR = 428, BAT_FACE = 429, CSPIDER_BODY = 430, CSPIDER_FACE = 431, ARMOR_COPPER = 432,
             ARMOR_IRON = 433, BELL = 434, I_BELL = 435, PARROT_R = 436, PARROT_B = 437, PARROT_G = 438, BEAK = 439;
+    /** 3.2.2: cabeca do morador sem rosto (lados, nuca e topo) e nariz liso. */
+    public static final int VILLAGER_HEAD = 440, VILLAGER_NOSE = 441;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1519,6 +1521,9 @@ public final class Tex {
     }
 
     private void generate32() {
+        noise(VILLAGER_HEAD, rgb(205, 160, 125), 0.05f);
+        for (int x = 0; x < LT; x++) for (int y = 0; y <= 4; y++) set(VILLAGER_HEAD, x, y, rgb(70, 45, 25));
+        noise(VILLAGER_NOSE, rgb(185, 138, 105), 0.04f);
         int black = rgb(22, 20, 20);
         // lobo: cinza claro com dorso mais escuro, focinho claro e olhos ambar
         noise(WOLF_FUR, rgb(170, 168, 165), 0.09f);

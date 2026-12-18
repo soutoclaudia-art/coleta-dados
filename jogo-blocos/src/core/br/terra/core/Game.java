@@ -796,11 +796,12 @@ public final class Game {
                 int need = hitsNeeded(hit.block, held);
                 // encantamento: menos golpes (ferramentas)
                 if (need > 1 && inv.ench(selected) > 0 && Items.toolType(held) != Blocks.TOOL_SWORD)
-                    need = Math.max(1, (int) Math.ceil(need / (1 + 0.4f * inv.ench(selected))));
+                    need = Math.max(Blocks.HARD[hit.block] >= 1.5f && Blocks.TOOL[hit.block] == Blocks.TOOL_PICK ? 2 : 1,
+                            (int) Math.ceil(need / (1 + 0.4f * inv.ench(selected))));
                 if (need < 0) {
                     breakProgress = 0;
                     hitsDone = 0;
-                } else if (pressed ? hitCd <= 0.12f : hitCd <= 0) {
+                } else if (pressed ? hitCd <= HIT_INTERVAL - 0.06f : hitCd <= 0) {
                     // um golpe: cada aperto, ou ~3 por segundo segurando
                     hitCd = HIT_INTERVAL;
                     swingT = 0;
@@ -847,10 +848,10 @@ public final class Game {
         if (hard == 0) return 1;
         float t = creative ? hard * 1.5f / toolSpeed(b, held) : breakTime(b, held);
         int hits = Math.max(1, Math.min(12, Math.round(t * 5)));
-        // blocos macios (areia, terra, cascalho, neve): nunca mais golpes que a pedra.
-        // Na mao: 2 golpes; com qualquer ferramenta: 1.
-        if (hard <= 0.6f && Blocks.TOOL[b] == Blocks.TOOL_SHOVEL)
-            hits = Math.min(hits, Items.toolType(held) != Blocks.TOOL_NONE ? 1 : 2);
+        // blocos macios (areia, terra, cascalho, neve, argila): 1 golpe, com ou sem ferramenta
+        if (hard <= 0.6f && Blocks.TOOL[b] == Blocks.TOOL_SHOVEL) return 1;
+        // pedra e blocos duros de picareta: no minimo 2 golpes, sempre mais que a areia
+        if (hard >= 1.5f && Blocks.TOOL[b] == Blocks.TOOL_PICK) hits = Math.max(2, hits);
         return hits;
     }
 
