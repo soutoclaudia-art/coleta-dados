@@ -15,7 +15,7 @@ public final class Audio {
             CHECKPOINT = 26, FINISH = 27, TOOL_BREAK = 28, DIG = 29, PLACE_HARD = 30, PLACE_WOOD = 31,
             XP = 32, LEVEL_UP = 33, EXPLODE = 34, CHICKEN = 35, FUSE = 36, ARCHER = 37,
             DOG = 38, SHEEP = 39, ACHIEVE = 40, TRADE = 41, BLOCK = 42, BOSS = 43, ENCHANT = 44,
-            COW = 45, PIG = 46, HORSE = 47, CAT = 48, BEE = 49, SPIDER = 50;
+            COW = 45, PIG = 46, HORSE = 47, CAT = 48, BEE = 49, SPIDER = 50, THUNDER = 51;
     /** Chuva no local do jogador (ambiente). */
     public volatile boolean raining;
 
@@ -245,6 +245,11 @@ public final class Audio {
                 for (int k = 0; k < n.length; k++) voice(TRI, n[k], 0.16f, 5, 0, 0.3f, 0.003f, k * 0.09f, false);
                 break;
             }
+            case THUNDER: // estalo e ronco longo
+                voice(NOISE, 0, 0.6f, 6f, 0, 0.25f, 0.001f, 0, false);
+                voice(NOISE, 0, 0.55f, 0.7f, 0, 2.8f, 0.05f, 0.1f, false);
+                voice(SINE, 42, 0.5f, 1.1f, -0.2f, 2.4f, 0.02f, 0.05f, false);
+                break;
             case EXPLODE:
                 voice(NOISE, 0, 0.7f, 2.2f, 0, 1.4f, 0.002f, 0, false);
                 voice(SINE, 55, 0.6f, 3, -0.8f, 1.0f, 0.002f, 0, false);

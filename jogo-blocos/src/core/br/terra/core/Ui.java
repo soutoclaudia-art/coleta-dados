@@ -18,7 +18,12 @@ public final class Ui {
     public static final int K_ALT = 31;
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
-            INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13, LIST = 14, SIGNKB = 15;
+            INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13, LIST = 14, SIGNKB = 15,
+            OPTS = 16;
+    /** 3.3: tamanho do placar (vida, fome, barra de itens). */
+    public static final float[] HUD_SCALE = {1f, 1.25f, 1.5f};
+    public static final String[] HUD_NAME = {"normal", "grande", "muito grande"};
+    public int hudIdx;
 
     // codigos de tecla do Android para botoes de gamepad (KeyEvent.KEYCODE_*)
     public static final int AK_BACK = 4, AK_MENU = 82, AK_A = 96, AK_B = 97, AK_C = 98, AK_X = 99, AK_Y = 100, AK_Z = 101,
@@ -423,6 +428,9 @@ public final class Ui {
                 else if (k.equals("musica")) musicOn = v.equals("1");
                 else if (k.equals("sons")) soundsOn = v.equals("1");
                 else if (k.equals("minimapa")) minimapOn = v.equals("1");
+                else if (k.equals("placar")) hudIdx = Math.max(0, Math.min(HUD_SCALE.length - 1, Integer.parseInt(v)));
+                else if (k.equals("balanco")) Renderer.bobOn = v.equals("1");
+                else if (k.equals("contraste")) { TexHi.contrast = v.equals("1"); if (TexHi.contrast) renderer.rebuildAtlas(); }
                 else if (k.startsWith("pad.")) pad.put(Integer.parseInt(k.substring(4)), Integer.parseInt(v));
             }
             if (!pad.isEmpty()) {
@@ -448,6 +456,9 @@ public final class Ui {
             w.write("musica=" + (musicOn ? 1 : 0) + "\n");
             w.write("sons=" + (soundsOn ? 1 : 0) + "\n");
             w.write("minimapa=" + (minimapOn ? 1 : 0) + "\n");
+            w.write("placar=" + hudIdx + "\n");
+            w.write("balanco=" + (Renderer.bobOn ? 1 : 0) + "\n");
+            w.write("contraste=" + (TexHi.contrast ? 1 : 0) + "\n");
             for (Map.Entry<Integer, Integer> e : padMap.entrySet()) w.write("pad." + e.getKey() + "=" + e.getValue() + "\n");
         } catch (IOException e) {
             // sem salvar: segue com a configuracao em memoria
@@ -512,6 +523,8 @@ public final class Ui {
     }
 
     /** Usado nos testes: posiciona o cursor no item que comeca com o texto. */
+    public static boolean oresContrast() { return TexHi.contrast; }
+
     public boolean point(String prefix) {
         String[] it = items();
         for (int i = 0; i < it.length; i++)
@@ -1024,12 +1037,9 @@ public final class Ui {
                 return new String[]{worldMode == Game.PARKOUR ? "Começar percurso" : "Criar mundo", "Voltar"};
             case CONFIRM: return new String[]{"Sim, apagar e criar outro", "Não"};
             case PAUSE: {
-                String[] base = {"Continuar", game != null && game.parkour ? "Recomeçar percurso" : "Mochila",
-                        "Distância de visão: " + DIST_NAME[distIdx],
-                        "Gráficos: " + (Renderer.fancy ? "completos" : "leves"),
-                        "Música: " + (musicOn ? "ligada" : "desligada"), "Sons: " + (soundsOn ? "ligados" : "desligados"),
+                String[] base = {"Continuar", game != null && game.parkour ? "Recomeçar percurso" : "Mochila", "Opções",
                         game != null && game.mode == Game.SURVIVAL ? "Conquistas (" + game.achCount() + "/" + Game.ACH_NAME.length + ")" : "Conquistas",
-                        "Minimapa: " + (minimapOn ? "ligado" : "desligado"), "Configurar controle", "Como jogar", "Salvar e sair"};
+                        "Configurar controle", "Como jogar", "Salvar e sair"};
                 if (!coop()) return base;
                 String[] c = new String[base.length + 1];
                 System.arraycopy(base, 0, c, 0, base.length - 1);
@@ -1037,6 +1047,13 @@ public final class Ui {
                 c[base.length] = base[base.length - 1];
                 return c;
             }
+            case OPTS: return new String[]{"Distância de visão: " + DIST_NAME[distIdx],
+                    "Gráficos: " + (Renderer.fancy ? "completos" : "leves"),
+                    "Música: " + (musicOn ? "ligada" : "desligada"), "Sons: " + (soundsOn ? "ligados" : "desligados"),
+                    "Minimapa: " + (minimapOn ? "ligado" : "desligado"),
+                    "Tamanho do placar: " + HUD_NAME[hudIdx],
+                    "Balanço da mão: " + (Renderer.bobOn ? "ligado" : "desligado"),
+                    "Minérios: " + (TexHi.contrast ? "alto contraste" : "normais"), "Voltar"};
             case DEAD: return new String[]{"Renascer"};
             case LIST: return listItems();
         }
@@ -1108,7 +1125,7 @@ public final class Ui {
         else if (nav == K_DOWN) cursor = (cursor + 1) % it.length;
         else if (nav == K_BACK) back();
         else if (nav == K_OK) select(it[cursor]);
-        else if (state == PAUSE && cursor == 2 && (nav == K_LEFT || nav == K_RIGHT)) {
+        else if (state == OPTS && cursor == 0 && (nav == K_LEFT || nav == K_RIGHT)) {
             setDistance((distIdx + (nav == K_RIGHT ? 1 : DIST.length - 1)) % DIST.length);
             saveSettings();
         }
@@ -1147,6 +1164,7 @@ public final class Ui {
             case MODE: go(CHAR); charPlayer = twoPlayers ? 1 : 0; cursor = Look.ROWS.length; break;
             case CONFIRM: go(WORLD); break;
             case PAUSE: go(PLAY); break;
+            case OPTS: go(PAUSE); cursor = 2; break;
             case LIST: closeList(); break;
             default: break;
         }
@@ -1188,6 +1206,20 @@ public final class Ui {
             go(WORLD);
         } else if (s.equals("Voltar")) {
             back();
+        } else if (s.equals("Opções")) {
+            go(OPTS);
+            cursor = 0;
+        } else if (s.startsWith("Tamanho do placar")) {
+            hudIdx = (hudIdx + 1) % HUD_SCALE.length;
+            saveSettings();
+        } else if (s.startsWith("Balanço")) {
+            Renderer.bobOn = !Renderer.bobOn;
+            saveSettings();
+        } else if (s.startsWith("Minérios")) {
+            TexHi.contrast = !TexHi.contrast;
+            renderer.rebuildAtlas();
+            saveSettings();
+            showToast(TexHi.contrast ? "Minérios com símbolos de alto contraste" : "Minérios normais");
         } else if (s.equals("Continuar")) {
             go(PLAY);
         } else if (s.equals("Mochila")) {
@@ -2043,7 +2075,7 @@ public final class Ui {
         if (game != null) game.sfxN = 0;
     }
 
-    private boolean pausing(int st) { return st == PAUSE || st == HELP || st == REMAP || st == QUICK; }
+    private boolean pausing(int st) { return st == PAUSE || st == OPTS || st == HELP || st == REMAP || st == QUICK; }
 
     /** Quadro com 2 jogadores: o mundo so para se alguem abrir a pausa. */
     private void coopTick(float dt) {
@@ -2145,7 +2177,7 @@ public final class Ui {
 
     private void drawView(Painter p) {
         float s = p.height() / 720f;
-        if (game != null && state != LOADING) drawHud(p, s);
+        if (game != null && state != LOADING) drawHud(p, s * HUD_SCALE[hudIdx]);
         switch (state) {
             case MAIN: drawTitle(p, s); drawMenu(p, s, null, items(), p.height() * 0.52f); drawError(p, s); break;
             case MODE: drawTitle(p, s); drawMenu(p, s, twoPlayers ? "2 jogadores: escolha o modo" : "Escolha o modo", items(), p.height() * 0.45f); break;
@@ -2155,6 +2187,7 @@ public final class Ui {
             case CONFIRM: drawTitle(p, s); drawMenu(p, s, "Apagar o mundo salvo?", items(), p.height() * 0.52f); break;
             case LOADING: drawLoading(p, s); break;
             case PAUSE: dim(p); drawMenu(p, s, pauseTitle(), items(), p.height() * 0.06f); break;
+            case OPTS: dim(p); drawMenu(p, s, "Opções", items(), p.height() * 0.04f); break;
             case LIST: dim(p); if (listKind == 2) drawAch(p, s); else drawMenu(p, s, listTitle(), items(), p.height() * 0.08f); break;
             case SIGNKB: dim(p); drawSignKb(p, s); break;
             case DEAD: p.rect(0, 0, p.width(), p.height(), 0x88600000); drawMenu(p, s, "Você morreu!", items(), p.height() * 0.4f); break;
@@ -2239,7 +2272,7 @@ public final class Ui {
             p.rect(x, y, w, ih, f ? ACCENT : PANEL);
             if (f) p.rectStroke(x, y, w, ih, 3 * s, 0xFFFFFFFF);
             String label = it[i];
-            if (f && state == PAUSE && i == 2) label = "◀  " + label + "  ▶";
+            if (f && state == OPTS && i == 0) label = "◀  " + label + "  ▶";
             p.text(label, p.width() / 2f, y + ih * 0.5f + 9 * s, Math.min(26 * s, ih * 0.48f), f ? 0xFF1A1A1A : TEXT, 1);
             hit(x, y, w, ih, H_MENU, i);
             y += ih + gap;

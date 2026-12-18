@@ -116,7 +116,54 @@ final class TexHi {
         bedrock(Tex.BEDROCK);
         sun(Tex.SUN);
         moon(Tex.MOON);
+        for (int p = 0; p < 8; p++) moonPhase(Tex.MOON_PH + p, p);
         smoke(Tex.SMOKE);
+        if (contrast) {
+            mark(Tex.COAL_ORE, rgb(10, 10, 10), 0);
+            mark(Tex.IRON_ORE, rgb(255, 255, 255), 1);
+            mark(Tex.GOLD_ORE, rgb(255, 230, 0), 2);
+            mark(Tex.DIAMOND_ORE, rgb(0, 230, 255), 3);
+            mark(Tex.COPPER_ORE, rgb(255, 120, 0), 4);
+            mark(Tex.EMERALD_ORE, rgb(0, 200, 60), 5);
+        }
+    }
+
+    /** 3.3: minerios em alto contraste (daltonismo): simbolo com forma propria e contorno preto. */
+    public static boolean contrast;
+
+    private boolean markShape(int shape, int x, int y) {
+        float dx = x + 0.5f - T / 2f, dy = y + 0.5f - T / 2f, ax = Math.abs(dx), ay = Math.abs(dy);
+        switch (shape) {
+            case 0: return ax < 6 && ay < 6;                                   // quadrado
+            case 1: return (ax < 2.5f && ay < 8) || (ay < 2.5f && ax < 8);     // cruz
+            case 2: return dy > -7 && dy < 6 && ax < (dy + 7) * 0.62f;         // triangulo
+            case 3: return ax + ay < 8.5f;                                     // losango
+            case 4: return Math.abs(ax - ay) < 2.2f && ax < 8;                 // xis
+            default: { float r = (float) Math.sqrt(dx * dx + dy * dy); return r < 8 && r > 4; } // anel
+        }
+    }
+
+    private void mark(int tile, int color, int shape) {
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                if (markShape(shape, x, y)) set(tile, x, y, color);
+                else if (markShape(shape, x - 1, y) || markShape(shape, x + 1, y) || markShape(shape, x, y - 1) || markShape(shape, x, y + 1))
+                    set(tile, x, y, 0xFF000000);
+            }
+    }
+
+    /** Lua com a parte escura conforme a fase: 1-3 minguando, 4 nova, 5-7 crescendo. */
+    private void moonPhase(int tile, int p) {
+        for (int y = 0; y < T; y++) for (int x = 0; x < T; x++) set(tile, x, y, get(Tex.MOON, x, y));
+        if (p == 0) return;
+        float lit = p <= 4 ? 1f - p / 4f : (p - 4) / 4f; // fracao iluminada
+        for (int y = 0; y < T; y++)
+            for (int x = 0; x < T; x++) {
+                if ((get(tile, x, y) >>> 24) == 0) continue;
+                float u = (x + 0.5f - 8) / 16f; // 0..1 dentro da lua
+                boolean dark = p < 4 ? u < 1f - lit : (p == 4 || u > lit);
+                if (dark) set(tile, x, y, 0x50303850);
+            }
     }
 
     private void clearTile(int tile) {

@@ -894,6 +894,7 @@ public final class Game {
             case Blocks.SNOW_GRASS: return Blocks.DIRT;
             case Blocks.SWAMP_GRASS: return Blocks.DIRT;
             case Blocks.ICE: return 0;
+            case Blocks.FIRE: return 0;
             case Blocks.DEAD_BUSH: return rnd.nextFloat() < 0.5f ? Items.STICK : 0;
             case Blocks.FARMLAND: return Blocks.DIRT;
             case Blocks.STONE: return Blocks.COBBLE;
@@ -1531,24 +1532,53 @@ public final class Game {
     private int fireCount;
     private float fireScan;
 
+    private final int[] lavaSpots = new int[3 * 24];
+    private int lavaCount;
+
     private void torchFx(float dt) {
-        if (!particlesOn) return;
         fireScan -= dt;
         if (fireScan <= 0) {
             fireScan = 1f;
             fireCount = 0;
+            lavaCount = 0;
             int px = (int) Math.floor(p.x), py = (int) Math.floor(p.y), pz = (int) Math.floor(p.z);
-            for (int y = Math.max(1, py - 6); y <= Math.min(Chunk.H - 2, py + 6) && fireCount < 64; y++)
-                for (int z = pz - 12; z <= pz + 12 && fireCount < 64; z++)
-                    for (int x = px - 12; x <= px + 12 && fireCount < 64; x++) {
+            for (int y = Math.max(1, py - 6); y <= Math.min(Chunk.H - 2, py + 6); y++)
+                for (int z = pz - 12; z <= pz + 12; z++)
+                    for (int x = px - 12; x <= px + 12; x++) {
                         int b = world.get(x, y, z);
-                        if (b == Blocks.TORCH || b == Blocks.LANTERN) {
+                        if (b == Blocks.FIRE) {
+                            // 3.3: o fogo do raio apaga sozinho (mais rapido na chuva)
+                            if (rnd.nextFloat() < (raining ? 0.3f : 0.14f)) { world.set(x, y, z, Blocks.AIR); continue; }
+                        }
+                        if (b == Blocks.LAVA && lavaCount < 24 && world.get(x, y + 1, z) == Blocks.AIR) {
+                            lavaSpots[lavaCount * 3] = x;
+                            lavaSpots[lavaCount * 3 + 1] = y;
+                            lavaSpots[lavaCount * 3 + 2] = z;
+                            lavaCount++;
+                        }
+                        if ((b == Blocks.TORCH || b == Blocks.LANTERN || b == Blocks.FIRE) && fireCount < 64) {
                             fireSpots[fireCount * 3] = x;
                             fireSpots[fireCount * 3 + 1] = b == Blocks.TORCH ? y : -y - 1;
                             fireSpots[fireCount * 3 + 2] = z;
                             fireCount++;
                         }
                     }
+        }
+        if (!particlesOn) return;
+        // 3.3: bolhas e respingos na superficie da lava
+        for (int i = 0; i < lavaCount && particles.size() < 260; i++) {
+            if (rnd.nextFloat() > dt * 0.9f) continue;
+            Particle q = new Particle();
+            q.x = lavaSpots[i * 3] + 0.2 + rnd.nextFloat() * 0.6;
+            q.y = lavaSpots[i * 3 + 1] + 0.92;
+            q.z = lavaSpots[i * 3 + 2] + 0.2 + rnd.nextFloat() * 0.6;
+            q.vx = (rnd.nextFloat() - 0.5f) * 0.8f;
+            q.vz = (rnd.nextFloat() - 0.5f) * 0.8f;
+            q.vy = 2.2f + rnd.nextFloat() * 1.5f;
+            q.life = 0.7f + rnd.nextFloat() * 0.3f;
+            q.size = 0.07f;
+            q.tile = Tex.LAVA;
+            particles.add(q);
         }
         for (int i = 0; i < fireCount && particles.size() < 260; i++) {
             int x = fireSpots[i * 3], yy = fireSpots[i * 3 + 1], z = fireSpots[i * 3 + 2];
@@ -2680,6 +2710,8 @@ public final class Game {
 
     // ---------------------------------------------------------------- clima
     private void weatherTick(float dt) {
+        if (flash > 0) flash = Math.max(0, flash - dt * 3f);
+        if (boltT > 0) boltT -= dt;
         if (parkour) {
             raining = false;
             rainLevel = 0;
@@ -2689,10 +2721,58 @@ public final class Game {
         if (weatherTime <= 0) {
             raining = !raining;
             weatherTime = raining ? 120 + rnd.nextFloat() * 180 : 500 + rnd.nextFloat() * 900;
+            storm = raining && rnd.nextFloat() < 0.4f;
+            thunderIn = 4 + rnd.nextFloat() * 8;
         }
         float want = raining ? 1 : 0;
         rainLevel += (want - rainLevel) * Math.min(1, dt * 0.25f);
         if (Math.abs(rainLevel - want) < 0.002f) rainLevel = want;
+        if (storm && rainLevel > 0.7f) {
+            thunderIn -= dt;
+            if (thunderIn <= 0) {
+                thunderIn = 7 + rnd.nextFloat() * 16;
+                double a = rnd.nextDouble() * Math.PI * 2, r = 8 + rnd.nextDouble() * 30;
+                strike((int) Math.floor(p.x + Math.cos(a) * r), (int) Math.floor(p.z + Math.sin(a) * r));
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 3.3: tempestade
+    /** Tempestade (chuva com raios); nao e salva: a proxima chuva sorteia de novo. */
+    public boolean storm;
+    private float thunderIn = 10;
+    /** Clarao do raio (0..1), raio visivel (s) e onde caiu. */
+    public float flash, boltT;
+    public double boltX, boltY, boltZ;
+    public int boltSeed;
+
+    public void invulnTest(float v) { invuln = v; }
+
+    /** Para testes: roda so o efeito de tochas/fogo/lava. */
+    public void envTickTest(float dt) { torchFx(dt); }
+
+    /** Raio cai no topo da coluna (x,z): clarao, trovao, dano perto e as vezes fogo. */
+    public void strike(int x, int z) {
+        int top = world.top(x, z);
+        if (top <= 0) return;
+        int tb = world.get(x, top, z);
+        boltX = x + 0.5;
+        boltY = top + 1;
+        boltZ = z + 0.5;
+        boltT = 0.35f;
+        boltSeed = rnd.nextInt();
+        flash = 1f;
+        sfx(Audio.THUNDER);
+        if (!Blocks.liquid(tb) && Blocks.SOLID[tb] && world.get(x, top + 1, z) == Blocks.AIR && rnd.nextFloat() < 0.6f)
+            world.set(x, top + 1, z, Blocks.FIRE);
+        if (Math.hypot(p.x - boltX, p.z - boltZ) < 2.5 && Math.abs(p.y - boltY) < 3) damage(5);
+        for (int i = 0; i < mobs.size(); i++) {
+            Mob m = mobs.get(i);
+            if (Math.hypot(m.x - boltX, m.z - boltZ) < 2.5 && Math.abs(m.y - boltY) < 3 && m.type != Mob.BOSS) {
+                m.health -= 8;
+                m.hurtTime = 0.3f;
+            }
+        }
     }
 
     /** Bioma onde o jogador ligado esta. */
@@ -2833,6 +2913,11 @@ public final class Game {
             damage(3);
             say("Ai! Lava!");
         }
+        if (invuln <= 0 && (world.get((int) Math.floor(p.x), (int) Math.floor(p.y + 0.1), (int) Math.floor(p.z)) == Blocks.FIRE
+                || world.get((int) Math.floor(p.x), (int) Math.floor(p.y + 1.0), (int) Math.floor(p.z)) == Blocks.FIRE)) {
+            damage(1);
+            say("Ai! Fogo!");
+        }
         // cacto machuca ao encostar
         double hw = p.w / 2 + 0.06;
         int x0 = (int) Math.floor(p.x - hw), x1 = (int) Math.floor(p.x + hw);
@@ -2953,6 +3038,22 @@ public final class Game {
                     if (m.health > 0) continue;
                     dismount(m);
                 }
+            }
+            // 3.3: animal parado vira para olhar o jogador que chega perto
+            if (!m.walking && !m.hostile() && !m.sleeping && m.rider < 0 && m.type != Mob.VILLAGER && m.type != Mob.BAT
+                    && !m.aquatic()) {
+                double ldx = p.x - m.x, ldz = p.z - m.z, ld = ldx * ldx + ldz * ldz;
+                if (ld < 36 && ld > 0.5) {
+                    float want = (float) Math.atan2(-ldx, -ldz);
+                    float diff = want - m.yaw;
+                    while (diff > Math.PI) diff -= (float) (2 * Math.PI);
+                    while (diff < -Math.PI) diff += (float) (2 * Math.PI);
+                    m.yaw += diff * Math.min(1f, dt * 3f);
+                }
+            }
+            if (m.type != Mob.BOSS && world.get((int) Math.floor(m.x), (int) Math.floor(m.y + 0.1), (int) Math.floor(m.z)) == Blocks.FIRE) {
+                m.health -= 2 * dt;
+                m.hurtTime = 0.1f;
             }
             if (m.inLava && m.type != Mob.BOSS) {
                 m.health -= 6 * dt;

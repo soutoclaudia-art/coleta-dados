@@ -12,7 +12,8 @@ public final class Blocks {
             CACTUS = 47, ICE = 48, SNOW_GRASS = 49, SWAMP_GRASS = 50, DEAD_BUSH = 51, MOSSY_COBBLE = 52,
             LAVA = 53, SAPLING = 54, WOOL = 55, FLOWER_BLUE = 63, EMERALD_ORE = 64, SPAWNER = 65,
             ENCHANT_TABLE = 66, SIGN = 67, COPPER_ORE = 68, COPPER_BLOCK = 69, BEEHIVE = 70, SANDSTONE = 71,
-            RAIL = 72, POWERED_RAIL = 73, CARROTS = 74, MELON_STEM = 75, MELON = 76, BREWING_STAND = 77;
+            RAIL = 72, POWERED_RAIL = 73, CARROTS = 74, MELON_STEM = 75, MELON = 76, BREWING_STAND = 77,
+            FIRE = 78;
     /** 3.0: blocos novos ficam de 220 em diante (100..219 sao itens). Cores seguem a ordem da la. */
     public static final int FENCE = 220, FENCE_GATE = 221, GLASS_C = 222, CARPET = 230, CLAY = 238, TERRACOTTA = 239,
             TERRA_C = 240, BOOKSHELF = 248, LANTERN = 249, FLOWER_POT = 250, ANVIL = 251, BELL = 252;
@@ -107,6 +108,9 @@ public final class Blocks {
         def(DIAMOND_ORE, "Minério de diamante", Tex.DIAMOND_ORE, 3f, TOOL_PICK, 3);
         def(GOLD_BLOCK, "Bloco de ouro", Tex.GOLD_BLOCK, 3f, TOOL_PICK, 3);
         def(DIAMOND_BLOCK, "Bloco de diamante", Tex.DIAMOND_BLOCK, 5f, TOOL_PICK, 3);
+        def(FIRE, "Fogo", Tex.FIRE, 0f, TOOL_NONE, 0);
+        shape(FIRE, S_CROSS, false);
+        EMIT[FIRE] = 15;
         def(TORCH, "Tocha", Tex.TORCH, 0f, TOOL_NONE, 0);
         shape(TORCH, S_TORCH, false);
         EMIT[TORCH] = 14;

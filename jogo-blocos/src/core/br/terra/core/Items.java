@@ -56,7 +56,7 @@ public final class Items {
 
     public static boolean placeable(int id) {
         return isBlock(id) && id != Blocks.WATER && id != Blocks.LAVA && id != Blocks.WHEAT && id != Blocks.FARMLAND
-                && id != Blocks.SPAWNER && id != Blocks.CARROTS && id != Blocks.MELON_STEM;
+                && id != Blocks.SPAWNER && id != Blocks.CARROTS && id != Blocks.MELON_STEM && id != Blocks.FIRE;
     }
 
     private static final String[] TOOL_TYPE = {"Picareta", "Machado", "Espada", "Pá"};

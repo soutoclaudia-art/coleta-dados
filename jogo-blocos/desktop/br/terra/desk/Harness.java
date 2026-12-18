@@ -293,6 +293,7 @@ public final class Harness {
         tests30(g2);
         tests31(g2);
         tests32(g2);
+        tests33(g2);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -1361,6 +1362,118 @@ public final class Harness {
         g.mobs.clear();
     }
 
+    static void tests33(Game g) throws Exception {
+        System.out.println("--- novidades 3.3 ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        g.raining = false;
+        g.rainLevel = 0;
+        g.weatherTime = 9999;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y);
+        int ty = Math.min(gy + 16, Chunk.H - 12);
+        for (int x = px - 10; x <= px + 10; x++)
+            for (int z = pz - 10; z <= pz + 10; z++) {
+                w.set(x, ty - 1, z, Blocks.GRASS);
+                for (int y = ty; y <= ty + 12; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz + 0.5; g.p.vx = g.p.vy = g.p.vz = 0;
+        g.p.health = g.p.maxHealth;
+        run(3);
+        // raio: clarao, dano em quem esta perto e fogo que apaga sozinho
+        float hp = g.p.health;
+        g.invulnTest(0);
+        g.strike(px, pz);
+        expect(g.flash > 0.9f && g.boltT > 0 && g.p.health < hp, "raio: clarao, raio visivel e dano perto ("
+                + String.format("%.1f", hp) + " -> " + String.format("%.1f", g.p.health) + ")");
+        int fx = -1;
+        for (int k = 0; k < 40 && fx < 0; k++) {
+            g.strike(px + 4 + (k % 5), pz + 4 + k / 5);
+            for (int x = px + 4; x <= px + 8; x++)
+                for (int z = pz + 4; z <= pz + 12; z++) if (w.get(x, ty, z) == Blocks.FIRE) { fx = x; break; }
+        }
+        expect(fx >= 0, "raio pode acender fogo");
+        g.p.health = g.p.maxHealth;
+        g.raining = true;
+        for (int k = 0; k < 200; k++) g.envTickTest(0.1f);
+        g.raining = false;
+        boolean anyFire = false;
+        for (int x = px - 10; x <= px + 10; x++)
+            for (int z = pz - 10; z <= pz + 10; z++) if (w.get(x, ty, z) == Blocks.FIRE) anyFire = true;
+        expect(!anyFire, "fogo do raio apaga sozinho");
+        // lava solta bolhas
+        Game.particlesOn = true;
+        g.particles.clear();
+        w.set(px + 3, ty - 1, pz - 3, Blocks.LAVA);
+        for (int k = 0; k < 60; k++) g.envTickTest(0.1f);
+        int bub = 0;
+        for (Game.Particle q : g.particles) if (q.tile == Tex.LAVA && Math.abs(q.x - (px + 3.5)) < 1.5) bub++;
+        expect(bub > 0, "lava solta bolhas (" + bub + ")");
+        w.set(px + 3, ty - 1, pz - 3, Blocks.GRASS);
+        // animal parado vira para o jogador
+        Mob cap = new Mob(Mob.CAPY, px + 0.5, ty, pz + 3.5);
+        cap.yaw = 0f;
+        cap.aiTimer = 999;
+        g.mobs.add(cap);
+        run(90);
+        float want = (float) Math.atan2(-(g.p.x - cap.x), -(g.p.z - cap.z));
+        float dif = Math.abs(want - cap.yaw);
+        while (dif > Math.PI) dif = (float) Math.abs(dif - 2 * Math.PI);
+        expect(cap.walking || dif < 0.5f, "animal parado olha para o jogador (dif " + String.format("%.2f", dif) + ")");
+        g.mobs.clear();
+        // fases da lua mudam com o dia
+        expect(Tex.MOON_PH + 7 < 450, "oito fases da lua no atlas");
+        // menu de opcoes e acessibilidade
+        ui.onPause();
+        expect(ui.point("Opções"), "pausa tem Opções");
+        key(Ui.K_OK, false);
+        expect(ui.state == Ui.OPTS, "abre o submenu Opções");
+        ui.point("Tamanho do placar");
+        key(Ui.K_OK, false);
+        expect(ui.hudIdx == 1, "placar grande");
+        ui.point("Balanço da mão");
+        key(Ui.K_OK, false);
+        expect(!Renderer.bobOn, "desliga o balanço da mão");
+        ui.point("Minérios");
+        key(Ui.K_OK, false);
+        expect(Ui.oresContrast(), "minérios em alto contraste");
+        // cena: minerios em alto contraste e placar grande
+        key(Ui.K_BACK, false);
+        expect(ui.state == Ui.PAUSE, "Voltar das Opções vai para a pausa");
+        key(Ui.K_BACK, false);
+        int[] ores = {Blocks.COAL_ORE, Blocks.IRON_ORE, Blocks.COPPER_ORE, Blocks.GOLD_ORE, Blocks.DIAMOND_ORE, Blocks.EMERALD_ORE};
+        for (int k = 0; k < ores.length; k++) w.set(px - 3 + k, ty, pz - 3, ores[k]);
+        g.p.yaw = 0f;
+        g.pitch = -0.15f;
+        run(5);
+        drawUi();
+        shot("85_minerios_contraste");
+        // volta as opcoes ao normal
+        ui.onPause();
+        ui.point("Opções"); key(Ui.K_OK, false);
+        ui.point("Tamanho do placar"); key(Ui.K_OK, false); key(Ui.K_OK, false);
+        ui.point("Balanço da mão"); key(Ui.K_OK, false);
+        ui.point("Minérios"); key(Ui.K_OK, false);
+        expect(ui.hudIdx == 0 && Renderer.bobOn && !Ui.oresContrast(), "opções voltam ao normal");
+        key(Ui.K_BACK, false);
+        key(Ui.K_BACK, false);
+        for (int k = 0; k < ores.length; k++) w.set(px - 3 + k, ty, pz - 3, Blocks.AIR);
+        // tempestade a noite com raio e lua
+        g.time = Game.DAY_LENGTH * 0.82;
+        g.raining = true;
+        g.rainLevel = 1f;
+        g.strike(px + 2, pz - 6);
+        g.p.yaw = 0f;
+        g.pitch = 0.25f;
+        run(1);
+        shot("86_tempestade");
+        g.raining = false;
+        g.rainLevel = 0;
+        g.flash = 0;
+        g.boltT = 0;
+        g.time = Game.DAY_LENGTH * 0.1;
+    }
+
     static void tests27(Game g) throws Exception {
         System.out.println("--- novidades 2.7 ---");
         g.mobs.clear();
@@ -2157,7 +2270,7 @@ public final class Harness {
         // J2 sai pela pausa dele
         pad(D2, Ui.AK_START);
         expect(ui.stateOf(1) == Ui.PAUSE, "pausa do J2");
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 6; i++) { // 3.3: pausa mais curta (opcoes num submenu)
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }

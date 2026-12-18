@@ -19,6 +19,7 @@ public interface GL {
     int getUniformLocation(int p, String name);
     void uniformMatrix4fv(int loc, float[] m);
     void uniform3f(int loc, float a, float b, float c);
+    void uniform2f(int loc, float a, float b);
     void uniform1f(int loc, float a);
     void uniform1i(int loc, int a);
     int genBuffer();

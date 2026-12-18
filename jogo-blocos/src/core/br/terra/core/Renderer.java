@@ -22,6 +22,7 @@ public final class Renderer {
             "uniform float uFlick;\n" +
             "uniform vec3 uTint;\n" +
             "uniform float uShim;\n" +
+            "uniform vec2 uCloud;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec2 aUv;\n" +
             "attribute float aShade;\n" +
@@ -52,6 +53,12 @@ public final class Renderer {
             "  float sky = s4 * 0.25;\n" +
             "  float bl = (L - s4 * 64.0) * 0.25;\n" +
             "  float bs = pow(0.8, 15.0 - sky) * uDay;\n" +
+            "  if (uCloud.y > 0.0 && sky > 13.5) {\n" +
+            "    vec3 w = p + uCam;\n" +
+            "    float cx = w.x + uCloud.x;\n" +
+            "    float c = sin(cx * 0.045) * sin(w.z * 0.06 + 1.7) + 0.45 * sin(cx * 0.13 + w.z * 0.11);\n" +
+            "    bs *= 1.0 - uCloud.y * smoothstep(0.25, 0.6, c);\n" +
+            "  }\n" +
             "  float bb = pow(0.86, 15.0 - bl) * uFlick;\n" +
             "  vec3 l = max(vec3(bs) * uTint, vec3(bb) * vec3(1.0, 0.86, 0.66));\n" +
             "  l = max(l, vec3(uMinLight));\n" +
@@ -84,13 +91,13 @@ public final class Renderer {
     private final GL gl;
     private int uMinLight;
     private int prog, uVP, uOffset, uDay, uFogStart, uFogEnd, uFogColor, uAlpha, uTex, uTime, uWave, uCam;
-    private int uWind, uFlick, uTint, uShim;
+    private int uWind, uFlick, uTint, uShim, uCloud;
     /** Brilho do por/nascer do sol (0..1), calculado a cada quadro. */
     public float glow;
     private float flick = 1f, flickTarget = 1f;
     /** Graficos completos: nuvens, ondas na agua e particulas. Falso no modo leve. */
     public static boolean fancy = true;
-    private float clock;
+    private float clock, cloudK, swampK, snowK, curFogS, curFogE;
     private int tex, ibo, dynVbo;
     private ByteBuffer scratch = ByteBuffer.allocateDirect(1 << 20).order(ByteOrder.nativeOrder());
     private final Mesher mesher = new Mesher();
@@ -128,9 +135,24 @@ public final class Renderer {
 
     public Look look(int player) { return looks[player]; }
 
+    /** 3.3: balanço da mao ao andar (acessibilidade). */
+    public static boolean bobOn = true;
+    private volatile boolean atlasRebuild;
+
+    /** Refaz o atlas (ex.: minerios em alto contraste); aplica no proximo quadro, na thread do OpenGL. */
+    public void rebuildAtlas() {
+        atlasRebuild = true;
+        looksDirty = true;
+    }
+
     private void refreshLooks() {
         if (!looksDirty || atlas == null) return;
         looksDirty = false;
+        if (atlasRebuild) {
+            atlasRebuild = false;
+            int[] a = Tex.build();
+            System.arraycopy(a, 0, atlas, 0, Math.min(a.length, atlas.length));
+        }
         synchronized (looks) {
             Skins.paint(atlas, 0, looks[0]);
             Skins.paint(atlas, 1, looks[1]);
@@ -178,6 +200,7 @@ public final class Renderer {
         gl.uniform1f(uShim, 0f);
         gl.uniform1f(uFlick, 1f);
         gl.uniform3f(uTint, 1f, 1f, 1f);
+        gl.uniform2f(uCloud, 0f, 0f);
         gl.activeTexture(GL.TEXTURE0);
         gl.bindTexture(GL.TEXTURE_2D, tex);
         gl.enable(GL.DEPTH_TEST);
@@ -217,6 +240,7 @@ public final class Renderer {
         uFlick = gl.getUniformLocation(prog, "uFlick");
         uTint = gl.getUniformLocation(prog, "uTint");
         uShim = gl.getUniformLocation(prog, "uShim");
+        uCloud = gl.getUniformLocation(prog, "uCloud");
 
         tex = gl.genTexture();
         gl.activeTexture(GL.TEXTURE0);
@@ -470,6 +494,28 @@ public final class Renderer {
             skyG = 0.25f * day;
             skyB = 0.55f * day;
         }
+        // 3.3: neblina por bioma (pantano esverdeado e denso, neve azulada) e clarao do raio
+        int bio = g.world.gen.biome((int) Math.floor(g.p.x), (int) Math.floor(g.p.z));
+        swampK += ((bio == WorldGen.SWAMP && !under ? 1f : 0f) - swampK) * 0.02f;
+        snowK += ((bio == WorldGen.SNOWY && !under ? 1f : 0f) - snowK) * 0.02f;
+        if (swampK > 0.01f) {
+            float k = swampK * 0.55f * Math.min(1f, day * 1.4f);
+            skyR += (0.42f * day - skyR) * k;
+            skyG += (0.52f * day - skyG) * k;
+            skyB += (0.38f * day - skyB) * k;
+        }
+        if (snowK > 0.01f) {
+            float k = snowK * 0.35f * Math.min(1f, day * 1.4f);
+            skyR += (0.80f * day - skyR) * k;
+            skyG += (0.88f * day - skyG) * k;
+            skyB += (1.00f * day - skyB) * k;
+        }
+        if (g.flash > 0 && !under) {
+            float k = Math.min(1f, g.flash);
+            skyR += (0.9f - skyR) * k;
+            skyG += (0.92f - skyG) * k;
+            skyB += (1.0f - skyB) * k;
+        }
         gl.clearColor(skyR, skyG, skyB, 1);
         gl.clear(GL.COLOR_BUFFER_BIT | GL.DEPTH_BUFFER_BIT);
         if (loading) return;
@@ -501,8 +547,11 @@ public final class Renderer {
         gl.uniformMatrix4fv(uVP, vp);
         gl.uniform1f(uDay, day);
         gl.uniform1f(uMinLight, g.p.nightVision > 0 ? 0.7f : 0.05f);
-        gl.uniform1f(uFogStart, under ? 2 : far * 0.62f);
-        gl.uniform1f(uFogEnd, under ? 14 : far);
+        float fogS = far * (0.62f - 0.45f * swampK - 0.2f * snowK), fogE = far * (1f - 0.35f * swampK - 0.12f * snowK);
+        curFogS = under ? 2 : fogS;
+        curFogE = under ? 14 : fogE;
+        gl.uniform1f(uFogStart, curFogS);
+        gl.uniform1f(uFogEnd, curFogE);
         gl.uniform3f(uFogColor, skyR, skyG, skyB);
         gl.uniform1f(uAlpha, 1f);
         gl.uniform1i(uTex, 0);
@@ -516,7 +565,10 @@ public final class Renderer {
             flick += (flickTarget - flick) * 0.25f;
         } else flick = 1f;
         gl.uniform1f(uFlick, flick);
-        gl.uniform3f(uTint, 1f, 1f - 0.16f * glow, 1f - 0.32f * glow);
+        float fl = 1f + g.flash * 1.6f;
+        gl.uniform3f(uTint, fl, fl * (1f - 0.16f * glow), fl * (1f - 0.32f * glow));
+        cloudK = fancy && !under && day > 0.5f ? 0.24f * (1f - g.rainLevel) : 0f;
+        gl.uniform2f(uCloud, (float) ((g.time * 0.8) % 100000.0), cloudK);
         gl.activeTexture(GL.TEXTURE0);
         gl.bindTexture(GL.TEXTURE_2D, tex);
         gl.enable(GL.DEPTH_TEST);
@@ -564,6 +616,7 @@ public final class Renderer {
             n = dropMesh(g, g.drops.get(i), n, cx, cy, cz);
         }
         n = bobberMesh(g, n, cx, cy, cz);
+        n = boltMesh(g, n, cx, cy, cz);
         for (int i = 0; i < g.arrows.size(); i++) {
             n = ensureDyn(n, per);
             Arrow a = g.arrows.get(i);
@@ -616,7 +669,11 @@ public final class Renderer {
         gl.depthMask(false);
         gl.disable(GL.CULL_FACE);
         drawBlobs(g, cx, cy, cz);
-        if (fancy && !under) drawClouds(g, far, cx, cy, cz);
+        if (fancy && !under) {
+            gl.uniform2f(uCloud, 0f, 0f);
+            drawClouds(g, far, cx, cy, cz);
+            gl.uniform2f(uCloud, (float) ((g.time * 0.8) % 100000.0), cloudK);
+        }
         gl.uniform1f(uAlpha, fancy ? 0.62f : 0.72f);
         gl.uniform1f(uWave, fancy ? 1f : 0f);
         for (int i = 0; i < onGpu.size(); i++) {
@@ -652,7 +709,7 @@ public final class Renderer {
     /** Braco e item na mao (primeira pessoa), desenhados por cima do mundo. */
     private void drawHand(Game g, float far) {
         float speed = (float) Math.sqrt(g.p.vx * g.p.vx + g.p.vz * g.p.vz);
-        if (g.p.onGround && speed > 0.5f) handBob += speed * 0.016f;
+        if (g.p.onGround && speed > 0.5f && bobOn) handBob += speed * 0.016f;
         float bobX = (float) Math.sin(handBob * 2.2f) * 0.025f, bobY = -Math.abs((float) Math.cos(handBob * 2.2f)) * 0.02f;
         float sw = g.swingT < 0.3f ? (float) Math.sin(g.swingT / 0.3f * Math.PI) : 0f;
         float lt = lightAt(g, g.p.x, g.eyeY(), g.p.z);
@@ -696,8 +753,8 @@ public final class Renderer {
         bindVertexArrays(0);
         gl.drawElements(GL.TRIANGLES, n / (Mesher.FLOATS * 4) * 6, GL.UNSIGNED_SHORT, 0);
         gl.uniformMatrix4fv(uVP, vp);
-        gl.uniform1f(uFogStart, far * 0.62f);
-        gl.uniform1f(uFogEnd, far);
+        gl.uniform1f(uFogStart, curFogS);
+        gl.uniform1f(uFogEnd, curFogE);
         gl.enable(GL.CULL_FACE);
     }
 
@@ -762,11 +819,27 @@ public final class Renderer {
                 if (ry < -0.05f) continue;
                 n = skyQuad(n, rx, ry, z, d, d * (i % 7 == 0 ? 0.011f : 0.007f), Tex.WHITE, 2f);
             }
+            // 3.3: estrela cadente de vez em quando (a cada ~6 s, metade das vezes)
+            int slot = (int) Math.floor(clock / 6f);
+            float ph = (clock - slot * 6f) / 0.9f;
+            float hs = cloudHash(slot, 77);
+            if (fancy && starA > 0.3f && hs < 0.5f && ph < 1f) {
+                float a0 = cloudHash(slot, 3) * 6.283f, el = 0.45f + cloudHash(slot, 5) * 0.35f;
+                float bx = (float) Math.cos(a0), bz = (float) Math.sin(a0);
+                n = ensureDyn(n, 8 * 4 * Mesher.FLOATS);
+                for (int k = 0; k < 8; k++) {
+                    float tpos = ph - k * 0.035f;
+                    if (tpos < 0) break;
+                    float yy = el - tpos * 0.35f, xx = bx + (-bz) * tpos * 0.6f, zz = bz + bx * tpos * 0.6f;
+                    float l = (float) Math.sqrt(xx * xx + yy * yy + zz * zz);
+                    n = skyQuad(n, xx / l, yy / l, zz / l, d, d * 0.009f * (1f - k / 9f), Tex.WHITE, 2f);
+                }
+            }
             starsEnd = n;
         }
         n = ensureDyn(n, 8 * Mesher.FLOATS);
         if (sy > -0.25f) n = skyQuad(n, sx, sy, sz, d, d * 0.16f * (1f + 0.5f * glow), Tex.SUN, 2f);
-        if (-sy > -0.25f) n = skyQuad(n, -sx, -sy, -sz, d, d * 0.12f, Tex.MOON, 2f);
+        if (-sy > -0.25f) n = skyQuad(n, -sx, -sy, -sz, d, d * 0.12f, Tex.MOON_PH + Math.floorMod(g.day() - 1, 8), 2f);
         if (n == 0) return;
         gl.disable(GL.DEPTH_TEST);
         gl.disable(GL.CULL_FACE);
@@ -789,8 +862,8 @@ public final class Renderer {
             gl.drawElements(GL.TRIANGLES, (all - starQuads) * 6, GL.UNSIGNED_SHORT, starQuads * 6 * 2);
         }
         gl.uniform1f(uAlpha, 1f);
-        gl.uniform1f(uFogStart, far * 0.62f);
-        gl.uniform1f(uFogEnd, far);
+        gl.uniform1f(uFogStart, curFogS);
+        gl.uniform1f(uFogEnd, curFogE);
         gl.disable(GL.BLEND);
         gl.depthMask(true);
         gl.enable(GL.DEPTH_TEST);
@@ -1479,6 +1552,27 @@ public final class Renderer {
     }
 
     /** Boia e linha de pesca dos jogadores. */
+    /** 3.3: raio em zigue-zague, do ceu ate o ponto onde caiu. */
+    private int boltMesh(Game g, int n, double cx, double cy, double cz) {
+        if (g.boltT <= 0) return n;
+        int segs = 14;
+        n = ensureDyn(n, segs * 6 * 4 * Mesher.FLOATS);
+        float px = 0, pz = 0, seg = 3f;
+        for (int k = 0; k < segs; k++) {
+            float nx = k == segs - 1 ? 0 : (cloudHash(g.boltSeed, k) - 0.5f) * 2.4f;
+            float nz = k == segs - 1 ? 0 : (cloudHash(k, g.boltSeed) - 0.5f) * 2.4f;
+            float y0 = (segs - 1 - k) * seg;
+            float mx = (px + nx) / 2, mz = (pz + nz) / 2;
+            float hw = 0.09f + Math.abs(nx - px) / 2, hd = 0.09f + Math.abs(nz - pz) / 2;
+            n = Mesher.box(dyn, n, g.boltX + mx - cx, g.boltY - cy, g.boltZ + mz - cz, 0,
+                    -hw * 0.25f - 0.08f, y0, -hd * 0.25f - 0.08f, hw * 0.25f + 0.08f, y0 + seg, hd * 0.25f + 0.08f,
+                    Tex.C_WHITE, Tex.C_WHITE, 2f, 15 * 16);
+            px = nx;
+            pz = nz;
+        }
+        return n;
+    }
+
     private int bobberMesh(Game g, int n, double cx, double cy, double cz) {
         for (int j = 0; j < g.players; j++) {
             Entity e = g.playerEntity(j);
