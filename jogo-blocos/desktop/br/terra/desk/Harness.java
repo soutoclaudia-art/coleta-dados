@@ -295,6 +295,7 @@ public final class Harness {
         tests32(g2);
         tests33(g2);
         tests34(g2);
+        tests35(g2);
         touchTests(g2);
 
         // modo criativo + voo + paleta
@@ -490,9 +491,14 @@ public final class Harness {
         g.useNow();
         System.out.printf("apos alimentar: amor %.1f / %.1f, trigo=%d, criaturas=%d%n", c1.loveTime, c2.loveTime, g.inv.total(Items.WHEAT_ITEM), g.mobs.size());
         int babies = 0;
+        java.util.HashSet<Mob> oldBabies = new java.util.HashSet<Mob>();
+        for (int k = 0; k < g.mobs.size(); k++) if (g.mobs.get(k).baby) oldBabies.add(g.mobs.get(k));
         for (int i = 0; i < 240 && babies == 0; i++) {
             frame();
-            for (int k = 0; k < g.mobs.size(); k++) if (g.mobs.get(k).baby) babies++;
+            for (int k = 0; k < g.mobs.size(); k++) {
+                Mob b = g.mobs.get(k);
+                if (b.baby && !oldBabies.contains(b) && b.type == Mob.CAPY) babies++;
+            }
         }
         System.out.printf("filhotes=%d, c1 na lista=%b c2=%b, amor %.1f/%.1f%n", babies, g.mobs.contains(c1), g.mobs.contains(c2), c1.loveTime, c2.loveTime);
         expect(babies == 1 && g.inv.total(Items.WHEAT_ITEM) == wheat0 - 2, "capivaras com trigo têm filhote");
@@ -1362,6 +1368,75 @@ public final class Harness {
         run(2);
         shot("84_morador_perto");
         g.mobs.clear();
+    }
+
+    static void tests35(Game g) throws Exception {
+        System.out.println("--- novidades 3.5 ---");
+        g.mobs.clear();
+        g.time = Game.DAY_LENGTH * 0.1;
+        World w = g.world;
+        int px = (int) Math.floor(g.p.x), pz = (int) Math.floor(g.p.z), gy = (int) Math.floor(g.p.y);
+        int ty = Math.min(gy + 16, Chunk.H - 14);
+        for (int x = px - 6; x <= px + 6; x++)
+            for (int z = pz - 6; z <= pz + 6; z++) {
+                w.set(x, ty - 1, z, Blocks.STONE);
+                for (int y = ty; y <= ty + 8; y++) w.set(x, y, z, Blocks.AIR);
+            }
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz + 0.5; g.p.vx = g.p.vy = g.p.vz = 0;
+        run(2);
+        // moldura 4x5 ao longo de X, 3 blocos a frente
+        int fx = px - 1, fz = pz - 3;
+        for (int x = fx - 1; x <= fx + 2; x++) { w.set(x, ty - 1, fz, Blocks.RUNESTONE); w.set(x, ty + 3, fz, Blocks.RUNESTONE); }
+        for (int y = ty; y <= ty + 2; y++) { w.set(fx - 1, y, fz, Blocks.RUNESTONE); w.set(fx + 2, y, fz, Blocks.RUNESTONE); }
+        expect(!g.lightPortal(fx, ty + 5, fz), "portal não acende fora da moldura");
+        expect(g.lightPortal(fx, ty, fz), "acendedor abre o portal na moldura");
+        int veil = 0;
+        for (int x = fx; x <= fx + 1; x++) for (int y = ty; y <= ty + 2; y++) if (w.get(x, y, fz) == Blocks.PORTAL) veil++;
+        expect(veil == 6, "véu ocupa o interior 2x3 (" + veil + ")");
+        g.p.yaw = 0f; g.pitch = 0.05f;
+        run(2);
+        drawUi();
+        shot("88_portal");
+        // atravessa
+        double ox = g.p.x, oz = g.p.z;
+        g.p.x = fx + 0.5; g.p.z = fz + 0.5; g.p.y = ty;
+        run(140);
+        expect(g.inAbyss(), "ficar no portal leva ao Abismo");
+        expect(g.biomeHere() == WorldGen.ABYSS, "bioma é o Abismo de Brasa");
+        expect(g.hasAch(Game.ACH_ABYSS) || g.creative, "conquista Além do portal");
+        int ax = (int) Math.floor(g.p.x), ay = (int) Math.floor(g.p.y), az = (int) Math.floor(g.p.z);
+        expect(w.get(ax, ay, az) == Blocks.PORTAL, "chega num portal de volta");
+        int ember = 0;
+        for (int x = ax - 12; x <= ax + 12; x++)
+            for (int z = az - 12; z <= az + 12; z++)
+                for (int y = 1; y < 40; y++) { int b = w.get(x, y, z); if (b == Blocks.EMBERSTONE || b == Blocks.LAVA) ember++; }
+        expect(ember > 500, "terreno de rocha de brasa e lava (" + ember + ")");
+        // anda para fora do portal e olha a paisagem
+        g.p.z = az + 2.5;
+        run(60);
+        g.p.yaw = (float) Math.PI; g.pitch = -0.1f;
+        run(20);
+        drawUi();
+        shot("89_abismo");
+        // monstros do abismo
+        int before = g.mobs.size();
+        for (int k = 0; k < 40 && g.mobs.size() < before + 2; k++) { g.spawnAbyssTest(Mob.IMP); g.spawnAbyssTest(Mob.GOLEM); }
+        expect(g.mobs.size() > before, "monstros surgem no Abismo (" + (g.mobs.size() - before) + ")");
+        Mob imp = new Mob(Mob.IMP, ax + 0.5, ay, az + 6.5);
+        imp.inLava = true;
+        g.mobs.add(imp);
+        float ih = imp.health;
+        run(10);
+        expect(imp.health >= ih - 0.01f || !g.mobs.contains(imp), "diabrete não queima na lava");
+        g.mobs.clear();
+        // volta pelo mesmo portal
+        g.p.x = ax + 0.5; g.p.y = ay; g.p.z = az + 0.5;
+        run(140);
+        expect(!g.inAbyss(), "o portal traz de volta ao mundo normal");
+        expect(Math.abs(g.p.x - ox) < 12 && Math.abs(g.p.z - oz) < 12, "volta perto do portal de origem ("
+                + (int) (g.p.x - ox) + "," + (int) (g.p.z - oz) + ")");
+        g.p.x = px + 0.5; g.p.z = pz + 2.5; g.p.y = ty;
+        run(30);
     }
 
     static void tests34(Game g) throws Exception {

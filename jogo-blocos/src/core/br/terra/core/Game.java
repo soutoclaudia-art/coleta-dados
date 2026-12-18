@@ -450,6 +450,7 @@ public final class Game {
     /** 1 = dia pleno, ~0.25 = noite. */
     public float daylight() {
         if (parkour) return 1f;
+        if (inAbyss()) return 0.42f;
         float t = (float) (time % DAY_LENGTH) / DAY_LENGTH; // 0..1
         // dia: 0.0..0.62, por do sol 0.62..0.68, noite 0.68..0.94, amanhecer 0.94..1
         if (t < 0.62f) return 1f;
@@ -570,6 +571,7 @@ public final class Game {
 
         boolean chunkReady = world.loaded((int) Math.floor(p.x), (int) Math.floor(p.z));
         if (chunkReady) movePlayer(dt, c);
+        if (chunkReady && !parkour) portalTick(dt);
 
         updateTarget();
         if (parkour) {
@@ -897,6 +899,8 @@ public final class Game {
             case Blocks.ICE: return 0;
             case Blocks.FIRE: return 0;
             case Blocks.PISTON_HEAD: return 0;
+            case Blocks.EMBER_ORE: return Items.EMBER_CRYSTAL;
+            case Blocks.PORTAL: return 0;
             case Blocks.DEAD_BUSH: return rnd.nextFloat() < 0.5f ? Items.STICK : 0;
             case Blocks.FARMLAND: return Blocks.DIRT;
             case Blocks.STONE: return Blocks.COBBLE;
@@ -997,6 +1001,8 @@ public final class Game {
             mechs.remove(key(x, y, z));
             buttonTime.remove(key(x, y, z));
         }
+        // 3.5: quebrar a moldura apaga o veu do portal
+        if (b == Blocks.RUNESTONE) for (int[] d : D6) clearPortal(x + d[0], y + d[1], z + d[2]);
         // agua vizinha (acima ou ao lado) ocupa o buraco
         if (world.get(x, y + 1, z) == Blocks.WATER || world.get(x + 1, y, z) == Blocks.WATER
                 || world.get(x - 1, y, z) == Blocks.WATER || world.get(x, y, z + 1) == Blocks.WATER
@@ -1136,6 +1142,15 @@ public final class Game {
         if (targetMob != null && useOnMob(targetMob, held)) return;
         if (targetMob != null && feedAnimal(targetMob, held)) return;
         if (useSpecial(held)) return;
+        if (held == Items.IGNITER) {
+            if (!hasHit) return;
+            int ax = hit.x + hit.nx, ay = hit.y + hit.ny, az = hit.z + hit.nz;
+            if (lightPortal(ax, ay, az)) {
+                sfx(Audio.FUSE);
+                say("O portal se abriu! Fique dentro dele para atravessar");
+            } else say("Monte uma moldura de pedra rúnica (2 de largura e 3 de altura por dentro) e acenda dentro");
+            return;
+        }
         // interagir com o bloco mirado tem prioridade
         if (hasHit && Blocks.usable(hit.block) && interact()) return;
 
@@ -1946,8 +1961,8 @@ public final class Game {
     }
 
     private void tickContainers(float dt) {
-        if (containers.isEmpty()) return;
         torchFx(dt);
+        if (containers.isEmpty()) return;
         Iterator<Container> it = containers.values().iterator();
         while (it.hasNext()) {
             Container ct = it.next();
@@ -2729,7 +2744,7 @@ public final class Game {
             case Mob.CAT: return Audio.CAT;
             case Mob.BEE: return Audio.BEE;
             case Mob.SPIDER: return Audio.SPIDER;
-            case Mob.SHADOW: case Mob.DROWNED: return Audio.SHADOW;
+            case Mob.SHADOW: case Mob.DROWNED: case Mob.IMP: case Mob.GOLEM: return Audio.SHADOW;
             default: return 0;
         }
     }
@@ -2769,7 +2784,7 @@ public final class Game {
         float want = raining ? 1 : 0;
         rainLevel += (want - rainLevel) * Math.min(1, dt * 0.25f);
         if (Math.abs(rainLevel - want) < 0.002f) rainLevel = want;
-        if (storm && rainLevel > 0.7f) {
+        if (storm && rainLevel > 0.7f && !inAbyss()) {
             thunderIn -= dt;
             if (thunderIn <= 0) {
                 thunderIn = 7 + rnd.nextFloat() * 16;
@@ -3010,6 +3025,169 @@ public final class Game {
     public int boltSeed;
 
     public void invulnTest(float v) { invuln = v; }
+
+    // ---------------------------------------------------------------- 3.5: Abismo de Brasa
+    public boolean inAbyss() { return WorldGen.isAbyss((int) Math.floor(p.x)); }
+
+    private final java.util.ArrayDeque<int[]> pq = new java.util.ArrayDeque<int[]>();
+
+    /** Acende o portal: o ar em (x,y,z) precisa estar cercado por pedra runica num plano vertical. */
+    public boolean lightPortal(int x, int y, int z) {
+        for (int axis = 0; axis < 2; axis++) {
+            ArrayList<int[]> cells = portalCells(x, y, z, axis);
+            if (cells == null || cells.size() < 4) continue;
+            for (int[] c : cells) world.set(c[0], c[1], c[2], Blocks.PORTAL, axis);
+            return true;
+        }
+        return false;
+    }
+
+    /** Celulas de ar do plano (axis 0: varia x; 1: varia z) fechadas por pedra runica; null se nao fecha. */
+    private ArrayList<int[]> portalCells(int x, int y, int z, int axis) {
+        int b0 = world.get(x, y, z);
+        if (b0 != Blocks.AIR && b0 != Blocks.FIRE) return null;
+        ArrayList<int[]> out = new ArrayList<int[]>();
+        HashSet<Long> seen = new HashSet<Long>();
+        pq.clear();
+        pq.add(new int[]{x, y, z});
+        seen.add(key(x, y, z));
+        while (!pq.isEmpty()) {
+            int[] c = pq.poll();
+            out.add(c);
+            if (out.size() > 21) return null;
+            int[][] nb = axis == 0 ? new int[][]{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}}
+                    : new int[][]{{0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
+            for (int[] d : nb) {
+                int nx = c[0] + d[0], ny = c[1] + d[1], nz = c[2] + d[2];
+                if (ny <= 0 || ny >= Chunk.H - 1) return null;
+                int b = world.get(nx, ny, nz);
+                if (b == Blocks.RUNESTONE) continue;
+                if (b != Blocks.AIR && b != Blocks.FIRE) return null;
+                if (seen.add(key(nx, ny, nz))) pq.add(new int[]{nx, ny, nz});
+            }
+        }
+        return out;
+    }
+
+    /** Apaga o veu do portal ligado a (x,y,z). */
+    private void clearPortal(int x, int y, int z) {
+        if (world.get(x, y, z) != Blocks.PORTAL) return;
+        pq.clear();
+        pq.add(new int[]{x, y, z});
+        int n = 0;
+        while (!pq.isEmpty() && n < 64) {
+            int[] c = pq.poll();
+            if (world.get(c[0], c[1], c[2]) != Blocks.PORTAL) continue;
+            world.set(c[0], c[1], c[2], Blocks.AIR);
+            n++;
+            for (int[] d : D6) if (world.get(c[0] + d[0], c[1] + d[1], c[2] + d[2]) == Blocks.PORTAL)
+                pq.add(new int[]{c[0] + d[0], c[1] + d[1], c[2] + d[2]});
+        }
+    }
+
+    private void portalTick(float dt) {
+        int bx = (int) Math.floor(p.x), bz = (int) Math.floor(p.z);
+        boolean in = world.get(bx, (int) Math.floor(p.y + 0.2), bz) == Blocks.PORTAL
+                || world.get(bx, (int) Math.floor(p.y + 1.2), bz) == Blocks.PORTAL;
+        if (!in) {
+            // depois de atravessar, precisa sair do veu um instante antes de voltar
+            p.portalTime = 0;
+            if (p.portalCd > 0) p.portalCd -= dt;
+            return;
+        }
+        if (p.portalCd > 0) return;
+        p.portalTime += dt;
+        if (p.portalTime >= (creative ? 0.5f : 2f)) travel();
+    }
+
+    /** Atravessa o portal: mundo normal <-> Abismo (1 bloco no Abismo = 8 no mundo normal). */
+    public void travel() {
+        boolean toAbyss = !inAbyss();
+        int fx = (int) Math.floor(p.x), fz = (int) Math.floor(p.z);
+        int tx = toAbyss ? WorldGen.ABYSS_X + (fx >> 3) : (fx - WorldGen.ABYSS_X) * 8;
+        int tz = toAbyss ? (fz >> 3) : fz * 8;
+        for (int cx = (tx >> 4) - 1; cx <= (tx >> 4) + 1; cx++)
+            for (int cz = (tz >> 4) - 1; cz <= (tz >> 4) + 1; cz++) world.load(cx, cz);
+        int[] found = null;
+        for (int r = 0; r <= 12 && found == null; r++)
+            for (int x = tx - r; x <= tx + r && found == null; x++)
+                for (int z = tz - r; z <= tz + r && found == null; z++) {
+                    if (Math.max(Math.abs(x - tx), Math.abs(z - tz)) != r || !world.loaded(x, z)) continue;
+                    for (int y = 1; y < Chunk.H - 1; y++)
+                        if (world.get(x, y, z) == Blocks.PORTAL && world.get(x, y - 1, z) != Blocks.PORTAL) {
+                            found = new int[]{x, y, z};
+                            break;
+                        }
+                }
+        if (found == null) found = buildPortal(tx, tz, toAbyss);
+        closeUi();
+        Mob rb = ridingBoat();
+        if (rb != null) dismount(rb);
+        p.x = found[0] + 0.5;
+        p.y = found[1];
+        p.z = found[2] + 0.5;
+        p.vx = p.vy = p.vz = 0;
+        p.portalTime = 0;
+        p.portalCd = 0.8f;
+        sfx(Audio.ENCHANT);
+        say(toAbyss ? "Abismo de Brasa! Cuidado com a lava" : "De volta ao seu mundo");
+        if (toAbyss) unlock(ACH_ABYSS);
+    }
+
+    /** Constroi um portal de volta perto de (tx,tz) num lugar seguro; devolve a celula de baixo do veu. */
+    private int[] buildPortal(int tx, int tz, boolean abyss) {
+        int gy = -1;
+        if (abyss) {
+            for (int y = 50; y > WorldGen.ABYSS_LAVA + 1; y--)
+                if (Blocks.SOLID[world.get(tx, y - 1, tz)] && world.get(tx, y, tz) == Blocks.AIR
+                        && world.get(tx, y + 1, tz) == Blocks.AIR && world.get(tx, y + 2, tz) == Blocks.AIR) {
+                    gy = y;
+                    break;
+                }
+            if (gy < 0) gy = 34;
+        } else {
+            int top = world.top(tx, tz);
+            gy = Math.max(top + 1, WorldGen.SEA + 1);
+            if (gy > Chunk.H - 6) gy = Chunk.H - 6;
+        }
+        // area livre, chao firme e moldura (por dentro 2 x 3, ao longo de X)
+        for (int x = tx - 2; x <= tx + 3; x++)
+            for (int z = tz - 2; z <= tz + 2; z++) {
+                if (!Blocks.SOLID[world.get(x, gy - 1, z)] || world.get(x, gy - 1, z) == Blocks.LAVA)
+                    world.set(x, gy - 1, z, abyss ? Blocks.BASALT : Blocks.COBBLE);
+                for (int y = gy; y <= gy + 4; y++) world.set(x, y, z, Blocks.AIR);
+            }
+        for (int x = tx - 1; x <= tx + 2; x++) {
+            world.set(x, gy - 1, tz, Blocks.RUNESTONE);
+            world.set(x, gy + 3, tz, Blocks.RUNESTONE);
+        }
+        for (int y = gy; y <= gy + 2; y++) {
+            world.set(tx - 1, y, tz, Blocks.RUNESTONE);
+            world.set(tx + 2, y, tz, Blocks.RUNESTONE);
+            world.set(tx, y, tz, Blocks.PORTAL, 0);
+            world.set(tx + 1, y, tz, Blocks.PORTAL, 0);
+        }
+        return new int[]{tx, gy, tz};
+    }
+
+    public void spawnAbyssTest(int type) { spawnAbyss(type); }
+
+    /** Monstros do Abismo surgem em qualquer luz, em chao firme longe da lava. */
+    private void spawnAbyss(int type) {
+        double a = rnd.nextDouble() * Math.PI * 2, d = 12 + rnd.nextDouble() * 14;
+        int x = (int) Math.floor(p.x + Math.cos(a) * d), z = (int) Math.floor(p.z + Math.sin(a) * d);
+        if (!world.loaded(x, z)) return;
+        for (int y = Chunk.H - 4; y > WorldGen.ABYSS_LAVA + 1; y--) {
+            int below = world.get(x, y - 1, z);
+            if (!Blocks.SOLID[below] || below == Blocks.LAVA) continue;
+            if (world.get(x, y, z) != Blocks.AIR || world.get(x, y + 1, z) != Blocks.AIR || world.get(x, y + 2, z) != Blocks.AIR) continue;
+            Mob m = new Mob(type, x + 0.5, y, z + 0.5);
+            if (!m.boxFree(world, m.x, m.y, m.z)) return;
+            giveArmor(m);
+            mobs.add(m);
+            return;
+        }
+    }
 
     /** Para testes: interage com o bloco em (x,y,z) como se o jogador usasse. */
     public void mechSet(int x, int y, int z, int b, int meta) {
@@ -3324,11 +3502,12 @@ public final class Game {
                     m.yaw += diff * Math.min(1f, dt * 3f);
                 }
             }
-            if (m.type != Mob.BOSS && world.get((int) Math.floor(m.x), (int) Math.floor(m.y + 0.1), (int) Math.floor(m.z)) == Blocks.FIRE) {
+            boolean fireProof = m.type == Mob.BOSS || m.type == Mob.IMP || m.type == Mob.GOLEM;
+            if (!fireProof && world.get((int) Math.floor(m.x), (int) Math.floor(m.y + 0.1), (int) Math.floor(m.z)) == Blocks.FIRE) {
                 m.health -= 2 * dt;
                 m.hurtTime = 0.1f;
             }
-            if (m.inLava && m.type != Mob.BOSS) {
+            if (m.inLava && !fireProof) {
                 m.health -= 6 * dt;
                 m.hurtTime = 0.1f;
             }
@@ -3435,16 +3614,17 @@ public final class Game {
                 m.yaw = (float) Math.atan2(dx, dz) + (float) Math.PI;
                 m.walking = dist > (boss ? 1.6 : 0.9);
                 speed = boss ? 2.7f : m.type == Mob.SPIDER ? 3.8f : m.type == Mob.CAVE_SPIDER ? 4.2f
+                        : m.type == Mob.IMP ? 3.7f : m.type == Mob.GOLEM ? 2.0f
                         : m.type == Mob.DROWNED ? (m.inWater ? 2.4f : 2.8f) : 3.1f;
                 if (m.type == Mob.DROWNED && m.inWater) swimVy = Math.max(-3, Math.min(3, dy * 2));
                 if (dist < (boss ? 2.4 : 1.3) && Math.abs(dy) < (boss ? 3 : 1.7) && m.attackCd <= 0) {
-                    mobDamage(boss ? 7 : m.type == Mob.SPIDER ? 2 : m.type == Mob.CAVE_SPIDER ? 1 : 3);
+                    mobDamage(boss ? 7 : m.type == Mob.SPIDER ? 2 : m.type == Mob.CAVE_SPIDER ? 1 : m.type == Mob.GOLEM ? 6 : 3);
                     if (m.type == Mob.CAVE_SPIDER && !dead) {
                         // veneno: deixa lento e tira mais um pouco
                         p.slowTime = Math.max(p.slowTime, 4);
                         p.poison = Math.max(p.poison, 3);
                     }
-                    m.attackCd = boss ? 1.4f : 1.1f;
+                    m.attackCd = boss ? 1.4f : m.type == Mob.GOLEM ? 1.8f : 1.1f;
                     kx = dx / (dist + 1e-6) * 6;
                     kz = dz / (dist + 1e-6) * 6;
                     if (p.onGround) p.vy = 5;
@@ -3691,6 +3871,15 @@ public final class Game {
                             if (rnd.nextFloat() < 0.5f) spawnDrop(Items.STRING, 1, 0, m.x, m.y + 0.3, m.z);
                             addXp(1);
                             break;
+                        case Mob.IMP:
+                            if (rnd.nextFloat() < 0.6f) spawnDrop(Items.EMBER_CRYSTAL, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.6, m.z);
+                            addXp(6);
+                            break;
+                        case Mob.GOLEM:
+                            spawnDrop(Blocks.BASALT, 2 + rnd.nextInt(2), 0, m.x, m.y + 1, m.z);
+                            if (rnd.nextFloat() < 0.5f) spawnDrop(Items.RAW_IRON, 1 + rnd.nextInt(2), 0, m.x, m.y + 1, m.z);
+                            addXp(12);
+                            break;
                         case Mob.FOX:
                         case Mob.TURTLE:
                         case Mob.BEE:
@@ -3832,6 +4021,10 @@ public final class Game {
             else if (o.type == Mob.BEE) bees++;
             else if (o.type == Mob.BAT) bats++;
             else if (o.type == Mob.PARROT && !o.tamed) parrots++;
+        }
+        if (inAbyss()) {
+            if (hostiles < 8 && difficulty > 0) spawnAbyss(rnd.nextFloat() < 0.7f ? Mob.IMP : Mob.GOLEM);
+            return;
         }
         int bio = world.gen.biome((int) Math.floor(p.x), (int) Math.floor(p.z));
         if (animals < 10 && day > 0.6f) {
@@ -4687,15 +4880,15 @@ public final class Game {
     // ---------------------------------------------------------------- 2.6: conquistas
     public static final int ACH_WOOD = 0, ACH_TABLE = 1, ACH_PICK = 2, ACH_IRON = 3, ACH_DIAMOND = 4, ACH_NIGHT = 5,
             ACH_HUNTER = 6, ACH_FARMER = 7, ACH_DOG = 8, ACH_BOAT = 9, ACH_TRADE = 10, ACH_ENCHANT = 11,
-            ACH_DUNGEON = 12, ACH_WOOL = 13, ACH_FISH = 14, ACH_BOSS = 15;
+            ACH_DUNGEON = 12, ACH_WOOL = 13, ACH_FISH = 14, ACH_BOSS = 15, ACH_ABYSS = 16;
     public static final String[] ACH_NAME = {"Primeira madeira", "Mão na massa", "Hora de minerar", "Ferro!",
             "Diamante!", "Primeira noite", "Caçador de sombras", "Fazendeiro", "Melhor amigo", "Marinheiro",
-            "Bom negócio", "Encantador", "Explorador de masmorras", "Lã colorida", "Pescador", "Herói do reino"};
+            "Bom negócio", "Encantador", "Explorador de masmorras", "Lã colorida", "Pescador", "Herói do reino", "Além do portal"};
     public static final String[] ACH_HINT = {"Pegue um tronco", "Crie uma bancada de trabalho", "Crie uma picareta",
             "Consiga uma barra de ferro", "Ache um diamante", "Sobreviva até o dia 2", "Derrote um monstro",
             "Colha trigo", "Dome um cachorro com osso", "Ande de barco", "Negocie com um morador",
             "Encante um item", "Destrua um gerador de monstros", "Tose uma ovelha", "Pesque um peixe",
-            "Vença o Guardião das Sombras"};
+            "Vença o Guardião das Sombras", "Entre no Abismo de Brasa"};
 
     public boolean hasAch(int i) { return (achievements & (1 << i)) != 0; }
 

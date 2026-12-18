@@ -494,6 +494,14 @@ public final class Renderer {
             skyG = 0.25f * day;
             skyB = 0.55f * day;
         }
+        // 3.5: Abismo de Brasa: ceu vermelho escuro, sem sol, chuva nem nuvens
+        boolean abyss = g.inAbyss();
+        if (abyss && !under) {
+            skyR = 0.34f;
+            skyG = 0.09f;
+            skyB = 0.05f;
+            glow = 0;
+        }
         // 3.3: neblina por bioma (pantano esverdeado e denso, neve azulada) e clarao do raio
         int bio = g.world.gen.biome((int) Math.floor(g.p.x), (int) Math.floor(g.p.z));
         swampK += ((bio == WorldGen.SWAMP && !under ? 1f : 0f) - swampK) * 0.02f;
@@ -548,6 +556,10 @@ public final class Renderer {
         gl.uniform1f(uDay, day);
         gl.uniform1f(uMinLight, g.p.nightVision > 0 ? 0.7f : 0.05f);
         float fogS = far * (0.62f - 0.45f * swampK - 0.2f * snowK), fogE = far * (1f - 0.35f * swampK - 0.12f * snowK);
+        if (abyss) {
+            fogS = far * 0.3f;
+            fogE = far * 0.85f;
+        }
         curFogS = under ? 2 : fogS;
         curFogE = under ? 14 : fogE;
         gl.uniform1f(uFogStart, curFogS);
@@ -566,8 +578,9 @@ public final class Renderer {
         } else flick = 1f;
         gl.uniform1f(uFlick, flick);
         float fl = 1f + g.flash * 1.6f;
-        gl.uniform3f(uTint, fl, fl * (1f - 0.16f * glow), fl * (1f - 0.32f * glow));
-        cloudK = fancy && !under && day > 0.5f ? 0.24f * (1f - g.rainLevel) : 0f;
+        if (abyss) gl.uniform3f(uTint, 1.12f, 0.9f, 0.82f);
+        else gl.uniform3f(uTint, fl, fl * (1f - 0.16f * glow), fl * (1f - 0.32f * glow));
+        cloudK = fancy && !under && day > 0.5f && !abyss ? 0.24f * (1f - g.rainLevel) : 0f;
         gl.uniform2f(uCloud, (float) ((g.time * 0.8) % 100000.0), cloudK);
         gl.activeTexture(GL.TEXTURE0);
         gl.bindTexture(GL.TEXTURE_2D, tex);
@@ -582,7 +595,7 @@ public final class Renderer {
         gl.enableVertexAttribArray(3);
         gl.bindBuffer(GL.ELEMENT_ARRAY_BUFFER, ibo);
 
-        if (!under) drawSky(g, day, far, cx, cy, cz);
+        if (!under && !g.inAbyss()) drawSky(g, day, far, cx, cy, cz);
 
         float fx = (float) -Math.sin(g.p.yaw), fz = (float) -Math.cos(g.p.yaw);
         boolean steep = Math.abs(g.pitch) > 0.9f;
@@ -669,7 +682,7 @@ public final class Renderer {
         gl.depthMask(false);
         gl.disable(GL.CULL_FACE);
         drawBlobs(g, cx, cy, cz);
-        if (fancy && !under) {
+        if (fancy && !under && !g.inAbyss()) {
             gl.uniform2f(uCloud, 0f, 0f);
             drawClouds(g, far, cx, cy, cz);
             gl.uniform2f(uCloud, (float) ((g.time * 0.8) % 100000.0), cloudK);
@@ -687,7 +700,7 @@ public final class Renderer {
             drawQuads(c.wvbo, c.wquads);
         }
         gl.uniform1f(uWave, 0f);
-        if (g.rainLevel > 0.02f && !under) {
+        if (g.rainLevel > 0.02f && !under && !g.inAbyss()) {
             int rn = rainMesh(g, 0, cx, cy, cz);
             if (rn > 0) {
                 gl.uniform1f(uAlpha, 0.55f);
@@ -1500,6 +1513,32 @@ public final class Renderer {
                 n = mbox(n, ox, oy, oz, y, 0.06f, 0.65f, -0.04f, 0.12f, 0.75f, 0.02f, f, f, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.52f, 0.33f + fl, -0.05f, -0.12f, 0.36f + fl, 0.18f, f, f, light, lt);
                 n = mbox(n, ox, oy, oz, y, 0.12f, 0.33f + fl, -0.05f, 0.52f, 0.36f + fl, 0.18f, f, f, light, lt);
+                break;
+            }
+            case Mob.IMP: {
+                // diabrete de brasa: baixinho, chifres e bracos curtos
+                int sk = Tex.IMP_SKIN;
+                n = mbox(n, ox, oy, oz, y, -0.2f, 0.55f, -0.12f, 0.2f, 1.0f, 0.12f, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.22f, 1.0f, -0.22f, 0.22f, 1.4f, 0.22f, sk, Tex.IMP_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.2f, 1.4f, -0.05f, -0.12f, 1.58f, 0.03f, Tex.BASALT_SIDE, Tex.BASALT_SIDE, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.12f, 1.4f, -0.05f, 0.2f, 1.58f, 0.03f, Tex.BASALT_SIDE, Tex.BASALT_SIDE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.18f, 0f, -0.08f + leg, -0.03f, 0.55f, 0.08f + leg, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.03f, 0f, -0.08f - leg, 0.18f, 0.55f, 0.08f - leg, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.3f, 0.75f, -0.35f - leg, -0.2f, 0.85f, 0f, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.2f, 0.75f, -0.35f + leg, 0.3f, 0.85f, 0f, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.04f, 0.5f, 0.12f, 0.04f, 0.58f, 0.45f, sk, sk, light, lt);
+                break;
+            }
+            case Mob.GOLEM: {
+                // golem de cinza: grande, bracos longos e rachaduras que brilham
+                int sk = Tex.GOLEM_SKIN;
+                float sw = leg * 0.6f;
+                n = mbox(n, ox, oy, oz, y, -0.5f, 0.9f, -0.3f, 0.5f, 1.95f, 0.3f, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.3f, 1.95f, -0.3f, 0.3f, 2.4f, 0.25f, sk, Tex.GOLEM_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.4f, 0f, -0.18f + leg, -0.08f, 0.9f, 0.18f + leg, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.08f, 0f, -0.18f - leg, 0.4f, 0.9f, 0.18f - leg, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.75f, 0.45f, -0.15f + sw, -0.5f, 1.9f, 0.15f + sw, sk, sk, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.5f, 0.45f, -0.15f - sw, 0.75f, 1.9f, 0.15f - sw, sk, sk, light, lt);
                 break;
             }
             case Mob.FROST: {

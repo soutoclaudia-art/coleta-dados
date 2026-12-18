@@ -1806,6 +1806,11 @@ public final class Ui {
             case Blocks.SAND: return 0xFFE0D090;
             case Blocks.WATER: return 0xFF3A6FD8;
             case Blocks.LAVA: return 0xFFFF6A10;
+            case Blocks.EMBERSTONE: case Blocks.EMBER_ORE: return 0xFF7A2620;
+            case Blocks.ASH: return 0xFF5C5450;
+            case Blocks.BASALT: return 0xFF3A383E;
+            case Blocks.GLOW_CRYSTAL: return 0xFFF8D070;
+            case Blocks.RUNESTONE: case Blocks.PORTAL: return 0xFFB04898;
             case Blocks.SNOW: return 0xFFF2F6FA;
             case Blocks.LEAVES: return 0xFF2F7A2A;
             case Blocks.LOG: case Blocks.PLANKS: return 0xFF8A6238;
@@ -2129,7 +2134,7 @@ public final class Ui {
             audio.soundsOn = soundsOn;
             audio.inGame = true;
             audio.night = game.isNight();
-            audio.raining = game.rainLevel > 0.5f && game.biomeHere() != WorldGen.DESERT;
+            audio.raining = game.rainLevel > 0.5f && game.biomeHere() != WorldGen.DESERT && !game.inAbyss();
             for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
         }
         if (game != null) game.sfxN = 0;
@@ -2397,7 +2402,7 @@ public final class Ui {
         // canto superior: modo e hora
         String who = coop() ? "Jogador " + (ucur + 1) + "  •  " : "";
         String info = who + (g.parkour ? "Parkour  •  Checkpoint " + g.cpIndex + "/" + (g.cpTotal - 1)
-                : (g.creative ? "Criativo" : "Sobrevivência") + "  •  " + (g.isNight() ? "Noite" : "Dia")
+                : (g.creative ? "Criativo" : "Sobrevivência") + "  •  " + (g.inAbyss() ? "Brasa" : g.isNight() ? "Noite" : "Dia")
                 + (g.flying ? "  •  Voando" : "")
                 + "  •  " + WorldGen.BIOME_NAME[g.biomeHere()]
                 + (g.rainLevel > 0.5f ? (g.biomeHere() == WorldGen.SNOWY ? "  •  Nevando" : g.biomeHere() == WorldGen.DESERT ? "" : "  •  Chuva") : "")
@@ -2706,6 +2711,8 @@ public final class Ui {
                     "  Coletor sobre baú guarda o que cair em cima.",
                     "  Moradores têm 1 pedido por dia (veja na troca).",
                     "  Dificuldade: pausa > Opções.",
+                    "  Portal: moldura de pedra rúnica (2x3 por dentro)",
+                    "  + acendedor leva ao Abismo de Brasa.",
                     "  Argila (fundo dos rios): tijolo e terracota.",
                     "  Ferramentas gastam: veja a barrinha no item.",
                     "  Tochas (carvão + graveto) iluminam cavernas",

@@ -93,6 +93,10 @@ public final class Tex {
     public static final int WIRE_OFF = 451, WIRE_ON = 452, PISTON_SIDE = 453, PISTON_FRONT = 454, PISTON_BACK = 455,
             IRON_DOOR_T = 456, IRON_DOOR_B = 457, COLLECTOR_TOP = 458, COLLECTOR_SIDE = 459, I_LEVER = 460,
             I_WIRE = 461, I_IRON_DOOR = 462, PISTON_INNER = 463;
+    /** 3.5: Abismo de Brasa. */
+    public static final int EMBERSTONE = 464, ASH = 465, BASALT_SIDE = 466, BASALT_TOP = 467, EMBER_ORE = 468,
+            GLOW_CRYSTAL = 469, RUNESTONE = 470, PORTAL = 471, I_EMBER = 472, I_IGNITER = 473, IMP_SKIN = 474,
+            IMP_FACE = 475, GOLEM_SKIN = 476, GOLEM_FACE = 477;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1526,6 +1530,73 @@ public final class Tex {
         set(I_PUFFER, 5, 6, rgb(20, 20, 20)); set(I_PUFFER, 10, 6, rgb(20, 20, 20));
         outline(I_PUFFER, rgb(110, 90, 20));
         generate32();
+        generate35();
+    }
+
+    private void generate35() {
+        // rocha de brasa: vermelho escuro com veios mais claros
+        noise(EMBERSTONE, rgb(120, 38, 30), 0.14f);
+        for (int k = 0; k < 7; k++) {
+            int x = (k * 5 + 3) % LT, y = (k * 7 + 2) % LT;
+            for (int j = 0; j < 4; j++) set(EMBERSTONE, (x + j) % LT, (y + (j & 1)) % LT, rgb(170, 64, 40));
+        }
+        specks(EMBERSTONE, rgb(80, 22, 20), 10, 1);
+        // cinza: cinza-acastanhada com pontinhos de brasa
+        noise(ASH, rgb(92, 84, 80), 0.12f);
+        specks(ASH, rgb(60, 54, 52), 12, 1);
+        specks(ASH, rgb(230, 110, 40), 3, 1);
+        // basalto: colunas escuras
+        noise(BASALT_SIDE, rgb(58, 56, 62), 0.08f);
+        for (int y = 0; y < LT; y++) for (int x = 0; x < LT; x += 5) set(BASALT_SIDE, x, y, rgb(38, 36, 42));
+        noise(BASALT_TOP, rgb(64, 62, 68), 0.07f);
+        for (int k = 0; k < LT; k++) { set(BASALT_TOP, k, 5, rgb(40, 38, 44)); set(BASALT_TOP, 10, k, rgb(40, 38, 44)); }
+        // minerio de brasa: cristais laranja na rocha
+        copy(EMBERSTONE, EMBER_ORE);
+        specks(EMBER_ORE, rgb(255, 170, 40), 6, 2);
+        specks(EMBER_ORE, rgb(255, 235, 140), 4, 1);
+        // cristal luminoso: amarelo claro facetado
+        noise(GLOW_CRYSTAL, rgb(250, 210, 110), 0.1f);
+        for (int k = 0; k < LT; k++) { set(GLOW_CRYSTAL, k, k, rgb(255, 245, 200)); set(GLOW_CRYSTAL, LT - 1 - k, k, rgb(220, 160, 60)); }
+        // pedra runica: pedra escura com runas douradas
+        noise(RUNESTONE, rgb(44, 38, 58), 0.08f);
+        int gold = rgb(230, 180, 60);
+        for (int y = 3; y <= 12; y++) { set(RUNESTONE, 4, y, gold); set(RUNESTONE, 11, y, gold); }
+        for (int x = 4; x <= 11; x++) { set(RUNESTONE, x, 3, gold); set(RUNESTONE, x, 12, gold); }
+        set(RUNESTONE, 7, 6, gold); set(RUNESTONE, 8, 7, gold); set(RUNESTONE, 7, 8, gold); set(RUNESTONE, 8, 9, gold);
+        // veu do portal: redemoinho laranja e roxo
+        for (int y = 0; y < LT; y++)
+            for (int x = 0; x < LT; x++) {
+                double dx = x - 7.5, dy = y - 7.5, a = Math.atan2(dy, dx), r = Math.sqrt(dx * dx + dy * dy);
+                double s = Math.sin(a * 3 + r * 0.9);
+                set(PORTAL, x, y, s > 0.3 ? rgb(255, 150, 60) : s > -0.3 ? rgb(190, 70, 150) : rgb(110, 40, 140));
+            }
+        // icones: cristal de brasa e acendedor
+        for (int y = 0; y < LT; y++) for (int x = 0; x < LT; x++) { set(I_EMBER, x, y, 0); set(I_IGNITER, x, y, 0); }
+        for (int y = 2; y <= 13; y++) {
+            int half = y < 8 ? (y - 2) / 2 + 1 : (13 - y) / 2 + 1;
+            for (int x = 8 - half; x <= 7 + half; x++) set(I_EMBER, x, y, x < 8 ? rgb(255, 190, 70) : rgb(230, 110, 30));
+        }
+        set(I_EMBER, 7, 5, rgb(255, 250, 210));
+        for (int x = 3; x <= 9; x++) for (int y = 8; y <= 12; y++) set(I_IGNITER, x, y, rgb(150, 150, 155));
+        for (int x = 9; x <= 12; x++) for (int y = 9; y <= 11; y++) set(I_IGNITER, x, y, rgb(60, 60, 64));
+        for (int y = 2; y <= 7; y++) set(I_IGNITER, 6 + (y & 1), y, y < 5 ? rgb(255, 220, 90) : rgb(255, 120, 30));
+        // diabrete de brasa: pele vermelha, olhos amarelos e chifres
+        int dark = rgb(20, 10, 10);
+        noise(IMP_SKIN, rgb(170, 40, 30), 0.12f);
+        specks(IMP_SKIN, rgb(255, 140, 40), 5, 1);
+        copy(IMP_SKIN, IMP_FACE);
+        rect(IMP_FACE, 3, 5, 6, 7, rgb(255, 220, 60), 0);
+        rect(IMP_FACE, 10, 5, 13, 7, rgb(255, 220, 60), 0);
+        set(IMP_FACE, 5, 6, dark); set(IMP_FACE, 11, 6, dark);
+        for (int x = 5; x <= 10; x++) set(IMP_FACE, x, 11, dark);
+        set(IMP_FACE, 6, 12, rgb(240, 240, 230)); set(IMP_FACE, 9, 12, rgb(240, 240, 230));
+        // golem de cinza: pedra cinza com rachaduras que brilham
+        noise(GOLEM_SKIN, rgb(96, 92, 92), 0.1f);
+        for (int k = 0; k < LT; k++) set(GOLEM_SKIN, (k * 3 + 2) % LT, k, rgb(255, 120, 40));
+        copy(GOLEM_SKIN, GOLEM_FACE);
+        rect(GOLEM_FACE, 3, 5, 6, 7, rgb(255, 150, 40), 0);
+        rect(GOLEM_FACE, 10, 5, 13, 7, rgb(255, 150, 40), 0);
+        rect(GOLEM_FACE, 4, 10, 11, 11, rgb(50, 46, 46), 0);
     }
 
     private void generate32() {

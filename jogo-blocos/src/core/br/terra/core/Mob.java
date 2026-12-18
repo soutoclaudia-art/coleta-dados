@@ -7,7 +7,7 @@ public final class Mob extends Entity {
             COW = 10, PIG = 11, HORSE = 12, CAT = 13, FOX = 14, RABBIT = 15, GOAT = 16, LLAMA = 17,
             TURTLE = 18, BEE = 19, FISH = 20, SQUID = 21, SPIDER = 22, FROST = 23, DROWNED = 24, MINECART = 25,
             WOLF = 26, POLAR = 27, PANDA = 28, PARROT = 29, DOLPHIN = 30, FROG = 31, ARMADILLO = 32, CAMEL = 33,
-            DONKEY = 34, BAT = 35, CAVE_SPIDER = 36;
+            DONKEY = 34, BAT = 35, CAVE_SPIDER = 36, IMP = 37, GOLEM = 38;
     /** 3.2: monstro com armadura (0 nenhuma, 1 cobre, 2 ferro): leva menos dano e larga itens melhores. */
     public int armor;
     /** Tatu enrolado (leva pouco dano). */
@@ -157,6 +157,12 @@ public final class Mob extends Entity {
             case BAT:
                 w = 0.5f; h = 0.6f; health = maxHealth = 6;
                 break;
+            case IMP:
+                w = 0.6f; h = 1.4f; health = maxHealth = 12;
+                break;
+            case GOLEM:
+                w = 1.1f; h = 2.4f; health = maxHealth = 40;
+                break;
             default:
                 w = 0.6f; h = 1.9f; health = maxHealth = type == ARCHER ? 14 : 16;
         }
@@ -164,7 +170,7 @@ public final class Mob extends Entity {
 
     public boolean hostile() {
         return type == SHADOW || type == ARCHER || type == BOOMER || type == BOSS || type == SPIDER || type == FROST
-                || type == DROWNED || type == CAVE_SPIDER;
+                || type == DROWNED || type == CAVE_SPIDER || type == IMP || type == GOLEM;
     }
 
     /** Neutro: so ataca depois de apanhar (lobo e urso polar). */

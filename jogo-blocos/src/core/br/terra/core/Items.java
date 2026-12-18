@@ -13,7 +13,8 @@ public final class Items {
             MINECART = 191, CARROT = 192, GOLDEN_CARROT = 193, MELON_SLICE = 194, MELON_SEEDS = 195,
             GLISTERING_MELON = 196, RABBIT_FOOT = 197, SUGAR = 198, BOTTLE = 199, BOTTLE_WATER = 200,
             POTION_HEAL = 201, POTION_NIGHT = 202, POTION_JUMP = 203, POTION_SPEED = 204,
-            CLAY_BALL = 205, BRICK_ITEM = 206, SALMON_RAW = 207, SALMON_COOKED = 208, PUFFERFISH = 209;
+            CLAY_BALL = 205, BRICK_ITEM = 206, SALMON_RAW = 207, SALMON_COOKED = 208, PUFFERFISH = 209,
+            EMBER_CRYSTAL = 210, IGNITER = 211;
     /** 2.8: ferramentas de ouro GOLD_TOOL + tipo e armaduras GOLD_ARMOR + peca. */
     public static final int GOLD_TOOL = 181, GOLD_ARMOR = 185;
     /** 2.7: ferramentas de cobre COPPER_TOOL + tipo (0 picareta .. 3 pa) e armaduras COPPER_ARMOR + peca. */
@@ -23,7 +24,7 @@ public final class Items {
     /** Armaduras: ARMOR_BASE + material*4 + peca. Material: 0 couro, 1 ferro, 2 diamante. Peca: 0 capacete .. 3 botas. */
     public static final int ARMOR_BASE = 140;
     public static final int ARMOR_LAST = 151;
-    public static final int LAST = 209;
+    public static final int LAST = 211;
 
     public static boolean isPotion(int id) { return id >= POTION_HEAL && id <= POTION_SPEED; }
 
@@ -57,7 +58,7 @@ public final class Items {
     public static boolean placeable(int id) {
         return isBlock(id) && id != Blocks.WATER && id != Blocks.LAVA && id != Blocks.WHEAT && id != Blocks.FARMLAND
                 && id != Blocks.SPAWNER && id != Blocks.CARROTS && id != Blocks.MELON_STEM && id != Blocks.FIRE
-                && id != Blocks.PISTON_HEAD;
+                && id != Blocks.PISTON_HEAD && id != Blocks.PORTAL;
     }
 
     private static final String[] TOOL_TYPE = {"Picareta", "Machado", "Espada", "Pá"};
@@ -144,6 +145,8 @@ public final class Items {
             case SALMON_RAW: return "Salmão cru";
             case SALMON_COOKED: return "Salmão assado";
             case PUFFERFISH: return "Baiacu";
+            case EMBER_CRYSTAL: return "Cristal de brasa";
+            case IGNITER: return "Acendedor de portal";
         }
         return "?";
     }
@@ -240,6 +243,8 @@ public final class Items {
             case SALMON_RAW: return Tex.I_SALMON_RAW;
             case SALMON_COOKED: return Tex.I_SALMON_COOKED;
             case PUFFERFISH: return Tex.I_PUFFER;
+            case EMBER_CRYSTAL: return Tex.I_EMBER;
+            case IGNITER: return Tex.I_IGNITER;
         }
         return Tex.WHITE;
     }
@@ -247,7 +252,7 @@ public final class Items {
     public static int maxStack(int id) {
         if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || id == BOW || id == HOE || id == FISHING_ROD
                 || id == SHIELD || id == SHEARS || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT
-                || id == COMPASS || id == MAP || id == TOTEM || id == SADDLE || id == BUCKET_MILK || id == CLOCK || id == MINECART || isPotion(id)) return 1;
+                || id == COMPASS || id == MAP || id == TOTEM || id == SADDLE || id == BUCKET_MILK || id == CLOCK || id == MINECART || id == IGNITER || isPotion(id)) return 1;
         if (id == BOTTLE || id == BOTTLE_WATER) return 16;
         if (id == BUCKET || id == Blocks.SIGN) return 16;
         if (id == Blocks.DOOR || id == Blocks.IRON_DOOR || id == Blocks.BED) return 16;

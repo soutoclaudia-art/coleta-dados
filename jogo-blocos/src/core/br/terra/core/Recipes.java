@@ -162,6 +162,11 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.IRON_DOOR, 1, Items.IRON_BAR, 6));
         l.add(new Recipe(true, Blocks.PISTON, 1, Blocks.PLANKS, 3, Blocks.COBBLE, 4, Items.IRON_BAR, 1, Blocks.WIRE, 1));
         l.add(new Recipe(true, Blocks.COLLECTOR, 1, Items.IRON_BAR, 5, Blocks.CHEST, 1));
+        // 3.5: portal para o Abismo de Brasa
+        l.add(new Recipe(true, Blocks.RUNESTONE, 2, Blocks.COBBLE, 4, Items.GOLD_BAR, 1));
+        l.add(new Recipe(false, Items.IGNITER, 1, Items.IRON_BAR, 1, Items.COAL, 1));
+        l.add(new Recipe(false, Blocks.GLOW_CRYSTAL, 1, Items.EMBER_CRYSTAL, 4));
+        l.add(new Recipe(true, Blocks.BASALT, 4, Blocks.EMBERSTONE, 4));
         l.add(new Recipe(true, Blocks.CLAY, 1, Items.CLAY_BALL, 4));
         for (int i = 0; i < Blocks.WOOL_COLORS; i++) {
             int[] d = DYE[i];

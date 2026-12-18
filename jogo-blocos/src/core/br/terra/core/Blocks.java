@@ -14,7 +14,8 @@ public final class Blocks {
             ENCHANT_TABLE = 66, SIGN = 67, COPPER_ORE = 68, COPPER_BLOCK = 69, BEEHIVE = 70, SANDSTONE = 71,
             RAIL = 72, POWERED_RAIL = 73, CARROTS = 74, MELON_STEM = 75, MELON = 76, BREWING_STAND = 77,
             FIRE = 78, LEVER = 79, BUTTON = 80, PLATE = 81, WIRE = 82, IRON_DOOR = 83, PISTON = 84, PISTON_HEAD = 85,
-            COLLECTOR = 86;
+            COLLECTOR = 86, EMBERSTONE = 87, ASH = 88, BASALT = 89, EMBER_ORE = 90, GLOW_CRYSTAL = 91, RUNESTONE = 92,
+            PORTAL = 93;
     /** 3.0: blocos novos ficam de 220 em diante (100..219 sao itens). Cores seguem a ordem da la. */
     public static final int FENCE = 220, FENCE_GATE = 221, GLASS_C = 222, CARPET = 230, CLAY = 238, TERRACOTTA = 239,
             TERRA_C = 240, BOOKSHELF = 248, LANTERN = 249, FLOWER_POT = 250, ANVIL = 251, BELL = 252;
@@ -234,6 +235,19 @@ public final class Blocks {
         def(PISTON_HEAD, "Cabeça do pistão", Tex.PISTON_FRONT, 1.5f, TOOL_PICK, 0);
         shape(PISTON_HEAD, S_HEAD, true);
         def(COLLECTOR, "Coletor", Tex.COLLECTOR_TOP, Tex.COLLECTOR_SIDE, Tex.COLLECTOR_SIDE, 3f, TOOL_PICK, 1);
+        // 3.5: Abismo de Brasa
+        def(EMBERSTONE, "Rocha de brasa", Tex.EMBERSTONE, 0.8f, TOOL_PICK, 0);
+        def(ASH, "Cinza vulcânica", Tex.ASH, 0.5f, TOOL_SHOVEL, 0);
+        def(BASALT, "Basalto escuro", Tex.BASALT_TOP, Tex.BASALT_SIDE, Tex.BASALT_TOP, 1.8f, TOOL_PICK, 1);
+        def(EMBER_ORE, "Minério de brasa", Tex.EMBER_ORE, 2.5f, TOOL_PICK, 1);
+        EMIT[EMBER_ORE] = 6;
+        def(GLOW_CRYSTAL, "Cristal luminoso", Tex.GLOW_CRYSTAL, 0.4f, TOOL_NONE, 0);
+        EMIT[GLOW_CRYSTAL] = 15;
+        def(RUNESTONE, "Pedra rúnica", Tex.RUNESTONE, 4f, TOOL_PICK, 1);
+        def(PORTAL, "Véu do portal", Tex.PORTAL, -1f, TOOL_NONE, -1);
+        OPAQUE[PORTAL] = false;
+        SOLID[PORTAL] = false;
+        EMIT[PORTAL] = 11;
     }
 
     public static boolean isDoor(int b) { return b == DOOR || b == IRON_DOOR; }

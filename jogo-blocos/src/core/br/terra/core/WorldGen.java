@@ -5,8 +5,12 @@ public final class WorldGen {
     public static final int SEA = 24;
     public final long seed;
     private final Noise n1, n2, n3, c1, c2, c3, bt, bw;
-    public static final int PLAINS = 0, DESERT = 1, SNOWY = 2, SWAMP = 3;
-    public static final String[] BIOME_NAME = {"Campos", "Deserto", "Neve", "Pântano"};
+    public static final int PLAINS = 0, DESERT = 1, SNOWY = 2, SWAMP = 3, ABYSS = 4;
+    public static final String[] BIOME_NAME = {"Campos", "Deserto", "Neve", "Pântano", "Abismo de Brasa"};
+    /** 3.5: o Abismo de Brasa fica numa faixa distante do mesmo mundo (x >= ABYSS_X). */
+    public static final int ABYSS_X = 4000000, ABYSS_LAVA = 14;
+
+    public static boolean isAbyss(int x) { return x >= ABYSS_X - 4096; }
     /** Meta do bau de ruina: o conteudo e sorteado na primeira vez que for aberto. */
     public static final int LOOT_META = 8;
 
@@ -35,6 +39,7 @@ public final class WorldGen {
 
     public int biome(int x, int z) {
         if (parkour != null) return PLAINS;
+        if (isAbyss(x)) return ABYSS;
         double t = temp(x, z), w = wet(x, z);
         if (t > 0.3 && w < 0.1) return DESERT;
         if (t < -0.3) return SNOWY;
@@ -114,6 +119,11 @@ public final class WorldGen {
             return;
         }
         int x0 = c.cx * 16, z0 = c.cz * 16;
+        if (isAbyss(x0)) {
+            abyss(c);
+            c.recomputeMaxY();
+            return;
+        }
         caveGrid(x0, z0);
         int[] hm = new int[20 * 20];
         for (int dz = 0; dz < 20; dz++)
@@ -412,6 +422,45 @@ public final class WorldGen {
         c.set(10, base + 1, 10, Blocks.FURNACE);
         c.set(10, base + 1, 7, Blocks.TABLE);
         c.set(6, base + 1, 7, Blocks.TORCH);
+    }
+
+    // ---------------------------------------------------------------- 3.5: Abismo de Brasa
+    /** Altura do chao do Abismo: planaltos e vales com mar de lava. */
+    public int abyssHeight(int x, int z) {
+        double a = n1.fbm(x * 0.018 + 77, z * 0.018 - 31, 3), b = n2.fbm(x * 0.06, z * 0.06, 2);
+        return 22 + (int) (a * 14 + b * 4);
+    }
+
+    private void abyss(Chunk c) {
+        int x0 = c.cx * 16, z0 = c.cz * 16;
+        for (int lz = 0; lz < 16; lz++)
+            for (int lx = 0; lx < 16; lx++) {
+                int x = x0 + lx, z = z0 + lz;
+                int h = Math.max(4, Math.min(Chunk.H - 8, abyssHeight(x, z)));
+                c.set(lx, 0, lz, Blocks.BEDROCK);
+                for (int y = 1; y <= h; y++) {
+                    int b = Blocks.EMBERSTONE;
+                    double r = Noise.hash3(seed ^ 0xAB5L, x, y, z);
+                    if (r < 0.014) b = Blocks.EMBER_ORE;
+                    else if (r < 0.018 && y < 20) b = Blocks.GOLD_ORE;
+                    else if (n3.noise3(x * 0.07, y * 0.1, z * 0.07) > 0.55) b = Blocks.BASALT;
+                    c.set(lx, y, lz, b);
+                }
+                // cavernas por dentro
+                for (int y = 6; y < h - 2; y++)
+                    if (c1.noise3(x * 0.06, y * 0.09, z * 0.06) > 0.42) c.set(lx, y, lz, y <= ABYSS_LAVA - 4 ? Blocks.LAVA : Blocks.AIR);
+                // mar de lava
+                for (int y = h + 1; y <= ABYSS_LAVA; y++) c.set(lx, y, lz, Blocks.LAVA);
+                if (h > ABYSS_LAVA && c.get(lx, h, lz) == Blocks.EMBERSTONE && bw.fbm(x * 0.05, z * 0.05, 2) > 0.25)
+                    c.set(lx, h, lz, Blocks.ASH);
+                // colunas de basalto com cristal luminoso no alto
+                if (h > ABYSS_LAVA && Noise.hash2(seed ^ 0xBA5AL, x, z) < 0.006) {
+                    int top = Math.min(Chunk.H - 3, h + 6 + (int) (Noise.hash2(seed ^ 0xBA5BL, x, z) * 14));
+                    for (int y = h + 1; y <= top; y++) c.set(lx, y, lz, Blocks.BASALT);
+                    c.set(lx, top + 1, lz, Blocks.GLOW_CRYSTAL);
+                } else if (h > ABYSS_LAVA && Noise.hash2(seed ^ 0xC1A5L, x, z) < 0.004)
+                    c.set(lx, h + 1, lz, Blocks.GLOW_CRYSTAL);
+            }
     }
 
     // ---------------------------------------------------------------- 3.4: mina abandonada e cabana do pantano

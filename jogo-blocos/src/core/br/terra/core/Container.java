@@ -48,6 +48,7 @@ public final class Container {
     public static float fuel(int item) {
         switch (item) {
             case Items.COAL: return 40;
+            case Items.EMBER_CRYSTAL: return 160;
             case Blocks.LOG: return 15;
             case Blocks.PLANKS: return 15;
             case Items.STICK: return 5;
