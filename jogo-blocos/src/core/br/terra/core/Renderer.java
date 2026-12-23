@@ -107,6 +107,7 @@ public final class Renderer {
     private int offsetsFor = -1;
     private float[] dyn = new float[65536];
     private final float[] rz = new float[16];
+    private final float[] lidT = new float[2];
     private final float[] proj = new float[16], rx = new float[16], ry = new float[16], view = new float[16], vp = new float[16];
     private int frameNo;
 
@@ -628,6 +629,55 @@ public final class Renderer {
             n = ensureDyn(n, per * 26);
             n = mobMesh(g, g.mobs.get(i), n, cx, cy, cz);
         }
+        // tampa do bau aberto: levanta girando na dobradica de tras
+        for (int j = 0; j < g.players; j++) {
+            Container ct = g.playerContainer(j);
+            boolean open = ct != null && g.world.get(ct.x, ct.y, ct.z) == Blocks.CHEST;
+            lidT[j] = open ? Math.min(1f, lidT[j] + 0.12f) : 0f;
+            if (!open) continue;
+            n = ensureDyn(n, per * 3);
+            float t = lidT[j];
+            t = t * t * (3 - 2 * t);
+            int[] fd = Mesher.DIR[Mesher.FRONT_FACE[g.world.meta(ct.x, ct.y, ct.z) & 3]];
+            float lt = lightAt(g, ct.x + 0.5, ct.y + 1.1, ct.z + 0.5);
+            double bx = ct.x + 0.5 - cx, by = ct.y + 1.0 - cy, bz = ct.z + 0.5 - cz;
+            // fundo escuro aparecendo
+            n = Mesher.box(dyn, n, bx, by, bz, 0, -0.43f, 0.002f, -0.43f, 0.43f, 0.006f, 0.43f, Tex.C_BLACK, Tex.C_BLACK, 0.5f, lt);
+            int start = n;
+            n = Mesher.box(dyn, n, bx, by, bz, 0, -0.5f, 0.004f, -0.5f, 0.5f, 0.16f, 0.5f, Tex.CHEST_SIDE, Tex.CHEST_SIDE, 1f, lt);
+            double a = t * Math.toRadians(80), ca = Math.cos(a), sa = Math.sin(a);
+            double hx = bx - fd[0] * 0.5, hz = bz - fd[2] * 0.5; // dobradica atras
+            for (int k = start; k < n; k += Mesher.FLOATS) {
+                double rx = dyn[k] - hx, ry = dyn[k + 1] - by, rz = dyn[k + 2] - hz;
+                double s = rx * fd[0] + rz * fd[2];          // distancia da dobradica para a frente
+                double ns = s * ca - ry * sa, nu = s * sa + ry * ca;
+                dyn[k] = (float) (hx + rx + (ns - s) * fd[0]);
+                dyn[k + 1] = (float) (by + nu);
+                dyn[k + 2] = (float) (hz + rz + (ns - s) * fd[2]);
+            }
+        }
+        // mortas: tombam de lado (gira em volta do eixo frente-tras)
+        for (int i = 0; i < g.dyingMobs.size(); i++) {
+            Mob m = g.dyingMobs.get(i);
+            n = ensureDyn(n, per * 26);
+            int start = n;
+            float wa = m.walkAnim;
+            n = mobMesh(g, m, n, cx, cy, cz);
+            m.walkAnim = wa;
+            float t = Math.min(1f, m.deathAnim / 0.45f);
+            t = t * t * (3 - 2 * t);
+            double a = t * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
+            double ox = m.x - cx, oy = m.y - cy, oz = m.z - cz;
+            double rxv = Math.cos(m.yaw), rzv = -Math.sin(m.yaw);
+            for (int k = start; k < n; k += Mesher.FLOATS) {
+                double px = dyn[k] - ox, py = dyn[k + 1] - oy, pz = dyn[k + 2] - oz;
+                double side = px * rxv + pz * rzv;
+                double ns = side * ca + py * sa, ny = -side * sa + py * ca;
+                dyn[k] = (float) (ox + px + (ns - side) * rxv);
+                dyn[k + 1] = (float) (oy + ny + t * m.w * 0.5);
+                dyn[k + 2] = (float) (oz + pz + (ns - side) * rzv);
+            }
+        }
         for (int j = 0; j < g.players; j++) {
             if (j == g.cur && !g.thirdPerson) continue;
             n = ensureDyn(n, per * 8);
@@ -739,6 +789,21 @@ public final class Renderer {
         int sb = Skins.base(g.cur), shirt = sb + Skins.TORSO_S, hand = sb + Skins.SKINP;
         // posicao da mao no espaco da camera (x direita, y cima, z para tras)
         float hx = 0.5f + bobX - sw * 0.1f, hy = -0.34f + bobY + sw * 0.04f, hz = -0.82f - sw * 0.1f;
+        if (g.eatTime > 0) {
+            // comendo: a mao leva a comida ate a boca e balanca a cada mordida
+            float up = Math.min(1f, g.eatTime / 0.18f);
+            float chew = (float) Math.abs(Math.sin(g.eatTime * Math.PI / 0.27f)) * 0.035f;
+            hx -= 0.32f * up;
+            hy += 0.17f * up - chew;
+            hz += 0.18f * up;
+        }
+        boolean guard = g.blocking && held == Items.SHIELD;
+        if (guard) {
+            // defendendo: escudo levantado na frente do corpo
+            hx -= 0.3f;
+            hy += 0.06f;
+            hz += 0.14f;
+        }
         int n = 0;
         n = ensureDyn(n, 8 * 6 * 4 * Mesher.FLOATS);
         float yaw = 0.25f + sw * 0.35f;
@@ -753,10 +818,12 @@ public final class Renderer {
                         Blocks.SIDE[held], Blocks.FRONT[held] >= 0 ? Blocks.FRONT[held] : Blocks.SIDE[held], 1f, lt);
             } else {
                 // item com espessura: camadas do icone empilhadas (efeito 3D)
-                float a = yaw - 0.9f, nxs = (float) Math.sin(a) * 0.006f, nzs = (float) Math.cos(a) * 0.006f;
+                float a = guard ? 0f : yaw - 0.9f, nxs = (float) Math.sin(a) * 0.006f, nzs = (float) Math.cos(a) * 0.006f;
+                float isz = guard ? 0.5f : 0.3f;
+                float glint = g.inv.ench(g.selected) > 0 ? 1f + 0.35f * (float) Math.sin(g.time * 5) : 1f;
                 for (int k = 0; k < 6; k++) {
-                    float sh = k == 0 || k == 5 ? 1f : 0.72f;
-                    n = Mesher.particle(dyn, n, hx - 0.02f + nxs * (k - 2.5f), hy + 0.15f, hz - 0.04f + nzs * (k - 2.5f), a, 0.3f,
+                    float sh = (k == 0 || k == 5 ? 1f : 0.72f) * glint;
+                    n = Mesher.particle(dyn, n, hx - 0.02f + nxs * (k - 2.5f), hy + 0.15f + (guard ? 0.08f : 0f), hz - 0.04f + nzs * (k - 2.5f), a, isz,
                             Items.icon(held), 0, 0, true, sh, lt);
                 }
             }
@@ -970,12 +1037,20 @@ public final class Renderer {
         double bob = Math.sin(d.age * 2.5) * 0.05 + 0.08;
         double ox = d.x - cx, oy = d.y - cy + bob, oz = d.z - cz;
         int it = d.item;
-        if (Items.isBlock(it) && Blocks.SHAPE[it] == Blocks.S_CUBE) {
-            float s = 0.14f;
-            return Mesher.box(dyn, n, ox, oy, oz, d.spin, -s, 0, -s, s, 2 * s, s, Blocks.SIDE[it],
-                    Blocks.FRONT[it] >= 0 ? Blocks.FRONT[it] : Blocks.SIDE[it], 1f, lt);
+        // pilha: mostra 2 ou 3 copias levemente deslocadas, como um montinho
+        int copies = d.count >= 16 ? 3 : d.count > 1 ? 2 : 1;
+        for (int c = 0; c < copies; c++) {
+            double sx = c * 0.07 * Math.cos(d.spin + c), sz = c * 0.07 * Math.sin(d.spin + c), sy = c * 0.05;
+            if (Items.isBlock(it) && Blocks.SHAPE[it] == Blocks.S_CUBE) {
+                float s = 0.14f;
+                n = Mesher.box(dyn, n, ox + sx, oy + sy, oz + sz, d.spin + c * 0.4f, -s, 0, -s, s, 2 * s, s, Blocks.SIDE[it],
+                        Blocks.FRONT[it] >= 0 ? Blocks.FRONT[it] : Blocks.SIDE[it], 1f, lt);
+            } else {
+                // icone gira devagar em volta de si (dois lados)
+                n = Mesher.sprite(dyn, n, ox + sx, oy + sy, oz + sz, d.spin + c * 0.4f, 0.38f, Items.icon(it), lt);
+            }
         }
-        return Mesher.sprite(dyn, n, ox, oy, oz, g.p.yaw, 0.38f, Items.icon(it), lt);
+        return n;
     }
 
     private float ms = 1;

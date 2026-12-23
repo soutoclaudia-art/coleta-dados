@@ -96,7 +96,8 @@ public final class Tex {
     /** 3.5: Abismo de Brasa. */
     public static final int EMBERSTONE = 464, ASH = 465, BASALT_SIDE = 466, BASALT_TOP = 467, EMBER_ORE = 468,
             GLOW_CRYSTAL = 469, RUNESTONE = 470, PORTAL = 471, I_EMBER = 472, I_IGNITER = 473, IMP_SKIN = 474,
-            IMP_FACE = 475, GOLEM_SKIN = 476, GOLEM_FACE = 477, HEART_DARK = 478, VILLAGER_ROBE = 479, VILLAGER_PANTS = 480;
+            IMP_FACE = 475, GOLEM_SKIN = 476, GOLEM_FACE = 477, HEART_DARK = 478, VILLAGER_ROBE = 479, VILLAGER_PANTS = 480, BED_HEAD = 481,
+            BIRCH_SIDE = 482, DRY_TOP = 483, DRY_SIDE = 484, MUSH_STEM = 485, MUSH_CAP = 486;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1541,6 +1542,39 @@ public final class Tex {
         for (int y = 0; y < 16; y += 3) for (int x = 0; x < 16; x++) set(VILLAGER_ROBE, x, y, shade(get(VILLAGER_ROBE, x, y), 0.88f));
         for (int x = 0; x < 16; x += 4) for (int y = 0; y < 16; y++) set(VILLAGER_ROBE, x, y, shade(get(VILLAGER_ROBE, x, y), 0.92f));
         noise(VILLAGER_PANTS, rgb(78, 54, 36), 0.07f);
+        // betula: casca branca com manchas pretas horizontais
+        noise(BIRCH_SIDE, rgb(228, 226, 214), 0.05f);
+        for (int k = 0; k < 9; k++) {
+            int yy = rnd.nextInt(16), xx = rnd.nextInt(14), len = 2 + rnd.nextInt(4);
+            for (int x = xx; x < Math.min(16, xx + len); x++) set(BIRCH_SIDE, x, yy, rgb(40, 40, 38));
+        }
+        // grama seca da savana: topo amarelado e lateral com terra
+        noise(DRY_TOP, rgb(176, 166, 76), 0.1f);
+        copy(DIRT, DRY_SIDE);
+        for (int x = 0; x < 16; x++) {
+            int d = 3 + rnd.nextInt(3);
+            for (int y = 0; y < d; y++) set(DRY_SIDE, x, y, shade(rgb(176, 166, 76), 0.9f + rnd.nextFloat() * 0.15f));
+        }
+        // cogumelo gigante: talo bege e chapeu vermelho com pintas brancas
+        noise(MUSH_STEM, rgb(222, 214, 190), 0.05f);
+        for (int x = 0; x < 16; x += 3) for (int y = 0; y < 16; y++) set(MUSH_STEM, x, y, shade(get(MUSH_STEM, x, y), 0.9f));
+        noise(MUSH_CAP, rgb(196, 40, 36), 0.06f);
+        for (int k = 0; k < 6; k++) {
+            int cx0 = 1 + rnd.nextInt(12), cy0 = 1 + rnd.nextInt(12);
+            for (int y = cy0; y < cy0 + 3; y++) for (int x = cx0; x < cx0 + 3; x++)
+                if (!((x == cx0 || x == cx0 + 2) && (y == cy0 || y == cy0 + 2))) set(MUSH_CAP, x, y, rgb(238, 232, 220));
+        }
+        // cama 3.5.2: metade do pe so cobertor vermelho; cabeceira com travesseiro branco
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) {
+                int c = rgb(200, 45, 55);
+                if (x == 0 || x == 15) c = rgb(160, 32, 42); // dobra do cobertor nas bordas
+                set(BED_TOP, x, y, shade(c, 0.93f + rnd.nextFloat() * 0.08f));
+                int h = rgb(200, 45, 55);
+                if (x >= 2 && x <= 13 && y >= 2 && y <= 13) h = rgb(242, 242, 246);          // travesseiro
+                if ((x == 2 || x == 13 || y == 2 || y == 13) && x >= 2 && x <= 13 && y >= 2 && y <= 13) h = rgb(205, 205, 215);
+                set(BED_HEAD, x, y, shade(h, 0.94f + rnd.nextFloat() * 0.07f));
+            }
         // Estourao 3.5.1: criatura de musgo verde, coberta de folhinhas sobrepostas (escamas)
         int moss = rgb(74, 150, 58);
         for (int y = 0; y < 16; y++)

@@ -5,8 +5,9 @@ public final class WorldGen {
     public static final int SEA = 24;
     public final long seed;
     private final Noise n1, n2, n3, c1, c2, c3, bt, bw;
-    public static final int PLAINS = 0, DESERT = 1, SNOWY = 2, SWAMP = 3, ABYSS = 4;
-    public static final String[] BIOME_NAME = {"Campos", "Deserto", "Neve", "Pântano", "Abismo de Brasa"};
+    public static final int PLAINS = 0, DESERT = 1, SNOWY = 2, SWAMP = 3, ABYSS = 4, BIRCH = 5, SAVANNA = 6, MUSHROOM = 7;
+    public static final String[] BIOME_NAME = {"Campos", "Deserto", "Neve", "Pântano", "Abismo de Brasa",
+            "Bosque de bétulas", "Savana", "Campo de cogumelos"};
     /** 3.5: o Abismo de Brasa fica numa faixa distante do mesmo mundo (x >= ABYSS_X). */
     public static final int ABYSS_X = 4000000, ABYSS_LAVA = 14;
 
@@ -42,8 +43,12 @@ public final class WorldGen {
         if (isAbyss(x)) return ABYSS;
         double t = temp(x, z), w = wet(x, z);
         if (t > 0.3 && w < 0.1) return DESERT;
+        if (t > 0.18 && w < 0.22) return SAVANNA;       // quente e meio seco, entre deserto e campo
         if (t < -0.3) return SNOWY;
         if (w > 0.35) return SWAMP;
+        if (w > 0.2 && t < 0.05 && t > -0.2) return BIRCH; // fresco e umido
+        if (w > 0.12 && w < 0.3 && t > 0.05 && t < 0.18 && Noise.hash2(seed ^ 0x3A55L, x >> 6, z >> 6) < 0.25)
+            return MUSHROOM;                              // manchas raras
         return PLAINS;
     }
 
@@ -102,7 +107,8 @@ public final class WorldGen {
         if (h <= SEA + 1 || h >= 44) return 0;
         double r = Noise.hash2(seed ^ 0x5EEDL, x, z);
         int bi = biome(x, z);
-        double chance = bi == DESERT ? 0 : bi == SWAMP ? 0.022 : bi == SNOWY ? 0.008 : 0.014;
+        double chance = bi == DESERT ? 0 : bi == SWAMP ? 0.022 : bi == SNOWY ? 0.008 : bi == BIRCH ? 0.04
+                : bi == SAVANNA ? 0.004 : bi == MUSHROOM ? 0.01 : 0.014;
         if (r >= chance) return 0;
         // evita arvores coladas: so a de menor hash na vizinhanca 3x3
         for (int dz = -2; dz <= 2; dz++)
@@ -160,6 +166,9 @@ public final class WorldGen {
                 } else if (bi == SWAMP) {
                     top = Blocks.SWAMP_GRASS;
                     fill = Blocks.DIRT;
+                } else if (bi == SAVANNA) {
+                    top = Blocks.DRY_GRASS;
+                    fill = Blocks.DIRT;
                 } else {
                     top = Blocks.GRASS;
                     fill = Blocks.DIRT;
@@ -189,6 +198,17 @@ public final class WorldGen {
                 int t = treeAt(wx, wz, h);
                 if (t == 0) continue;
                 int lx = dx - 2, lz = dz - 2;
+                int tb = biome(wx, wz);
+                if (tb == MUSHROOM) {
+                    giantMushroom(c, lx, lz, h, t + 1);
+                    continue;
+                }
+                if (tb == SAVANNA) {
+                    flatTree(c, lx, lz, h, t);
+                    continue;
+                }
+                int logId = tb == BIRCH ? Blocks.BIRCH_LOG : Blocks.LOG;
+                if (tb == BIRCH) t += 1; // betulas mais altas e finas
                 for (int ly = t - 2; ly <= t + 1; ly++) {
                     int r = ly >= t ? 1 : 2;
                     for (int oz = -r; oz <= r; oz++)
@@ -204,7 +224,7 @@ public final class WorldGen {
                 if (lx >= 0 && lz >= 0 && lx < 16 && lz < 16) {
                     c.set(lx, h, lz, Blocks.DIRT);
                     for (int ly = 1; ly <= t; ly++)
-                        if (h + ly < Chunk.H) c.set(lx, h + ly, lz, Blocks.LOG);
+                        if (h + ly < Chunk.H) c.set(lx, h + ly, lz, logId);
                 }
                 // colmeia presa ao tronco, embaixo da copa (so nos campos)
                 if (hasHive(wx, wz) && lx >= 0 && lx < 16 && lz + 1 >= 0 && lz + 1 < 16 && h + t - 3 < Chunk.H
@@ -248,6 +268,41 @@ public final class WorldGen {
         dungeon(c);
         mine(c);
         c.recomputeMaxY();
+    }
+
+    /** Cogumelo gigante: talo e chapeu largo e achatado. */
+    private void giantMushroom(Chunk c, int lx, int lz, int h, int t) {
+        if (lx >= 0 && lz >= 0 && lx < 16 && lz < 16)
+            for (int ly = 1; ly <= t; ly++) if (h + ly < Chunk.H) c.set(lx, h + ly, lz, Blocks.MUSH_STEM);
+        int top = h + t + 1;
+        for (int oz = -2; oz <= 2; oz++)
+            for (int ox = -2; ox <= 2; ox++) {
+                boolean corner = Math.abs(ox) == 2 && Math.abs(oz) == 2;
+                int px = lx + ox, pz = lz + oz;
+                if (px < 0 || pz < 0 || px >= 16 || pz >= 16) continue;
+                if (!corner && top < Chunk.H && c.get(px, top, pz) == Blocks.AIR) c.set(px, top, pz, Blocks.MUSH_CAP);
+                // aba caindo nas bordas
+                if ((Math.abs(ox) == 2 || Math.abs(oz) == 2) && !corner && top - 1 < Chunk.H && c.get(px, top - 1, pz) == Blocks.AIR)
+                    c.set(px, top - 1, pz, Blocks.MUSH_CAP);
+            }
+    }
+
+    /** Arvore da savana: tronco baixo e copa larga e chata. */
+    private void flatTree(Chunk c, int lx, int lz, int h, int t) {
+        if (lx >= 0 && lz >= 0 && lx < 16 && lz < 16) {
+            c.set(lx, h, lz, Blocks.DIRT);
+            for (int ly = 1; ly <= t; ly++) if (h + ly < Chunk.H) c.set(lx, h + ly, lz, Blocks.LOG);
+        }
+        int top = h + t + 1;
+        for (int oz = -3; oz <= 3; oz++)
+            for (int ox = -3; ox <= 3; ox++) {
+                if (ox * ox + oz * oz > 10) continue;
+                int px = lx + ox, pz = lz + oz;
+                if (px < 0 || pz < 0 || px >= 16 || pz >= 16 || top >= Chunk.H) continue;
+                if (c.get(px, top, pz) == Blocks.AIR) c.set(px, top, pz, Blocks.LEAVES);
+                if (ox * ox + oz * oz <= 2 && top + 1 < Chunk.H && c.get(px, top + 1, pz) == Blocks.AIR)
+                    c.set(px, top + 1, pz, Blocks.LEAVES);
+            }
     }
 
     /** Altura maxima da lava nas cavernas. */
@@ -315,7 +370,9 @@ public final class WorldGen {
         c.set(7, base + 1, z0, Blocks.DOOR, 0);
         c.set(7, base + 2, z0, Blocks.DOOR, 8);
         c.set(6, base + 3, z0 + 1, Blocks.TORCH);
-        c.set(8, base + 1, z1 - 1, Blocks.BED);
+        // cama de 2 blocos: pe em z1-2, cabeceira encostada na parede do fundo
+        c.set(8, base + 1, z1 - 2, Blocks.BED, 0);
+        c.set(8, base + 1, z1 - 1, Blocks.BED, 4);
         c.set(5, base + 1, z1 - 1, Blocks.TABLE);
         if (Noise.hash2(hs, 3, 7) < 0.5) c.set(9, base + 1, z0 + 1, Blocks.CHEST, LOOT_META);
         else c.set(9, base + 1, z0 + 1, Blocks.FURNACE, 0);

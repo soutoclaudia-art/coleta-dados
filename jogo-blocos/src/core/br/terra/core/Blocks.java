@@ -15,7 +15,7 @@ public final class Blocks {
             RAIL = 72, POWERED_RAIL = 73, CARROTS = 74, MELON_STEM = 75, MELON = 76, BREWING_STAND = 77,
             FIRE = 78, LEVER = 79, BUTTON = 80, PLATE = 81, WIRE = 82, IRON_DOOR = 83, PISTON = 84, PISTON_HEAD = 85,
             COLLECTOR = 86, EMBERSTONE = 87, ASH = 88, BASALT = 89, EMBER_ORE = 90, GLOW_CRYSTAL = 91, RUNESTONE = 92,
-            PORTAL = 93;
+            PORTAL = 93, BIRCH_LOG = 94, DRY_GRASS = 95, MUSH_STEM = 96, MUSH_CAP = 97;
     /** 3.0: blocos novos ficam de 220 em diante (100..219 sao itens). Cores seguem a ordem da la. */
     public static final int FENCE = 220, FENCE_GATE = 221, GLASS_C = 222, CARPET = 230, CLAY = 238, TERRACOTTA = 239,
             TERRA_C = 240, BOOKSHELF = 248, LANTERN = 249, FLOWER_POT = 250, ANVIL = 251, BELL = 252;
@@ -248,6 +248,11 @@ public final class Blocks {
         OPAQUE[PORTAL] = false;
         SOLID[PORTAL] = false;
         EMIT[PORTAL] = 11;
+        // 3.5.2: biomas novos
+        def(BIRCH_LOG, "Tronco de bétula", Tex.LOG_TOP, Tex.BIRCH_SIDE, Tex.LOG_TOP, 2f, TOOL_AXE, 0);
+        def(DRY_GRASS, "Grama seca", Tex.DRY_TOP, Tex.DRY_SIDE, Tex.DIRT, 0.6f, TOOL_SHOVEL, 0);
+        def(MUSH_STEM, "Talo de cogumelo", Tex.MUSH_STEM, 0.8f, TOOL_AXE, 0);
+        def(MUSH_CAP, "Chapéu de cogumelo", Tex.MUSH_CAP, 0.8f, TOOL_AXE, 0);
     }
 
     public static boolean isDoor(int b) { return b == DOOR || b == IRON_DOOR; }
@@ -271,7 +276,7 @@ public final class Blocks {
     public static boolean liquid(int b) { return b == WATER || b == LAVA; }
 
     /** Grama de qualquer bioma (vira terra ao arar, capivaras e galinhas andam nela). */
-    public static boolean grassy(int b) { return b == GRASS || b == SNOW_GRASS || b == SWAMP_GRASS; }
+    public static boolean grassy(int b) { return b == GRASS || b == SNOW_GRASS || b == SWAMP_GRASS || b == DRY_GRASS; }
 
     public static int emit(int b, int meta) {
         if (b == FURNACE && (meta & 4) != 0) return 12;

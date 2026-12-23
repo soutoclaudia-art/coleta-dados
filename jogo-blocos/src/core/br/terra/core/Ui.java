@@ -1826,6 +1826,10 @@ public final class Ui {
             case Blocks.AIR: return 0xFF101418;
             case Blocks.SNOW_GRASS: return 0xFFDDE8EE;
             case Blocks.SWAMP_GRASS: return 0xFF4D7A3A;
+            case Blocks.DRY_GRASS: return 0xFFB0A64C;
+            case Blocks.BIRCH_LOG: return 0xFFE4E2D6;
+            case Blocks.MUSH_CAP: return 0xFFC42824;
+            case Blocks.MUSH_STEM: return 0xFFDED6BE;
             case Blocks.SANDSTONE: return 0xFFD8C484;
             case Blocks.CLAY: return 0xFFA0A6B4;
             case Blocks.ICE: return 0xFF9CC8F0;
@@ -2099,6 +2103,7 @@ public final class Ui {
             audio.inGame = game != null && state != LOADING;
             audio.night = game != null && game.isNight();
             if (game != null) {
+                audio.echo = game.caveEcho();
                 for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
             }
         }
@@ -2144,6 +2149,7 @@ public final class Ui {
             audio.inGame = true;
             audio.night = game.isNight();
             audio.raining = game.rainLevel > 0.5f && game.biomeHere() != WorldGen.DESERT && !game.inAbyss();
+            audio.echo = game.caveEcho();
             for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
         }
         if (game != null) game.sfxN = 0;
@@ -2322,6 +2328,16 @@ public final class Ui {
 
     private void slot(Painter p, float s, float x, float y, float size, Inventory inv, int i, boolean sel, boolean held) {
         slot(p, s, x, y, size, inv.id[i], inv.count[i], sel, held);
+        if (inv.id[i] != 0 && inv.ench(i) > 0) {
+            // encantado: brilho roxo pulsando e uma faixa de luz passando pelo icone
+            double t = (System.nanoTime() / 1e9) % 2.0;
+            float in = size * 0.16f, w = size - 2 * in;
+            int a = (int) (40 + 30 * Math.sin(t * Math.PI));
+            p.rect(x + in, y + in, w, w, (a << 24) | 0xB050FF);
+            float bx = x + in + (float) (t / 2.0) * (w + w * 0.3f) - w * 0.3f;
+            float bx0 = Math.max(x + in, bx), bx1 = Math.min(x + in + w, bx + w * 0.22f);
+            if (bx1 > bx0) p.rect(bx0, y + in, bx1 - bx0, w, 0x66E8C8FF);
+        }
         int max = Items.maxDurability(inv.id[i]);
         if (max > 0 && inv.wearOf(i) > 0) {
             float f = 1 - inv.wearOf(i) / (float) max;
@@ -2391,11 +2407,18 @@ public final class Ui {
             if (lvl > 0) p.text(String.valueOf(lvl), W / 2f, xb - 3 * s, 20 * s, 0xFFB4FF64, 1);
             iy -= 10 * s;
             float is = 22 * s;
+            // vida baixa: coracoes tremem; levou dano: piscam em branco
+            boolean blink = g.hurtFlash > 0 && ((int) (g.hurtFlash * 14) & 1) == 0;
+            int tick = (int) (g.time * 12);
             for (int i = 0; i < 10; i++) {
                 float hp = g.p.health - i * 2;
-                p.tile(hp >= 2 ? Tex.HEART_FULL : (hp >= 1 ? Tex.HEART_HALF : Tex.HEART_EMPTY), hx + i * (is + 2 * s), iy, is);
+                float jy = g.p.health <= 4 ? ((((tick + i * 7) * 1103515245) >>> 28) & 3) * 1.5f * s - 2 * s : 0;
+                float hxi = hx + i * (is + 2 * s);
+                p.tile(hp >= 2 ? Tex.HEART_FULL : (hp >= 1 ? Tex.HEART_HALF : Tex.HEART_EMPTY), hxi, iy + jy, is);
+                if (blink) p.rect(hxi + 2 * s, iy + jy + 2 * s, is - 4 * s, is - 4 * s, 0x88FFFFFF);
                 float fd = g.food - i * 2;
-                p.tile(fd >= 2 ? Tex.FOOD_FULL : (fd >= 1 ? Tex.FOOD_HALF : Tex.FOOD_EMPTY), hx + tw - (i + 1) * (is + 2 * s), iy, is);
+                float jf = g.food <= 4 ? ((((tick + i * 5 + 3) * 1103515245) >>> 28) & 3) * 1.5f * s - 2 * s : 0;
+                p.tile(fd >= 2 ? Tex.FOOD_FULL : (fd >= 1 ? Tex.FOOD_HALF : Tex.FOOD_EMPTY), hx + tw - (i + 1) * (is + 2 * s), iy + jf, is);
             }
             int ar = g.armor();
             if (ar > 0) {

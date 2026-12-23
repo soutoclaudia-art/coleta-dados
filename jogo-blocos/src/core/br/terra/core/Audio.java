@@ -111,11 +111,40 @@ public final class Audio {
         delay[i] = del;
         lp[i] = 0;
         isMusic[i] = music;
+        if (recording && !music && madeN < made.length) made[madeN++] = i;
         return i;
     }
 
+    /** 0..1: quanto eco o lugar tem (cavernas). */
+    public volatile float echo;
+    private boolean recording;
+    private final int[] made = new int[24];
+    private int madeN;
+
     public void play(int id) {
         if (!soundsOn) return;
+        float e = echo;
+        if (e <= 0.05f) {
+            playRaw(id);
+            return;
+        }
+        synchronized (this) {
+            madeN = 0;
+            recording = true;
+            playRaw(id);
+            recording = false;
+            // eco: duas repeticoes mais fracas e um pouco mais graves
+            int n = madeN;
+            for (int r = 1; r <= 2; r++)
+                for (int k = 0; k < n; k++) {
+                    int s = made[k];
+                    voice(wave[s], freq[s] * (r == 1 ? 0.98f : 0.96f), amp[s] * (r == 1 ? 0.3f : 0.13f) * e, decay[s] * 0.85f,
+                            slide[s], dur[s] * 1.2f, attack[s], delay[s] + 0.16f * r, false);
+                }
+        }
+    }
+
+    private void playRaw(int id) {
         switch (id) {
             case BREAK:
                 voice(NOISE, 0, 0.45f, 22, 0, 0.16f, 0.002f, 0, false);

@@ -54,6 +54,7 @@ public final class Recipes {
         java.util.ArrayList<Recipe> l = new java.util.ArrayList<Recipe>();
         // sem bancada
         l.add(new Recipe(false, Blocks.PLANKS, 4, Blocks.LOG, 1));
+        l.add(new Recipe(false, Blocks.PLANKS, 4, Blocks.BIRCH_LOG, 1));
         l.add(new Recipe(false, Items.STICK, 4, Blocks.PLANKS, 2));
         l.add(new Recipe(false, Blocks.TABLE, 1, Blocks.PLANKS, 4));
         l.add(new Recipe(false, Blocks.TORCH, 4, Items.COAL, 1, Items.STICK, 1));

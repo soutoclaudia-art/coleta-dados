@@ -37,6 +37,8 @@ public final class Game {
     public Entity p;
     public Inventory inv;
     public final ArrayList<Mob> mobs = new ArrayList<Mob>();
+    /** Criaturas mortas tombando (so animacao; ja deram os itens). */
+    public final ArrayList<Mob> dyingMobs = new ArrayList<Mob>();
     public final ArrayList<Drop> drops = new ArrayList<Drop>();
     public final ArrayList<Arrow> arrows = new ArrayList<Arrow>();
     /** Pedacinhos de bloco e fumaca (so visual). */
@@ -125,7 +127,8 @@ public final class Game {
         double spawnX, spawnY, spawnZ, fallStartY, kx, kz, stepDist;
         boolean thirdPerson, primaryWas;
         int hitsDone;
-        float hitCd, swingT = 1, deathTime;
+        float hitCd, swingT = 1, deathTime, eatTime;
+        int eatItem, eatSlot;
         boolean flying, dead, hasHit, nearTable, sleeping, finished, running, wasOnGround, wasInWater;
         Mob targetMob;
         Container openContainer;
@@ -170,6 +173,9 @@ public final class Game {
         t.hitCd = hitCd;
         t.swingT = swingT;
         t.deathTime = deathTime;
+        t.eatTime = eatTime;
+        t.eatItem = eatItem;
+        t.eatSlot = eatSlot;
         t.primaryWas = primaryWas;
         t.actionCd = actionCd;
         t.attackCd = attackCd;
@@ -223,6 +229,9 @@ public final class Game {
         hitsDone = t.hitsDone;
         hitCd = t.hitCd;
         deathTime = t.deathTime;
+        eatTime = t.eatTime;
+        eatItem = t.eatItem;
+        eatSlot = t.eatSlot;
         swingT = t.swingT;
         primaryWas = t.primaryWas;
         actionCd = t.actionCd;
@@ -271,7 +280,12 @@ public final class Game {
 
     public Entity playerEntity(int i) { return ps[i].e; }
 
+    /** Direcao da cabeceira da cama para cada lado (0 = +z, 1 = +x, 2 = -z, 3 = -x). */
+    public static final int[] BED_DX = {0, 1, 0, -1}, BED_DZ = {1, 0, -1, 0};
+
     public float playerDeathTime(int i) { return i == cur ? deathTime : ps[i].deathTime; }
+
+    public Container playerContainer(int i) { return i == cur ? openContainer : ps[i].openContainer; }
 
     public boolean playerDead(int i) {
         return i == cur ? dead : ps[i].dead;
@@ -367,6 +381,26 @@ public final class Game {
         bind(0);
         players = 1;
         say("Jogador 2 saiu");
+    }
+
+    private float echoK;
+    private int echoScan;
+
+    /** Quanto eco tem o lugar: fundo, coberto de pedra (cavernas). Recalcula a cada poucos quadros. */
+    public float caveEcho() {
+        if (++echoScan % 10 != 0) return echoK;
+        int x = (int) Math.floor(p.x), z = (int) Math.floor(p.z), y = (int) Math.floor(eyeY());
+        float k = 0;
+        if (!inAbyss() && y < 48) {
+            int covered = 0;
+            for (int d = 1; d <= 14; d++) {
+                int b = world.get(x, y + d, z);
+                if (Blocks.OPAQUE[b] && b != Blocks.LEAVES) covered++;
+            }
+            if (covered >= 3) k = Math.min(1f, 0.5f + (48 - y) / 60f);
+        }
+        echoK = k;
+        return k;
     }
 
     public void sfx(int id) {
@@ -555,6 +589,7 @@ public final class Game {
             cropTick(dt);
         }
         updateParticles(dt);
+        dyingTick(dt);
         bind(0);
 
         saveTimer += dt;
@@ -622,6 +657,7 @@ public final class Game {
             c.secondaryPresses = 0;
         } else {
             actions(dt, c);
+            eatTick(dt);
             if (!creative) survival(dt);
             tableScan -= dt;
             if (tableScan <= 0) {
@@ -706,6 +742,7 @@ public final class Game {
             }
         }
         if (p.speedBoost > 0) speed *= 1.4;
+        if (eatTime > 0) speed *= 0.45; // comendo anda devagar
         p.vx = mx * speed + kx;
         p.vz = mz * speed + kz;
         kx *= Math.max(0, 1 - dt * 6);
@@ -1005,6 +1042,7 @@ public final class Game {
             case Blocks.GRASS: return Blocks.DIRT;
             case Blocks.SNOW_GRASS: return Blocks.DIRT;
             case Blocks.SWAMP_GRASS: return Blocks.DIRT;
+            case Blocks.DRY_GRASS: return Blocks.DIRT;
             case Blocks.ICE: return 0;
             case Blocks.FIRE: return 0;
             case Blocks.PISTON_HEAD: return 0;
@@ -1092,6 +1130,12 @@ public final class Game {
         }
         if (b == Blocks.WHEAT || b == Blocks.SAPLING || b == Blocks.CARROTS || b == Blocks.MELON_STEM) crops.remove(key(x, y, z));
         if (b == Blocks.SIGN) signs.remove(key(x, y, z));
+        // cama: remove a outra metade
+        if (b == Blocks.BED) {
+            int bf = meta & 3, sgn = (meta & 4) != 0 ? -1 : 1;
+            int ox = x + BED_DX[bf] * sgn, oz = z + BED_DZ[bf] * sgn;
+            if (world.get(ox, y, oz) == Blocks.BED) world.set(ox, y, oz, Blocks.AIR);
+        }
         // porta: remove a outra metade
         if (Blocks.isDoor(b)) {
             int oy = (meta & 8) != 0 ? y - 1 : y + 1;
@@ -1203,6 +1247,34 @@ public final class Game {
         }
     }
 
+    private void dyingTick(float dt) {
+        for (int i = dyingMobs.size() - 1; i >= 0; i--) {
+            Mob m = dyingMobs.get(i);
+            m.deathAnim += dt;
+            m.vy = Math.max(m.vy - 26 * dt, -20);
+            m.vx *= Math.max(0, 1 - dt * 4);
+            m.vz *= Math.max(0, 1 - dt * 4);
+            m.move(world, m.vx * dt, m.vy * dt, m.vz * dt);
+            if (m.deathAnim >= 0.9f) {
+                dyingMobs.remove(i);
+                for (int k = 0; k < 8 && particlesOn && particles.size() < 300; k++) {
+                    Particle q = new Particle();
+                    q.x = m.x + (rnd.nextFloat() - 0.5f) * m.w * 1.6f;
+                    q.y = m.y + rnd.nextFloat() * 0.6f;
+                    q.z = m.z + (rnd.nextFloat() - 0.5f) * m.w * 1.6f;
+                    q.vx = (rnd.nextFloat() - 0.5f) * 0.8f;
+                    q.vz = (rnd.nextFloat() - 0.5f) * 0.8f;
+                    q.vy = 0.6f + rnd.nextFloat() * 0.5f;
+                    q.life = 0.7f + rnd.nextFloat() * 0.4f;
+                    q.size = 0.3f;
+                    q.tile = Tex.SMOKE;
+                    q.smoke = true;
+                    particles.add(q);
+                }
+            }
+        }
+    }
+
     private void updateParticles(float dt) {
         for (int i = particles.size() - 1; i >= 0; i--) {
             Particle q = particles.get(i);
@@ -1282,6 +1354,64 @@ public final class Game {
                 say("Você está sem fome");
                 return;
             }
+            // comer leva um instante: a comida vai a boca com farelos e som, depois enche a fome
+            if (eatTime <= 0) {
+                eatTime = 0.001f;
+                eatItem = held;
+                eatSlot = selected;
+            }
+            return;
+        }
+        if (held == Items.BOW) {
+            shoot();
+            return;
+        }
+        useRest(held);
+    }
+
+    /** Duracao de uma mordida completa. */
+    public static final float EAT_TIME = 1.0f;
+    public float eatTime;
+    public int eatItem, eatSlot;
+
+    private void eatTick(float dt) {
+        if (eatTime <= 0) return;
+        if (selected != eatSlot || inv.id[selected] != eatItem || dead || openUi != UI_NONE) {
+            eatTime = 0;
+            return;
+        }
+        float before = eatTime;
+        eatTime += dt;
+        if ((int) (before / 0.27f) != (int) (eatTime / 0.27f)) {
+            sfx(Audio.EAT);
+            if (particlesOn) {
+                double lx = lookX(), ly = lookY(), lz = lookZ();
+                for (int k = 0; k < 4 && particles.size() < 300; k++) {
+                    Particle q = new Particle();
+                    q.x = p.x + lx * 0.45 + (rnd.nextFloat() - 0.5f) * 0.2f;
+                    q.y = eyeY() - 0.25 + ly * 0.3;
+                    q.z = p.z + lz * 0.45 + (rnd.nextFloat() - 0.5f) * 0.2f;
+                    q.vx = (float) (lx * 1.2 + (rnd.nextFloat() - 0.5f));
+                    q.vz = (float) (lz * 1.2 + (rnd.nextFloat() - 0.5f));
+                    q.vy = 1.2f + rnd.nextFloat();
+                    q.life = 0.5f;
+                    q.size = 0.07f;
+                    q.tile = Items.icon(eatItem);
+                    q.su = rnd.nextInt(3);
+                    q.sv = rnd.nextInt(3);
+                    particles.add(q);
+                }
+            }
+        }
+        if (eatTime >= EAT_TIME) {
+            eatTime = 0;
+            finishEat(eatItem);
+        }
+    }
+
+    private void finishEat(int held) {
+        int foodV = Items.food(held);
+        {
             this.food = Math.min(20, this.food + foodV);
             if (held == Items.GOLDEN_APPLE) p.health = Math.min(p.maxHealth, p.health + 8);
             inv.takeOne(selected);
@@ -1302,12 +1432,10 @@ public final class Game {
             }
             sfx(Audio.EAT);
             say("Nham!");
-            return;
         }
-        if (held == Items.BOW) {
-            shoot();
-            return;
-        }
+    }
+
+    private void useRest(int held) {
         if (Items.isArmor(held)) {
             int slot = Inventory.ARMOR0 + Items.armorPiece(held);
             inv.swap(selected, slot);
@@ -1824,9 +1952,20 @@ public final class Game {
                 if (!creative) inv.takeOne(selected);
                 return;
             }
-            case Blocks.S_BED:
-                if (!Blocks.SOLID[below]) return;
-                break;
+            case Blocks.S_BED: {
+                // cama de 2 blocos: pe onde mirou, cabeceira (travesseiro) na direcao em que voce olha
+                int hx = x + BED_DX[f], hz = z + BED_DZ[f];
+                if (!Blocks.SOLID[below] || !Blocks.SOLID[world.get(hx, y - 1, hz)]
+                        || !Blocks.replaceable(world.get(hx, y, hz)) || blocked(hx, y, hz)) {
+                    say("Sem espaço para a cama (precisa de 2 blocos)");
+                    return;
+                }
+                world.set(x, y, z, held, f);
+                world.set(hx, y, hz, held, f | 4);
+                sfx(Audio.PLACE);
+                if (!creative) inv.takeOne(selected);
+                return;
+            }
             case Blocks.S_STAIRS:
                 meta = f;
                 break;
@@ -2201,7 +2340,40 @@ public final class Game {
     }
 
     // ---------------------------------------------------------------- itens no chao
+    private float mergeTimer;
+
+    /** Junta itens iguais caidos perto um do outro numa pilha so. */
+    private void mergeDrops() {
+        for (int i = drops.size() - 1; i >= 0; i--) {
+            Drop a = drops.get(i);
+            int max = Items.maxStack(a.item);
+            if (max <= 1 || a.count >= max) continue;
+            for (int j = i - 1; j >= 0; j--) {
+                Drop b = drops.get(j);
+                if (b.item != a.item || b.wear != a.wear || b.count >= max) continue;
+                double dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+                if (dx * dx + dy * dy + dz * dz > 1.1) continue;
+                int mv = Math.min(a.count, max - b.count);
+                b.count += mv;
+                a.count -= mv;
+                b.age = Math.min(a.age, b.age);
+                b.pickupDelay = Math.max(a.pickupDelay, b.pickupDelay);
+                if (a.count <= 0) {
+                    drops.remove(i);
+                    break;
+                }
+            }
+        }
+    }
+
+    public void mergeDropsTest() { mergeDrops(); }
+
     private void updateDrops(float dt) {
+        mergeTimer -= dt;
+        if (mergeTimer <= 0) {
+            mergeTimer = 0.5f;
+            mergeDrops();
+        }
         for (int i = drops.size() - 1; i >= 0; i--) {
             Drop d = drops.get(i);
             if (players > 1) bind(nearestPlayer(d.x, d.y, d.z));
@@ -2431,6 +2603,8 @@ public final class Game {
         if (Blocks.isRail(b)) refreshRailsAround(x, y, z);
         refreshFencesAround(x, y, z);
     }
+
+    public void removeTest(int x, int y, int z, boolean drops) { removeBlock(x, y, z, drops); }
 
     public void placeRailTest(int x, int y, int z, int b) {
         world.set(x, y, z, b, railMetaFor(x, y, z, b, 1));
@@ -2819,6 +2993,19 @@ public final class Game {
     }
 
     /** Comida que faz cada animal se reproduzir. */
+    /** Animais de fazenda que seguem a comida favorita na mao do jogador. */
+    private static boolean followsFood(Mob m) {
+        if (m.tamed || m.rider >= 0 || m.sleeping || m.loveTime > 0) return false; // apaixonado procura o par
+        switch (m.type) {
+            case Mob.CAPY: case Mob.CHICKEN: case Mob.SHEEP: case Mob.COW: case Mob.PIG: case Mob.HORSE:
+            case Mob.DONKEY: case Mob.GOAT: case Mob.LLAMA: case Mob.RABBIT: case Mob.TURTLE: case Mob.PANDA:
+            case Mob.FROG: case Mob.ARMADILLO: case Mob.CAMEL:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     public static int breedFood(int type) {
         switch (type) {
             case Mob.CHICKEN: case Mob.TURTLE: return Items.SEEDS;
@@ -3486,6 +3673,7 @@ public final class Game {
             // o escudo segura quase todo o golpe
             d *= 0.1f;
             sfx(Audio.BLOCK);
+            sparks(p.x + lookX() * 0.6, eyeY() - 0.35, p.z + lookZ() * 0.6, 0.35f, Tex.C_WHITE);
             if (!creative) wearHeld(1 + (int) d);
             kx *= 0.3;
             kz *= 0.3;
@@ -3690,6 +3878,12 @@ public final class Game {
                 m.walking = false;
                 m.fleeTime = 0;
                 speed = 0;
+            } else if (followsFood(m) && !dead && m.fleeTime <= 0 && dist < 10 && Math.abs(dy) < 4
+                    && selectedItem() == breedFood(m.type)) {
+                // segue quem segura a comida favorita (para levar ate a cerca)
+                m.yaw = (float) Math.atan2(dx, dz) + (float) Math.PI;
+                m.walking = dist > 1.9;
+                speed = m.walking ? 2.4f : 0;
             } else if (m.neutral() && m.angry && !creative && !dead && dist < 24 && Math.abs(dy) < 8) {
                 // lobo e urso polar revidam
                 boolean wolf = m.type == Mob.WOLF;
@@ -4137,6 +4331,14 @@ public final class Game {
                     }
                 }
                 mobs.remove(i);
+                // tomba de lado e some numa nuvem de fumaca (so criaturas vivas)
+                if (m.type != Mob.BOAT && m.type != Mob.MINECART && dyingMobs.size() < 24) {
+                    m.deathAnim = 0.001f;
+                    m.hurtTime = 0.2f;
+                    m.vx *= 0.3;
+                    m.vz *= 0.3;
+                    dyingMobs.add(m);
+                }
             }
         }
 

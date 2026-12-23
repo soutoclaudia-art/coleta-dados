@@ -28,6 +28,8 @@ public final class Mob extends Entity {
     public float aiTimer, fleeTime, attackCd, soundTimer = 3;
     public boolean walking;
     public float walkAnim;
+    /** Tempo desde a morte (0 = viva): a criatura tomba de lado antes de sumir. */
+    public float deathAnim;
     /** Filhote (cresce com o tempo) e tempo de "apaixonado" depois de comer trigo. */
     public boolean baby;
     public float growTime, loveTime, breedCd;

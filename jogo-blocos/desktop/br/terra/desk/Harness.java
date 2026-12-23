@@ -436,8 +436,8 @@ public final class Harness {
         expect(!g.p.sprinting, "parar de andar para a corrida");
 
         // biomas
-        boolean[] found = new boolean[4];
-        int[][] where = new int[4][];
+        boolean[] found = new boolean[8];
+        int[][] where = new int[8][];
         for (int r = 0; r < 4000 && !(found[0] && found[1] && found[2] && found[3]); r += 64)
             for (int a = 0; a < 16; a++) {
                 int x = (int) (Math.cos(a * Math.PI / 8) * r), z = (int) (Math.sin(a * Math.PI / 8) * r);
@@ -1211,6 +1211,7 @@ public final class Harness {
                 if (q.tile == Tex.LAVA) spark++;
             }
         }
+        if (smoke + spark == 0) System.out.println("particulas: " + g.particles.size() + " jogador em " + g.p.x + "," + g.p.y + "," + g.p.z + " tocha em " + (px + 2) + "," + py + "," + (pz + 2) + " bloco=" + w.get(px + 2, py, pz + 2));
         expect(smoke + spark > 0, "tochas soltam fumaca e faiscas (" + smoke + "/" + spark + ")");
         // cena ao entardecer com arvore, capim, agua e tochas
         for (int x = px - 3; x <= px + 3; x++)
@@ -1494,6 +1495,36 @@ public final class Harness {
         drawUi();
         shot("91_moradores_estourao");
         g.mobs.clear();
+        // cama de 2 blocos colocada com o L2
+        for (int dx = -2; dx <= 2; dx++) for (int dz = 0; dz <= 4; dz++) {
+            w.set(px + dx, ty - 1, pz + dz, Blocks.STONE);
+            for (int dy = 0; dy < 3; dy++) w.set(px + dx, ty + dy, pz + dz, Blocks.AIR);
+        }
+        g.p.x = px + 0.5; g.p.y = ty; g.p.z = pz + 0.5; g.p.vx = g.p.vy = g.p.vz = 0;
+        g.p.yaw = (float) Math.PI; g.pitch = -0.85f;
+        g.inv.id[g.selected] = Blocks.BED; g.inv.count[g.selected] = 1; g.inv.dmg[g.selected] = 0;
+        run(3);
+        ui.onPadButton(Ui.AK_L2, true); run(2);
+        ui.onPadButton(Ui.AK_L2, false); run(3);
+        int beds = 0, heads = 0, bfx = 0, bfz = 0;
+        for (int dx = -2; dx <= 2; dx++) for (int dz = 0; dz <= 4; dz++)
+            if (w.get(px + dx, ty, pz + dz) == Blocks.BED) {
+                beds++;
+                if ((w.meta(px + dx, ty, pz + dz) & 4) != 0) heads++; else { bfx = px + dx; bfz = pz + dz; }
+            }
+        System.out.println("cama: blocos=" + beds + " cabeceiras=" + heads);
+        expect(beds == 2 && heads == 1, "cama ocupa 2 blocos (pé e cabeceira)");
+        g.p.yaw = (float) Math.PI; g.pitch = -0.5f;
+        run(3);
+        drawUi();
+        shot("93_cama");
+        if (beds == 2) {
+            g.removeTest(bfx, ty, bfz, false);
+            int left = 0;
+            for (int dx = -2; dx <= 2; dx++) for (int dz = 0; dz <= 4; dz++) if (w.get(px + dx, ty, pz + dz) == Blocks.BED) left++;
+            expect(left == 0, "quebrar uma metade tira a cama inteira");
+        }
+        tests352(g, px, ty, pz);
         // morrer: primeiro tomba de lado, depois aparece a tela de renascer
         g.invulnTest(0);
         g.p.health = 1;
@@ -1511,6 +1542,80 @@ public final class Harness {
         expect(!g.dead && ui.state == Ui.PLAY && g.deathTime == 0 || !g.dead && ui.state == Ui.PLAY, "renascer volta ao jogo");
         g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
         run(5);
+    }
+
+    static void tests352(Game g, int px, int ty, int pz) throws Exception {
+        System.out.println("--- novidades 3.5.2 ---");
+        World w = g.world;
+        // itens iguais no chao viram uma pilha so
+        g.drops.clear();
+        g.drops.add(new Drop(Blocks.DIRT, 3, 0, px + 4.5, ty + 0.1, pz + 4.5));
+        g.drops.add(new Drop(Blocks.DIRT, 5, 0, px + 4.9, ty + 0.1, pz + 4.6));
+        g.drops.add(new Drop(Blocks.STONE, 2, 0, px + 4.6, ty + 0.1, pz + 4.9));
+        for (Drop d : g.drops) d.pickupDelay = 99;
+        g.mergeDropsTest();
+        int dirtStacks = 0, dirt = 0;
+        for (Drop d : g.drops) if (d.item == Blocks.DIRT) { dirtStacks++; dirt += d.count; }
+        expect(dirtStacks == 1 && dirt == 8 && g.drops.size() == 2, "itens iguais no chão juntam numa pilha");
+        g.drops.clear();
+        // vaca segue quem segura trigo
+        g.mobs.clear();
+        for (int x = px - 2; x <= px + 8; x++) for (int z = pz - 2; z <= pz + 2; z++) {
+            w.set(x, ty - 1, z, Blocks.GRASS);
+            for (int y = ty; y < ty + 3; y++) w.set(x, y, z, Blocks.AIR);
+        }
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+        Mob cow = new Mob(Mob.COW, px + 7.5, ty, pz + 0.5);
+        g.mobs.add(cow);
+        give(g, 0, Items.WHEAT_ITEM, 4);
+        g.selected = 0;
+        double d0 = Math.abs(cow.x - g.p.x);
+        run(90);
+        double d1 = Math.abs(cow.x - g.p.x);
+        expect(d1 < d0 - 1.5, "vaca segue quem segura trigo (" + (int) d0 + " -> " + (int) d1 + ")");
+        g.mobs.clear();
+        // biomas novos aparecem no mundo
+        int birch = 0, sav = 0, mush = 0;
+        for (int z = -3000; z <= 3000; z += 48)
+            for (int x = -3000; x <= 3000; x += 48) {
+                int b = w.gen.biome(x, z);
+                if (b == WorldGen.BIRCH) birch++;
+                if (b == WorldGen.SAVANNA) sav++;
+                if (b == WorldGen.MUSHROOM) mush++;
+            }
+        expect(birch > 0 && sav > 0 && mush > 0, "biomas novos: bétulas " + birch + ", savana " + sav + ", cogumelos " + mush);
+        // eco: debaixo de um teto de pedra, fundo
+        int ey = 30;
+        for (int x = px - 3; x <= px + 3; x++) for (int z = pz - 3; z <= pz + 3; z++) {
+            for (int y = ey + 3; y < ey + 10; y++) w.set(x, y, z, Blocks.STONE);
+            for (int y = ey; y < ey + 3; y++) w.set(x, y, z, Blocks.AIR);
+            w.set(x, ey - 1, z, Blocks.STONE);
+        }
+        g.p.x = px + 0.5; g.p.y = ey; g.p.z = pz + 0.5;
+        float ek = 0;
+        for (int k = 0; k < 12; k++) ek = g.caveEcho();
+        expect(ek > 0.5f, "eco nas cavernas (" + ek + ")");
+        g.p.y = ty;
+        // tampa do bau abre
+        w.set(px, ty, pz + 2, Blocks.CHEST, 0);
+        g.openContainer = g.containerAt(px, ty, pz + 2, Blocks.CHEST);
+        g.p.yaw = (float) Math.PI;
+        g.pitch = -0.6f;
+        run(12);
+        shot("94_bau_aberto");
+        g.openContainer = null;
+        // comer com animacao
+        g.food = 8;
+        give(g, 0, Items.BREAD, 2);
+        g.selected = 0;
+        g.forceTarget(px + 3, ty - 1, pz + 5, 0, 1, 0);
+        g.hasHit = false;
+        g.useNow();
+        boolean slow = g.eatTime > 0 && g.food == 8;
+        run(20);
+        shot("95_comendo");
+        for (int k = 0; k < 80 && g.eatTime > 0; k++) run(1);
+        expect(slow && g.food > 8 && g.inv.count[0] == 1, "comer leva um instante e depois enche a fome");
     }
 
     static void tests34(Game g) throws Exception {
@@ -1817,6 +1922,8 @@ public final class Harness {
         g.forceTarget(px + 3, ty - 1, pz + 5, 0, 1, 0);
         g.hasHit = false;
         g.useNow();
+        expect(g.eatTime > 0 && g.food == 10, "beber leva um instante (animação)");
+        for (int k = 0; k < 80 && g.eatTime > 0; k++) run(1);
         expect(g.food == 16 && g.inv.id[0] == Items.BUCKET, "beber leite devolve o balde");
         g.mobs.clear();
 
