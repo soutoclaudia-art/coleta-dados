@@ -628,6 +628,8 @@ public final class Ui {
     }
 
     private boolean okHeld, tUse;
+    /** Segundos tombando antes de mostrar a tela de renascer. */
+    public static final float DEATH_ANIM = 1.3f;
 
     private void playKey(int code, boolean down, boolean gp) {
         if (game == null) return;
@@ -637,7 +639,7 @@ public final class Ui {
                 case G_A: gA = down; break;
                 case G_B: gB = down; break;
                 case K_UP: dUp = down; break;
-                case K_DOWN: dDown = down; break;
+                case K_DOWN: dDown = down; if (down) game.throwSelected(); break; // direcional p/ baixo: jogar item
                 case G_R2: gR2 = down; break;
                 case G_L2: gL2 = down; break; // contado junto com o gatilho analogico
                 case G_Y: if (down) ctl.toggleFly = true; break;
@@ -736,7 +738,7 @@ public final class Ui {
             ctl.lookX = ax * Math.abs(ax);
             ctl.lookY = ay * Math.abs(ay);
             ctl.jump = gA || dUp;
-            ctl.down = gB || dDown;
+            ctl.down = gB;
             ctl.primary = gR2 || rt > 0.5f;
             ctl.useHold = gL2 || lt > 0.25f;
             ctl.aimAssist = true;
@@ -1054,7 +1056,8 @@ public final class Ui {
                     "Tamanho do placar: " + HUD_NAME[hudIdx],
                     "Balanço da mão: " + (Renderer.bobOn ? "ligado" : "desligado"),
                     "Minérios: " + (TexHi.contrast ? "alto contraste" : "normais"),
-                    "Dificuldade: " + (game == null ? "Normal" : Game.DIFF_NAMES[game.difficulty]), "Voltar"};
+                    "Dificuldade: " + (game == null ? "Normal" : Game.DIFF_NAMES[game.difficulty]),
+                    "Dano entre jogadores: " + (game == null || game.pvp ? "ligado" : "desligado"), "Voltar"};
             case DEAD: return new String[]{"Renascer"};
             case LIST: return listItems();
         }
@@ -1221,6 +1224,11 @@ public final class Ui {
                 game.difficulty = (game.difficulty + 1) % 3;
                 showToast(game.difficulty == 0 ? "Pacífico: sem monstros, sem fome, metade do dano"
                         : game.difficulty == 1 ? "Normal" : "Difícil: dano maior e monstros com mais armadura");
+            }
+        } else if (s.startsWith("Dano entre")) {
+            if (game != null) {
+                game.pvp = !game.pvp;
+                showToast(game.pvp ? "Agora os jogadores podem se acertar" : "Jogadores não se machucam");
             }
         } else if (s.startsWith("Minérios")) {
             TexHi.contrast = !TexHi.contrast;
@@ -2077,8 +2085,9 @@ public final class Ui {
         if (state == PLAY && game != null) {
             buildControls();
             game.update(dt, ctl);
-            if (game.dead) go(DEAD);
-            else handleOpenUi();
+            if (game.dead) {
+                if (game.deathTime >= DEATH_ANIM) go(DEAD); // primeiro tomba de lado, depois a tela
+            } else handleOpenUi();
         }
         if (state == CONTAINER && game != null) {
             game.background(dt); // a fornalha continua queimando com a tela aberta
@@ -2123,7 +2132,7 @@ public final class Ui {
             for (int i = 0; i < 2 && game != null; i++) {
                 bindPlayer(i);
                 if (game.dead) {
-                    if (state == PLAY || state == INV || state == CONTAINER) go(DEAD);
+                    if ((state == PLAY && game.deathTime >= DEATH_ANIM) || state == INV || state == CONTAINER) go(DEAD);
                 } else if (state == PLAY) handleOpenUi();
                 if (state == CONTAINER && game.openContainer == null) go(PLAY);
             }
@@ -2679,6 +2688,7 @@ public final class Ui {
                     "  L2  usar: colocar, comer, abrir baú, porta,",
                     "      cama, arco, vara de pescar",
                     "  L1 / R1  trocar item",
+                    "  Direcional p/ baixo  jogar 1 item (para o amigo)",
                     "  Quadrado  mochila (△ cria vários)",
                     "  Triângulo  voar (Criativo)",
                     "  R3 ou Share  câmera atrás do personagem",

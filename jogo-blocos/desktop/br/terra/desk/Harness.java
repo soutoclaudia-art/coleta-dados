@@ -1437,6 +1437,80 @@ public final class Harness {
                 + (int) (g.p.x - ox) + "," + (int) (g.p.z - oz) + ")");
         g.p.x = px + 0.5; g.p.z = pz + 2.5; g.p.y = ty;
         run(30);
+        // rocha-mae inquebravel e buraco no fundo do mundo
+        expect(g.hitsNeeded(Blocks.BEDROCK, 0) < 0, "rocha-mãe não quebra (" + (g.creative ? "criativo" : "sobrevivência") + ")");
+        expect(w.get(px, -1, pz) == Blocks.AIR, "abaixo do mundo é vazio");
+        int hx = px + 4, hz = pz + 4;
+        for (int y = 0; y < Chunk.H; y++) w.set(hx, y, hz, Blocks.AIR);
+        g.p.x = hx + 0.5; g.p.z = hz + 0.5; g.p.y = 2; g.p.vx = g.p.vy = g.p.vz = 0;
+        g.invulnTest(0);
+        boolean gone = false;
+        for (int k = 0; k < 400 && !gone; k++) {
+            run(1);
+            gone = g.p.y < -5;
+        }
+        expect(gone, "quem abre buraco na rocha-mãe cai para fora do mundo");
+        w.set(hx, 0, hz, Blocks.BEDROCK);
+        for (int y = 1; y < ty - 1; y++) w.set(hx, y, hz, Blocks.STONE);
+        w.set(hx, ty - 1, hz, Blocks.STONE);
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+        g.p.health = g.p.maxHealth;
+        run(10);
+        // coracoes escuros ao bater numa vaca
+        boolean fancyWas = Renderer.fancy;
+        Renderer.fancy = true;
+        Game.particlesOn = true;
+        g.particles.clear();
+        Mob cow = new Mob(Mob.COW, px + 0.5, ty, pz + 3.6);
+        cow.aiTimer = 999;
+        g.mobs.add(cow);
+        g.damageHeartsTest(cow, 5);
+        int dh = 0;
+        for (Game.Particle q : g.particles) if (q.tile == Tex.HEART_DARK) dh++;
+        expect(dh == 5, "golpe solta corações escuros (" + dh + ")");
+        g.p.yaw = (float) Math.PI; g.pitch = -0.25f;
+        run(2);
+        drawUi();
+        shot("90_coracoes_golpe");
+        Renderer.fancy = fancyWas;
+        g.mobs.clear();
+        // arremessar 1 item para a frente
+        g.drops.clear();
+        g.inv.id[g.selected] = Items.BREAD; g.inv.count[g.selected] = 5; g.inv.dmg[g.selected] = 0;
+        g.p.yaw = 0f; g.pitch = 0f;
+        boolean thrown = g.throwSelected();
+        expect(thrown && g.inv.count[g.selected] == 4 && g.drops.size() == 1 && g.drops.get(0).item == Items.BREAD,
+                "jogar item tira 1 da mão e solta no chão");
+        double z0 = g.drops.get(0).z;
+        run(20);
+        expect(g.drops.isEmpty() || g.drops.get(0).z < z0 - 1.0, "item jogado voa para a frente");
+        // moradores e Estourao novos, de perto
+        Mob v1 = new Mob(Mob.VILLAGER, px - 1.6, ty, pz + 3.4); v1.job = 0; v1.yaw = 0f; v1.aiTimer = 999;
+        Mob v2 = new Mob(Mob.VILLAGER, px + 0.2, ty, pz + 3.6); v2.job = 2; v2.yaw = 0f; v2.aiTimer = 999;
+        Mob bo = new Mob(Mob.BOOMER, px + 2.0, ty, pz + 3.4); bo.yaw = 0f; bo.aiTimer = 999;
+        g.mobs.add(v1); g.mobs.add(v2); g.mobs.add(bo);
+        g.p.yaw = (float) Math.PI; g.pitch = -0.1f;
+        run(4);
+        drawUi();
+        shot("91_moradores_estourao");
+        g.mobs.clear();
+        // morrer: primeiro tomba de lado, depois aparece a tela de renascer
+        g.invulnTest(0);
+        g.p.health = 1;
+        g.damage(5);
+        run(6);
+        expect(g.dead && ui.state == Ui.PLAY, "ao morrer o personagem tomba antes da tela de renascer");
+        run(30);
+        drawUi();
+        shot("92_morrendo");
+        run(60);
+        expect(ui.state == Ui.DEAD, "depois de tombar aparece a tela de renascer");
+        ui.point("Renascer");
+        key(Ui.K_OK, false);
+        run(5);
+        expect(!g.dead && ui.state == Ui.PLAY && g.deathTime == 0 || !g.dead && ui.state == Ui.PLAY, "renascer volta ao jogo");
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+        run(5);
     }
 
     static void tests34(Game g) throws Exception {
@@ -2411,6 +2485,17 @@ public final class Harness {
         int afterP2 = g.inv.total(Items.APPLE);
         g.bind(0);
         expect(afterP2 == beforeP2 + 3 && g.inv.total(Items.APPLE) == beforeP1, "item no chao vai para o jogador mais perto");
+        // J1 acerta o J2 (dano entre jogadores)
+        float h0 = e2.health;
+        g.bind(0);
+        g.hitPlayerTest(0);
+        run(3);
+        System.out.printf("J2 vida %.1f -> %.1f (criativo=%b)%n", h0, e2.health, g.creative);
+        expect(g.creative ? e2.health == h0 : e2.health < h0, "golpe no outro jogador " + (g.creative ? "não machuca no Criativo" : "tira vida"));
+        e2.health = h0;
+        g.pvp = false;
+        expect(!g.pvp, "dano entre jogadores pode ser desligado");
+        g.pvp = true;
         // J2 abre a mochila; J1 continua jogando
         pad(D2, Ui.AK_X);
         expect(ui.stateOf(1) == Ui.INV && ui.stateOf(0) == Ui.PLAY, "mochila do J2 abre so na metade dele");

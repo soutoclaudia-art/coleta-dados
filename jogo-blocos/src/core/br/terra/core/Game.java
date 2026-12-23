@@ -77,7 +77,7 @@ public final class Game {
     public float breakProgress;
     /** Golpes ja dados no bloco mirado; tempo ate o proximo golpe; tempo desde o ultimo golpe (animacao). */
     public int hitsDone;
-    public float hitCd, swingT = 1;
+    public float hitCd, swingT = 1, deathTime;
     private boolean primaryWas;
     private int bx = Integer.MIN_VALUE, by, bz;
     private float actionCd, attackCd, bowCd;
@@ -125,7 +125,7 @@ public final class Game {
         double spawnX, spawnY, spawnZ, fallStartY, kx, kz, stepDist;
         boolean thirdPerson, primaryWas;
         int hitsDone;
-        float hitCd, swingT = 1;
+        float hitCd, swingT = 1, deathTime;
         boolean flying, dead, hasHit, nearTable, sleeping, finished, running, wasOnGround, wasInWater;
         Mob targetMob;
         Container openContainer;
@@ -140,6 +140,13 @@ public final class Game {
     }
 
     public final PState[] ps = {new PState(), new PState()};
+    /** Dano entre jogadores (como no jogo de referencia, ligado por padrao). */
+    public boolean pvp = true;
+    /** Golpe recebido do outro jogador, aplicado quando o jogador atingido roda o seu quadro. */
+    private final float[] pendingHit = new float[2];
+    private final double[] pendingKx = new double[2], pendingKz = new double[2];
+    /** O jogador atual esta mirando no outro jogador. */
+    public boolean targetPlayer;
     /** Quantos jogadores estao no jogo agora (1 ou 2). */
     public int players = 1;
     /** Jogador ligado agora. */
@@ -162,6 +169,7 @@ public final class Game {
         t.hitsDone = hitsDone;
         t.hitCd = hitCd;
         t.swingT = swingT;
+        t.deathTime = deathTime;
         t.primaryWas = primaryWas;
         t.actionCd = actionCd;
         t.attackCd = attackCd;
@@ -214,6 +222,7 @@ public final class Game {
         breakProgress = t.breakProgress;
         hitsDone = t.hitsDone;
         hitCd = t.hitCd;
+        deathTime = t.deathTime;
         swingT = t.swingT;
         primaryWas = t.primaryWas;
         actionCd = t.actionCd;
@@ -261,6 +270,8 @@ public final class Game {
     }
 
     public Entity playerEntity(int i) { return ps[i].e; }
+
+    public float playerDeathTime(int i) { return i == cur ? deathTime : ps[i].deathTime; }
 
     public boolean playerDead(int i) {
         return i == cur ? dead : ps[i].dead;
@@ -482,6 +493,27 @@ public final class Game {
         messageTime = 2.5f;
     }
 
+    /** Arremessa 1 unidade do item da mao para a frente (para um amigo pegar). */
+    public boolean throwSelected() {
+        if (dead || parkour) return false;
+        int s = selected;
+        int item = inv.id[s];
+        if (item == 0) return false;
+        int wear = inv.dmg[s];
+        if (!creative) inv.takeOne(s);
+        double cp = Math.cos(pitch);
+        double dx = -Math.sin(p.yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(p.yaw) * cp;
+        Drop d = new Drop(item, 1, wear, p.x + dx * 0.4, eyeY() - 0.3, p.z + dz * 0.4);
+        d.vx = (float) (dx * 6);
+        d.vy = (float) (dy * 6 + 2);
+        d.vz = (float) (dz * 6);
+        d.pickupDelay = 1.0f; // quem jogou nao pega de volta na hora
+        drops.add(d);
+        if (drops.size() > 160) drops.remove(0);
+        sfx(Audio.PLACE);
+        return true;
+    }
+
     public void selectSlot(int s) {
         selected = ((s % 9) + 9) % 9;
         selectedNameTime = 2f;
@@ -537,6 +569,17 @@ public final class Game {
         if (selectedNameTime > 0) selectedNameTime -= dt;
         if (hurtFlash > 0) hurtFlash -= dt;
         if (invuln > 0) invuln -= dt;
+        if (dead) deathTime += dt;
+        if (pendingHit[cur] > 0) {
+            float d = pendingHit[cur];
+            pendingHit[cur] = 0;
+            if (!dead && invuln <= 0) {
+                mobDamage(d);
+                kx += pendingKx[cur];
+                kz += pendingKz[cur];
+                p.vy = Math.max(p.vy, 4.5);
+            }
+        }
         if (dead) return;
         if (sleeping) {
             sleepTick(dt);
@@ -756,8 +799,63 @@ public final class Game {
                 targetMob = m;
             }
         }
-        if (targetMob != null) hasHit = false;
+        // o outro jogador tambem pode ser acertado
+        targetPlayer = false;
+        if (pvp && players == 2 && !creative && !parkour) {
+            int o = 1 - cur;
+            Entity oe = ps[o].e;
+            if (oe != null && !ps[o].dead && !ps[o].sleeping) {
+                double t = oe.rayHit(ox, oy, oz, dx, dy, dz, Math.min(reach, 4));
+                if (t >= 0 && t < best) {
+                    targetMob = null;
+                    targetPlayer = true;
+                }
+            }
+        }
+        if (targetMob != null || targetPlayer) hasHit = false;
     }
+
+    /** Golpe no outro jogador: dano da arma, critico caindo, empurrao maior correndo. */
+    private void hitPlayer(int held) {
+        int o = 1 - cur;
+        Entity oe = ps[o].e;
+        if (oe == null) return;
+        float dmg = Items.damage(held);
+        int tt = Items.toolType(held);
+        if (tt == Blocks.TOOL_SWORD || tt == Blocks.TOOL_AXE) dmg += inv.ench(selected) * 1.25f;
+        float knock = 1;
+        if (!p.onGround && p.vy < -1 && !p.inWater && !p.onLadder) {
+            dmg *= 1.5f;
+            sparks(oe.x, oe.y + 1.0, oe.z, 0.6f, Tex.C_YELLOW);
+        }
+        if (p.sprinting) {
+            knock = 1.7f;
+            p.sprinting = false;
+        }
+        double dx = oe.x - p.x, dz = oe.z - p.z, l = Math.sqrt(dx * dx + dz * dz) + 1e-6;
+        pendingHit[o] += dmg;
+        pendingKx[o] = dx / l * 5 * knock;
+        pendingKz[o] = dz / l * 5 * knock;
+        sfx(Audio.HIT);
+        if (particlesOn) {
+            for (int i = 0; i < Math.max(1, Math.min(8, Math.round(dmg))) && particles.size() < 300; i++) {
+                Particle q = new Particle();
+                q.x = oe.x - dx / l * 0.3 + (rnd.nextFloat() - 0.5f) * 0.6f;
+                q.y = oe.y + 1.5 + rnd.nextFloat() * 0.35f;
+                q.z = oe.z - dz / l * 0.3 + (rnd.nextFloat() - 0.5f) * 0.6f;
+                q.vx = (rnd.nextFloat() - 0.5f) * 1.2f;
+                q.vz = (rnd.nextFloat() - 0.5f) * 1.2f;
+                q.vy = 0.9f + rnd.nextFloat() * 0.6f;
+                q.life = 0.9f + rnd.nextFloat() * 0.3f;
+                q.size = 0.15f;
+                q.tile = Tex.HEART_DARK;
+                q.smoke = true;
+                particles.add(q);
+            }
+        }
+    }
+
+    public void hitPlayerTest(int held) { hitPlayer(held); }
 
     /** O botao "usar" faz algo util no alvo/item atual? (o controle remoto usa isso para decidir). */
     public boolean canUse() {
@@ -778,7 +876,17 @@ public final class Game {
         boolean pressed = c.primary && !primaryWas;
         primaryWas = c.primary;
         if (c.primary) {
-            if (targetMob != null) {
+            if (targetPlayer && targetMob == null) {
+                if (attackCd <= 0) {
+                    hitPlayer(held);
+                    attackCd = 0.45f;
+                    swingT = 0;
+                    if (!creative && Items.maxDurability(held) > 0)
+                        wearHeld(Items.toolType(held) == Blocks.TOOL_SWORD ? 1 : 2);
+                }
+                breakProgress = 0;
+                hitsDone = 0;
+            } else if (targetMob != null) {
                 if (attackCd <= 0) {
                     meleeHit(targetMob, held);
                     attackCd = 0.45f;
@@ -847,6 +955,7 @@ public final class Game {
     /** Quantos golpes o bloco precisa com o item na mao (-1 = inquebravel). */
     public int hitsNeeded(int b, int held) {
         float hard = Blocks.HARD[b];
+        if (b == Blocks.BEDROCK) return -1; // rocha-mae nunca quebra, nem no Criativo
         if (hard < 0) return creative ? 3 : -1;
         if (hard == 0) return 1;
         float t = creative ? hard * 1.5f / toolSpeed(b, held) : breakTime(b, held);
@@ -1045,7 +1154,7 @@ public final class Game {
     private void breakBlock(boolean survival) {
         int b = hit.block;
         if (survival && Blocks.HARD[b] < 0) return;
-        if (!creative && b == Blocks.BEDROCK) return;
+        if (b == Blocks.BEDROCK) return;
         int held = selectedItem();
         boolean harvest = survival && !creative && canHarvest(b, held);
         if (survival && !creative && !harvest && Blocks.MIN_TIER[b] > 0) {
@@ -2749,6 +2858,30 @@ public final class Game {
         }
     }
 
+    /** Coracoes escuros saem da criatura a cada golpe: 1 por ponto de dano (ate 8). */
+    private void damageHearts(Mob m, float dmg) {
+        if (!particlesOn || dmg <= 0) return;
+        int n = Math.max(1, Math.min(8, Math.round(dmg)));
+        for (int i = 0; i < n && particles.size() < 300; i++) {
+            Particle q = new Particle();
+            // nascem no alto da criatura, puxados para o lado de quem bateu
+            double tx = p.x - m.x, tz = p.z - m.z, tl = Math.sqrt(tx * tx + tz * tz) + 1e-6;
+            q.x = m.x + tx / tl * m.w * 0.6 + (rnd.nextFloat() - 0.5f) * m.w;
+            q.y = m.y + m.h * 0.85f + rnd.nextFloat() * 0.35f;
+            q.z = m.z + tz / tl * m.w * 0.6 + (rnd.nextFloat() - 0.5f) * m.w;
+            q.vx = (rnd.nextFloat() - 0.5f) * 1.2f;
+            q.vz = (rnd.nextFloat() - 0.5f) * 1.2f;
+            q.vy = 0.9f + rnd.nextFloat() * 0.6f;
+            q.life = 0.9f + rnd.nextFloat() * 0.3f;
+            q.size = 0.15f;
+            q.tile = Tex.HEART_DARK;
+            q.smoke = true;
+            particles.add(q);
+        }
+    }
+
+    public void damageHeartsTest(Mob m, float dmg) { damageHearts(m, dmg); }
+
     private void hearts(Mob m) {
         if (!particlesOn) return;
         for (int i = 0; i < 4 && particles.size() < 300; i++) {
@@ -3300,6 +3433,7 @@ public final class Game {
         if (m.type == Mob.VILLAGER) m.sleeping = false;
         m.health -= dmg;
         m.hurtTime = 0.3f;
+        damageHearts(m, dmg);
         sfx(Audio.HIT);
         double dx = m.x - p.x, dz = m.z - p.z, l = Math.sqrt(dx * dx + dz * dz) + 1e-6;
         m.vx = dx / l * 5 * knock;
@@ -3341,6 +3475,7 @@ public final class Game {
         if (p.health <= 0) {
             p.health = 0;
             dead = true;
+            deathTime = 0;
             closeUi();
         }
     }
@@ -3660,7 +3795,7 @@ public final class Game {
                 } else {
                     m.fuse = Math.max(0, m.fuse - dt * 0.6f);
                     m.walking = true;
-                    speed = 2.5f;
+                    speed = 1.8f; // anda devagar, bem mais lento que o jogador (4,3)
                 }
                 if (m.fuse >= Mob.FUSE) {
                     explode(m.x, m.y + 0.8, m.z, 2.6f);
@@ -5301,7 +5436,7 @@ public final class Game {
             // versao 4: mecanismos, dificuldade e missoes cumpridas
             out.writeInt(mechs.size());
             for (Long k : mechs) out.writeLong(k);
-            out.writeInt(difficulty);
+            out.writeInt(difficulty | (pvp ? 0 : 16)); // bit 16 = dano entre jogadores desligado
             out.writeInt(questsDone.size());
             for (Long k : questsDone) out.writeLong(k);
         } finally {
@@ -5380,7 +5515,9 @@ public final class Game {
             if (ver >= 4) {
                 int nm = in.readInt();
                 for (int i = 0; i < nm; i++) mechs.add(in.readLong());
-                difficulty = in.readInt();
+                int dv = in.readInt();
+                difficulty = Math.max(0, Math.min(2, dv & 3));
+                pvp = (dv & 16) == 0;
                 int nq = in.readInt();
                 for (int i = 0; i < nq; i++) questsDone.add(in.readLong());
             }

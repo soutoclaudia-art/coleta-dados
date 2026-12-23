@@ -106,6 +106,7 @@ public final class Renderer {
     private int[][] offsets;
     private int offsetsFor = -1;
     private float[] dyn = new float[65536];
+    private final float[] rz = new float[16];
     private final float[] proj = new float[16], rx = new float[16], ry = new float[16], view = new float[16], vp = new float[16];
     private int frameNo;
 
@@ -532,6 +533,10 @@ public final class Renderer {
         clock = (float) (g.time % 10000.0);
         // camera: olho do jogador, ou atras dele na terceira pessoa (sem atravessar blocos)
         double cx = g.p.x, cy = g.eyeY(), cz = g.p.z;
+        // morrendo: o personagem tomba de lado e a camera desce ate o chao
+        float fall = g.dead ? Math.min(1f, g.deathTime / 0.55f) : 0f;
+        fall = fall * fall * (3 - 2 * fall);
+        cy -= fall * 1.35;
         if (g.thirdPerson && !g.playerDead(g.cur)) {
             double lx = g.lookX(), ly = g.lookY(), lz = g.lookZ(), dist = 4.0;
             for (double d = 0.3; d <= 4.0; d += 0.1) {
@@ -549,6 +554,10 @@ public final class Renderer {
         Mat4.rotX(rx, -g.pitch);
         Mat4.rotY(ry, -g.p.yaw);
         Mat4.mul(view, rx, ry);
+        if (fall > 0) {
+            Mat4.rotZ(rz, fall * 1.45f);
+            Mat4.mul(view, rz, view);
+        }
         Mat4.mul(vp, proj, view);
 
         gl.useProgram(prog);
@@ -640,7 +649,7 @@ public final class Renderer {
         if (fancy) {
             for (int i = 0; i < g.particles.size(); i++) {
                 Game.Particle q = g.particles.get(i);
-                n = ensureDyn(n, 4 * Mesher.FLOATS);
+                n = ensureDyn(n, 8 * Mesher.FLOATS);
                 float lt = lightAt(g, q.x, q.y, q.z);
                 n = Mesher.particle(dyn, n, q.x - cx, q.y - cy, q.z - cz, g.p.yaw, q.size, q.tile, q.su, q.sv, q.smoke,
                         q.smoke ? 0.9f : 0.85f, lt);
@@ -731,7 +740,7 @@ public final class Renderer {
         // posicao da mao no espaco da camera (x direita, y cima, z para tras)
         float hx = 0.5f + bobX - sw * 0.1f, hy = -0.34f + bobY + sw * 0.04f, hz = -0.82f - sw * 0.1f;
         int n = 0;
-        n = ensureDyn(n, 4 * 6 * 4 * Mesher.FLOATS);
+        n = ensureDyn(n, 8 * 6 * 4 * Mesher.FLOATS);
         float yaw = 0.25f + sw * 0.35f;
         // manga e mao
         if (looks[g.cur].top != 1) shirt = hand; // manga curta: so o braco aparece
@@ -1101,15 +1110,16 @@ public final class Renderer {
                 int b = Tex.BOOMER_BODY, lg = Tex.BOOMER_LEG;
                 float sw = 1 + m.fuse * 0.12f;
                 if (m.fuse > 0 && ((int) (m.fuse * 8) & 1) == 0) light = 2f;
-                n = mbox(n, ox, oy, oz, y, -0.25f * sw, 0.4f, -0.17f * sw, 0.25f * sw, 1.15f * sw, 0.17f * sw, b, b, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.26f * sw, 1.1f * sw, -0.26f * sw, 0.26f * sw, 1.62f * sw, 0.26f * sw, b, Tex.BOOMER_FACE, light, lt);
-                // talo e folha no alto da cabaca
-                n = mbox(n, ox, oy, oz, y, -0.04f, 1.62f * sw, -0.04f, 0.04f, 1.76f * sw, 0.04f, lg, lg, light, lt);
-                n = mbox(n, ox, oy, oz, y, 0.04f, 1.66f * sw, -0.06f, 0.2f, 1.69f * sw, 0.08f, Tex.LEAVES, Tex.LEAVES, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.25f, 0f, -0.34f + leg, -0.03f, 0.4f, -0.12f + leg, lg, lg, light, lt);
-                n = mbox(n, ox, oy, oz, y, 0.03f, 0f, -0.34f - leg, 0.25f, 0.4f, -0.12f - leg, lg, lg, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.25f, 0f, 0.12f - leg, -0.03f, 0.4f, 0.34f - leg, lg, lg, light, lt);
-                n = mbox(n, ox, oy, oz, y, 0.03f, 0f, 0.12f + leg, 0.25f, 0.4f, 0.34f + leg, lg, lg, light, lt);
+                // corpo alto e estreito, cabeca quadrada da mesma largura e 4 perninhas curtas
+                n = mbox(n, ox, oy, oz, y, -0.25f * sw, 0.38f, -0.15f * sw, 0.25f * sw, 1.2f * sw, 0.15f * sw, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f * sw, 1.2f * sw, -0.25f * sw, 0.25f * sw, 1.7f * sw, 0.25f * sw, b, Tex.BOOMER_FACE, light, lt);
+                // tufo de folhas no alto da cabeca
+                n = mbox(n, ox, oy, oz, y, -0.1f, 1.7f * sw, -0.06f, 0.1f, 1.76f * sw, 0.1f, Tex.LEAVES, Tex.LEAVES, light, lt);
+                float lf = leg * 0.6f;
+                n = mbox(n, ox, oy, oz, y, -0.25f, 0f, -0.4f + lf, -0.01f, 0.38f, -0.15f + lf, lg, lg, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.01f, 0f, -0.4f - lf, 0.25f, 0.38f, -0.15f - lf, lg, lg, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.25f, 0f, 0.15f - lf, -0.01f, 0.38f, 0.4f - lf, lg, lg, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.01f, 0f, 0.15f + lf, 0.25f, 0.38f, 0.4f + lf, lg, lg, light, lt);
                 break;
             }
             case Mob.DOG: {
@@ -1153,11 +1163,14 @@ public final class Renderer {
             }
             case Mob.VILLAGER: {
                 int b = Tex.VILLAGER_BODY;
-                int[] robes = {Tex.C_GREEN, Tex.C_BLACK, Tex.C_BLUE, Tex.WOOL0 + 2, Tex.WOOL0 + 6, Tex.WOOL0};
-                int robe = robes[Math.max(0, Math.min(robes.length - 1, m.job))];
+                // tunica marrom para todos; a profissao aparece no avental da frente
+                int[] aprons = {Tex.C_GREEN, Tex.C_BLACK, Tex.C_BLUE, Tex.WOOL0 + 2, Tex.WOOL0 + 6, Tex.WOOL0};
+                int apron = aprons[Math.max(0, Math.min(aprons.length - 1, m.job))];
+                int robe = Tex.VILLAGER_ROBE, pants = Tex.VILLAGER_PANTS;
                 if (m.sleeping) {
                     // deitado, de barriga para cima
                     n = mbox(n, ox, oy, oz, y, -0.26f, 0.05f, -0.35f, 0.26f, 0.37f, 0.5f, robe, robe, light, lt);
+                    n = mbox(n, ox, oy, oz, y, -0.18f, 0.37f, -0.2f, 0.18f, 0.385f, 0.3f, apron, apron, light, lt);
                     n = mbox(n, ox, oy, oz, y, -0.25f, 0.05f, -0.86f, 0.25f, 0.5f, -0.36f, Tex.VILLAGER_HEAD, Tex.VILLAGER_FACE, light, lt);
                     n = mbox(n, ox, oy, oz, y, -0.22f, 0.05f, 0.5f, 0.22f, 0.3f, 1.05f, b, b, light, lt);
                     break;
@@ -1170,13 +1183,18 @@ public final class Renderer {
                 } else if (m.job == 5) {
                     n = mbox(n, ox, oy, oz, y, -0.28f, 1.38f, -0.18f, 0.28f, 1.5f, 0.18f, Tex.WOOL0 + 7, Tex.WOOL0 + 7, light, lt);
                 }
-                n = mbox(n, ox, oy, oz, y, -0.26f, 0.6f, -0.16f, 0.26f, 1.45f, 0.16f, robe, robe, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.26f, 0.5f, -0.16f, 0.26f, 1.45f, 0.16f, robe, robe, light, lt);
+                // avental com a cor da profissao
+                n = mbox(n, ox, oy, oz, y, -0.18f, 0.52f, -0.175f, 0.18f, 0.98f, -0.16f, apron, apron, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.25f, 1.45f, -0.25f, 0.25f, 1.98f, 0.25f, Tex.VILLAGER_HEAD, Tex.VILLAGER_FACE, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.05f, 1.55f, -0.34f, 0.05f, 1.75f, -0.25f, Tex.VILLAGER_NOSE, Tex.VILLAGER_NOSE, light, lt);
-                // bracos cruzados
-                n = mbox(n, ox, oy, oz, y, -0.3f, 1.0f, -0.3f, 0.3f, 1.2f, -0.12f, b, b, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.18f, 0f, -0.08f + leg, -0.04f, 0.6f, 0.08f + leg, b, b, light, lt);
-                n = mbox(n, ox, oy, oz, y, 0.04f, 0f, -0.08f - leg, 0.18f, 0.6f, 0.08f - leg, b, b, light, lt);
+                // bracos cruzados: ombros descendo para a frente, mangas juntas e as maos no meio
+                n = mbox(n, ox, oy, oz, y, -0.36f, 1.08f, -0.2f, -0.26f, 1.44f, 0.04f, robe, robe, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.26f, 1.08f, -0.2f, 0.36f, 1.44f, 0.04f, robe, robe, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.36f, 0.98f, -0.36f, 0.36f, 1.18f, -0.16f, robe, robe, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.12f, 1.0f, -0.38f, 0.12f, 1.16f, -0.35f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.18f, 0f, -0.08f + leg, -0.04f, 0.5f, 0.08f + leg, pants, pants, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.04f, 0f, -0.08f - leg, 0.18f, 0.5f, 0.08f - leg, pants, pants, light, lt);
                 break;
             }
             case Mob.MINECART: {
@@ -1671,7 +1689,7 @@ public final class Renderer {
                 float speed = snow ? 1.5f : 9f;
                 double off = ((clock * speed + r * 10) % 1.5);
                 for (double yy = y1 - off; yy > y0; yy -= 1.5) {
-                    n = ensureDyn(n, 4 * Mesher.FLOATS);
+                    n = ensureDyn(n, 8 * Mesher.FLOATS);
                     n = Mesher.particle(dyn, n, x + 0.5 - cx + (r - 0.5) * 0.6, yy - cy, z + 0.5 - cz + (r - 0.5) * 0.6,
                             g.p.yaw, 1.2f, snow ? Tex.SNOWFLAKE : Tex.RAIN, 0, 0, true, 0.9f, 15 * 16);
                 }
@@ -1682,7 +1700,13 @@ public final class Renderer {
     /** Boneco do outro jogador (tela dividida). */
     private int playerMesh(Game g, int j, int n, double cx, double cy, double cz) {
         Entity e = g.playerEntity(j);
-        if (g.playerDead(j)) return n;
+        float dying = 0;
+        if (g.playerDead(j)) {
+            float dt = g.playerDeathTime(j);
+            if (dt >= Ui.DEATH_ANIM) return n;
+            dying = Math.min(1f, dt / 0.55f);
+            dying = dying * dying * (3 - 2 * dying);
+        }
         double ox = e.x - cx, oy = e.y - cy - (e.sneaking ? 0.18 : 0), oz = e.z - cz;
         float lt = lightAt(g, e.x, e.y + 1.2, e.z);
         float speed = (float) Math.sqrt(e.vx * e.vx + e.vz * e.vz);
@@ -1690,7 +1714,21 @@ public final class Renderer {
         float leg = speed > 0.3f ? (float) Math.sin(walk[j] * 2.2f) * 0.12f : 0;
         float arm = leg * 0.8f;
         if (j == g.cur && g.swingT < 0.3f) arm = (float) Math.sin(g.swingT / 0.3f * Math.PI) * 0.25f;
-        n = Skins.mesh(dyn, n, ox, oy, oz, e.yaw, looks[j], j, leg, arm, lt);
+        int start = n;
+        n = Skins.mesh(dyn, n, ox, oy, oz, e.yaw, looks[j], j, dying > 0 ? 0 : leg, dying > 0 ? 0 : arm, lt);
+        if (dying > 0) {
+            // tomba para o lado: gira em volta do eixo frente-tras, apoiado no pe
+            double a = dying * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
+            double rxv = Math.cos(e.yaw), rzv = -Math.sin(e.yaw); // direita do boneco
+            for (int k = start; k < n; k += Mesher.FLOATS) {
+                double px = dyn[k] - ox, py = dyn[k + 1] - oy, pz = dyn[k + 2] - oz;
+                double side = px * rxv + pz * rzv;
+                double ns = side * ca + py * sa, ny = -side * sa + py * ca;
+                dyn[k] = (float) (ox + px + (ns - side) * rxv);
+                dyn[k + 1] = (float) (oy + ny + 0.15 * dying);
+                dyn[k + 2] = (float) (oz + pz + (ns - side) * rzv);
+            }
+        }
         return n;
     }
 

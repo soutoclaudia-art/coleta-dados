@@ -588,6 +588,11 @@ public final class Mesher {
         n = vtx(a, n, x - rx, y + h, z - rz, u0, v0, sh, lt);
         n = vtx(a, n, x + rx, y + h, z + rz, u1, v0, sh, lt);
         n = vtx(a, n, x + rx, y - h, z + rz, u1, v1, sh, lt);
+        // o mesmo quadrado ao contrario: visivel de qualquer lado (as faces de tras sao descartadas)
+        n = vtx(a, n, x + rx, y - h, z + rz, u1, v1, sh, lt);
+        n = vtx(a, n, x + rx, y + h, z + rz, u1, v0, sh, lt);
+        n = vtx(a, n, x - rx, y + h, z - rz, u0, v0, sh, lt);
+        n = vtx(a, n, x - rx, y - h, z - rz, u0, v1, sh, lt);
         return n;
     }
 

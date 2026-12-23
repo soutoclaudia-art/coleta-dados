@@ -96,7 +96,7 @@ public final class Tex {
     /** 3.5: Abismo de Brasa. */
     public static final int EMBERSTONE = 464, ASH = 465, BASALT_SIDE = 466, BASALT_TOP = 467, EMBER_ORE = 468,
             GLOW_CRYSTAL = 469, RUNESTONE = 470, PORTAL = 471, I_EMBER = 472, I_IGNITER = 473, IMP_SKIN = 474,
-            IMP_FACE = 475, GOLEM_SKIN = 476, GOLEM_FACE = 477;
+            IMP_FACE = 475, GOLEM_SKIN = 476, GOLEM_FACE = 477, HEART_DARK = 478, VILLAGER_ROBE = 479, VILLAGER_PANTS = 480;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1534,6 +1534,46 @@ public final class Tex {
     }
 
     private void generate35() {
+        // coracao escuro que sai da criatura a cada golpe
+        heart(HEART_DARK, rgb(130, 18, 28), 16);
+        // tunica marrom dos moradores (tecido com trama) e calca mais escura
+        noise(VILLAGER_ROBE, rgb(118, 82, 52), 0.08f);
+        for (int y = 0; y < 16; y += 3) for (int x = 0; x < 16; x++) set(VILLAGER_ROBE, x, y, shade(get(VILLAGER_ROBE, x, y), 0.88f));
+        for (int x = 0; x < 16; x += 4) for (int y = 0; y < 16; y++) set(VILLAGER_ROBE, x, y, shade(get(VILLAGER_ROBE, x, y), 0.92f));
+        noise(VILLAGER_PANTS, rgb(78, 54, 36), 0.07f);
+        // Estourao 3.5.1: criatura de musgo verde, coberta de folhinhas sobrepostas (escamas)
+        int moss = rgb(74, 150, 58);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) {
+                int cx = ((x + (y / 4 % 2) * 2) % 4), cy = y % 4;
+                float f = 0.86f + rnd.nextFloat() * 0.16f;
+                if (cy == 3) f *= 0.72f;            // sombra embaixo de cada folhinha
+                else if (cy == 0 && cx == 1) f *= 1.18f; // brilho na ponta
+                if (cx == 0 && cy < 3) f *= 0.86f;  // nervura
+                set(BOOMER_BODY, x, y, shade(moss, f));
+            }
+        copy(BOOMER_BODY, BOOMER_FACE);
+        // rosto proprio: dois olhos redondos ambar com pupila e boquinha em "o"
+        int eyeD = rgb(22, 36, 18), amber = rgb(255, 196, 40), pupil = rgb(30, 20, 8);
+        for (int k = 0; k < 2; k++) {
+            int ex = k == 0 ? 2 : 9;
+            for (int y = 3; y <= 7; y++)
+                for (int x = ex; x <= ex + 4; x++) {
+                    int dx = x - ex - 2, dy = y - 5;
+                    if (dx * dx + dy * dy <= 5) set(BOOMER_FACE, x, y, eyeD);
+                    if (dx * dx + dy * dy <= 2) set(BOOMER_FACE, x, y, amber);
+                }
+            set(BOOMER_FACE, ex + 2, 5, pupil);
+            set(BOOMER_FACE, ex + 2, 6, pupil);
+            set(BOOMER_FACE, ex + 1, 4, rgb(255, 245, 200));
+        }
+        for (int y = 10; y <= 12; y++) for (int x = 7; x <= 8; x++) set(BOOMER_FACE, x, y, eyeD);
+        set(BOOMER_FACE, 6, 11, eyeD);
+        set(BOOMER_FACE, 9, 11, eyeD);
+        // pernas: mesmo musgo, mais escuro, com raizinhas na ponta
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+                set(BOOMER_LEG, x, y, shade(get(BOOMER_BODY, x, y), y > 12 ? 0.55f : 0.8f));
         // rocha de brasa: vermelho escuro com veios mais claros
         noise(EMBERSTONE, rgb(120, 38, 30), 0.14f);
         for (int k = 0; k < 7; k++) {

@@ -41,7 +41,8 @@ public final class World {
     }
 
     public int get(int x, int y, int z) {
-        if (y < 0) return Blocks.BEDROCK;
+        // abaixo do mundo e vazio: quem cair num buraco na rocha-mae cai e volta ao inicio
+        if (y < 0) return Blocks.AIR;
         if (y >= Chunk.H) return Blocks.AIR;
         Chunk c = map.get(Chunk.key(x >> 4, z >> 4));
         if (c == null) return Blocks.AIR;

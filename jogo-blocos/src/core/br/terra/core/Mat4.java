@@ -24,6 +24,12 @@ public final class Mat4 {
         m[0] = c; m[2] = -s; m[8] = s; m[10] = c;
     }
 
+    public static void rotZ(float[] m, float a) {
+        identity(m);
+        float c = (float) Math.cos(a), s = (float) Math.sin(a);
+        m[0] = c; m[1] = s; m[4] = -s; m[5] = c;
+    }
+
     public static void identity(float[] m) {
         for (int i = 0; i < 16; i++) m[i] = (i % 5 == 0) ? 1 : 0;
     }
