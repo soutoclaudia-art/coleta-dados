@@ -1043,6 +1043,7 @@ public final class Game {
             case Blocks.SNOW_GRASS: return Blocks.DIRT;
             case Blocks.SWAMP_GRASS: return Blocks.DIRT;
             case Blocks.DRY_GRASS: return Blocks.DIRT;
+            case Blocks.MUSH_CAP: return rnd.nextFloat() < 0.45f ? Items.MUSHROOM : 0;
             case Blocks.ICE: return 0;
             case Blocks.FIRE: return 0;
             case Blocks.PISTON_HEAD: return 0;
@@ -3002,6 +3003,7 @@ public final class Game {
             case Mob.CAPY: case Mob.CHICKEN: case Mob.SHEEP: case Mob.COW: case Mob.PIG: case Mob.HORSE:
             case Mob.DONKEY: case Mob.GOAT: case Mob.LLAMA: case Mob.RABBIT: case Mob.TURTLE: case Mob.PANDA:
             case Mob.FROG: case Mob.ARMADILLO: case Mob.CAMEL:
+            case Mob.GIRAFFE: case Mob.ELEPHANT: case Mob.SHROOMLING:
                 return true;
             default:
                 return false;
@@ -3019,6 +3021,8 @@ public final class Game {
             case Mob.FROG: return Items.SEEDS;
             case Mob.ARMADILLO: return Items.STRING;
             case Mob.CAMEL: return Blocks.CACTUS;
+            case Mob.GIRAFFE: return Items.APPLE;
+            case Mob.SHROOMLING: return Items.MUSHROOM;
             default: return Items.WHEAT_ITEM;
         }
     }
@@ -3032,7 +3036,7 @@ public final class Game {
             case Mob.DOG: return Audio.DOG;
             case Mob.SHEEP: case Mob.GOAT: return Audio.SHEEP;
             case Mob.BOSS: return Audio.BOSS;
-            case Mob.COW: return Audio.COW;
+            case Mob.COW: case Mob.ELEPHANT: return Audio.COW;
             case Mob.PIG: return Audio.PIG;
             case Mob.HORSE: case Mob.LLAMA: case Mob.DONKEY: case Mob.CAMEL: return Audio.HORSE;
             case Mob.WOLF: case Mob.POLAR: return Audio.DOG;
@@ -4108,7 +4112,8 @@ public final class Game {
                     if (m.type == Mob.PANDA) m.sitting = !m.walking && rnd.nextFloat() < 0.6f;
                 }
                 if (m.type == Mob.PANDA && m.sitting) m.walking = false;
-                speed = m.type == Mob.PANDA ? 0.7f : m.type == Mob.CAMEL ? 1.0f : m.type == Mob.POLAR ? 1.2f
+                speed = m.type == Mob.PANDA ? 0.7f : m.type == Mob.CAMEL ? 1.0f : m.type == Mob.ELEPHANT ? 0.85f
+                        : m.type == Mob.GIRAFFE ? 1.3f : m.type == Mob.SHROOMLING ? 1.0f : m.type == Mob.POLAR ? 1.2f
                         : m.type == Mob.DONKEY ? 1.2f : m.type == Mob.ARMADILLO ? 1.0f : m.type == Mob.FROG ? 1.4f
                         : m.type == Mob.CAPY ? 1.3f : m.type == Mob.CHICKEN ? 1.1f : m.type == Mob.VILLAGER ? 0.9f
                         : m.type == Mob.SHEEP || m.type == Mob.COW || m.type == Mob.PIG ? 1.1f
@@ -4238,6 +4243,18 @@ public final class Game {
                             break;
                         case Mob.ARMADILLO:
                             if (rnd.nextFloat() < 0.6f) spawnDrop(Items.LEATHER, 1, 0, m.x, m.y + 0.3, m.z);
+                            addXp(1);
+                            break;
+                        case Mob.GIRAFFE:
+                            if (!m.baby) spawnDrop(Items.LEATHER, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.8, m.z);
+                            addXp(2);
+                            break;
+                        case Mob.ELEPHANT:
+                            if (!m.baby) spawnDrop(Items.LEATHER, 2 + rnd.nextInt(2), 0, m.x, m.y + 0.8, m.z);
+                            addXp(3);
+                            break;
+                        case Mob.SHROOMLING:
+                            spawnDrop(Items.MUSHROOM, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.3, m.z);
                             addXp(1);
                             break;
                         case Mob.CAVE_SPIDER:
@@ -4373,6 +4390,9 @@ public final class Game {
                     : r < 0.82f ? Mob.LLAMA : Mob.POLAR;
             else if (bio == WorldGen.DESERT) t = r < 0.4f ? Mob.RABBIT : r < 0.58f ? Mob.LLAMA : r < 0.8f ? Mob.CAMEL : Mob.ARMADILLO;
             else if (bio == WorldGen.SWAMP) t = r < 0.3f ? Mob.PIG : r < 0.55f ? Mob.CAPY : r < 0.7f ? Mob.COW : Mob.FROG;
+            else if (bio == WorldGen.SAVANNA) t = r < 0.3f ? Mob.GIRAFFE : r < 0.52f ? Mob.ELEPHANT : r < 0.7f ? Mob.HORSE
+                    : r < 0.85f ? Mob.ARMADILLO : Mob.RABBIT;
+            else if (bio == WorldGen.MUSHROOM) t = r < 0.75f ? Mob.SHROOMLING : Mob.COW;
             else t = r < 0.15f ? Mob.CAPY : r < 0.27f ? Mob.CHICKEN : r < 0.39f ? Mob.SHEEP : r < 0.52f ? Mob.COW
                     : r < 0.64f ? Mob.PIG : r < 0.73f ? Mob.HORSE : r < 0.79f ? Mob.DONKEY : r < 0.86f ? Mob.RABBIT
                     : r < 0.91f ? Mob.TURTLE : r < 0.95f ? Mob.PANDA : Mob.ARMADILLO;
@@ -4538,7 +4558,7 @@ public final class Game {
             int top = world.top(x, z);
             if (top < 0) continue;
             int b = world.get(x, top, z);
-            if (b != Blocks.FLOWER_RED && b != Blocks.FLOWER_YELLOW && b != Blocks.FLOWER_BLUE) continue;
+            if (b != Blocks.FLOWER_RED && b != Blocks.FLOWER_YELLOW && b != Blocks.FLOWER_BLUE && b != Blocks.DAISY) continue;
             Mob m = new Mob(Mob.BEE, x + 0.5, top + 1.2, z + 0.5);
             m.homeX = m.x;
             m.homeY = m.y;

@@ -97,7 +97,9 @@ public final class Tex {
     public static final int EMBERSTONE = 464, ASH = 465, BASALT_SIDE = 466, BASALT_TOP = 467, EMBER_ORE = 468,
             GLOW_CRYSTAL = 469, RUNESTONE = 470, PORTAL = 471, I_EMBER = 472, I_IGNITER = 473, IMP_SKIN = 474,
             IMP_FACE = 475, GOLEM_SKIN = 476, GOLEM_FACE = 477, HEART_DARK = 478, VILLAGER_ROBE = 479, VILLAGER_PANTS = 480, BED_HEAD = 481,
-            BIRCH_SIDE = 482, DRY_TOP = 483, DRY_SIDE = 484, MUSH_STEM = 485, MUSH_CAP = 486;
+            BIRCH_SIDE = 482, DRY_TOP = 483, DRY_SIDE = 484, MUSH_STEM = 485, MUSH_CAP = 486,
+            DAISY = 487, I_MUSHROOM = 488, GIRAFFE_FUR = 489, GIRAFFE_FACE = 490, ELEPHANT_SKIN = 491,
+            ELEPHANT_FACE = 492, SHROOM_FACE = 493;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1564,6 +1566,38 @@ public final class Tex {
             for (int y = cy0; y < cy0 + 3; y++) for (int x = cx0; x < cx0 + 3; x++)
                 if (!((x == cx0 || x == cx0 + 2) && (y == cy0 || y == cy0 + 2))) set(MUSH_CAP, x, y, rgb(238, 232, 220));
         }
+        // 3.5.4: margarida (petalas brancas, miolo amarelo)
+        flower(DAISY, rgb(246, 246, 240));
+        disc(DAISY, 8, 5.5f, 1.2f, 1.2f, rgb(240, 200, 40), 0.05f);
+        // cogumelo (item): chapeu vermelho com pintas e talo bege
+        clear(I_MUSHROOM);
+        rect(I_MUSHROOM, 7, 8, 9, 14, rgb(226, 216, 190), 0.04f);
+        disc(I_MUSHROOM, 8, 7, 5.5f, 3.5f, rgb(200, 44, 40), 0.06f);
+        set(I_MUSHROOM, 6, 6, rgb(240, 236, 226)); set(I_MUSHROOM, 9, 5, rgb(240, 236, 226)); set(I_MUSHROOM, 11, 7, rgb(240, 236, 226));
+        // girafa: pelo creme com manchas marrons
+        noise(GIRAFFE_FUR, rgb(232, 196, 120), 0.05f);
+        for (int k = 0; k < 7; k++) {
+            int cx0 = rnd.nextInt(14), cy0 = rnd.nextInt(14), sz = 2 + rnd.nextInt(2);
+            for (int y = cy0; y < Math.min(16, cy0 + sz + 1); y++) for (int x = cx0; x < Math.min(16, cx0 + sz + 1); x++)
+                set(GIRAFFE_FUR, x, y, shade(rgb(150, 92, 40), 0.9f + rnd.nextFloat() * 0.15f));
+        }
+        noise(GIRAFFE_FACE, rgb(232, 196, 120), 0.04f);
+        eye3(GIRAFFE_FACE, 2, 4, rgb(30, 20, 15), true); eye3(GIRAFFE_FACE, 11, 4, rgb(30, 20, 15), false);
+        rect(GIRAFFE_FACE, 4, 10, 11, 15, rgb(200, 160, 100), 0.04f);
+        set(GIRAFFE_FACE, 5, 12, rgb(80, 50, 30)); set(GIRAFFE_FACE, 10, 12, rgb(80, 50, 30));
+        // elefante: pele cinza enrugada
+        noise(ELEPHANT_SKIN, rgb(132, 132, 140), 0.06f);
+        for (int y = 2; y < 16; y += 4) for (int x = 0; x < 16; x++) if (rnd.nextFloat() < 0.6f) set(ELEPHANT_SKIN, x, y, shade(get(ELEPHANT_SKIN, x, y), 0.82f));
+        copy(ELEPHANT_SKIN, ELEPHANT_FACE);
+        eye3(ELEPHANT_FACE, 2, 5, rgb(30, 25, 25), true); eye3(ELEPHANT_FACE, 11, 5, rgb(30, 25, 25), false);
+        rect(ELEPHANT_FACE, 6, 9, 9, 15, rgb(118, 118, 126), 0.04f);
+        // cogumelinho: rosto no talo, olhos grandes e sorriso
+        noise(SHROOM_FACE, rgb(232, 222, 196), 0.04f);
+        rect(SHROOM_FACE, 3, 5, 5, 8, rgb(30, 25, 25), 0); rect(SHROOM_FACE, 10, 5, 12, 8, rgb(30, 25, 25), 0);
+        set(SHROOM_FACE, 3, 5, rgb(255, 255, 255)); set(SHROOM_FACE, 10, 5, rgb(255, 255, 255));
+        for (int x = 6; x <= 9; x++) set(SHROOM_FACE, x, 11, rgb(120, 70, 60));
+        set(SHROOM_FACE, 5, 10, rgb(120, 70, 60)); set(SHROOM_FACE, 10, 10, rgb(120, 70, 60));
+        rect(SHROOM_FACE, 2, 9, 3, 10, rgb(240, 160, 150), 0); rect(SHROOM_FACE, 12, 9, 13, 10, rgb(240, 160, 150), 0);
         // cama 3.5.2: metade do pe so cobertor vermelho; cabeceira com travesseiro branco
         for (int y = 0; y < 16; y++)
             for (int x = 0; x < 16; x++) {

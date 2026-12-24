@@ -259,6 +259,16 @@ public final class WorldGen {
                     continue;
                 }
                 if (g != Blocks.GRASS) continue;
+                int fb = biome(wx, wz);
+                if (fb == BIRCH && r < 0.05) {
+                    // bosque de betulas: tapete de margaridas
+                    c.set(lx, h + 1, lz, r < 0.035 ? Blocks.DAISY : Blocks.FLOWER_BLUE);
+                    continue;
+                }
+                if (fb == MUSHROOM && r < 0.04) {
+                    c.set(lx, h + 1, lz, Blocks.TALL_GRASS);
+                    continue;
+                }
                 if (r < 0.006) c.set(lx, h + 1, lz, Blocks.FLOWER_RED);
                 else if (r < 0.012) c.set(lx, h + 1, lz, Blocks.FLOWER_YELLOW);
                 else if (r < 0.016) c.set(lx, h + 1, lz, Blocks.FLOWER_BLUE);

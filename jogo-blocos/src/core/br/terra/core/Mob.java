@@ -7,7 +7,8 @@ public final class Mob extends Entity {
             COW = 10, PIG = 11, HORSE = 12, CAT = 13, FOX = 14, RABBIT = 15, GOAT = 16, LLAMA = 17,
             TURTLE = 18, BEE = 19, FISH = 20, SQUID = 21, SPIDER = 22, FROST = 23, DROWNED = 24, MINECART = 25,
             WOLF = 26, POLAR = 27, PANDA = 28, PARROT = 29, DOLPHIN = 30, FROG = 31, ARMADILLO = 32, CAMEL = 33,
-            DONKEY = 34, BAT = 35, CAVE_SPIDER = 36, IMP = 37, GOLEM = 38;
+            DONKEY = 34, BAT = 35, CAVE_SPIDER = 36, IMP = 37, GOLEM = 38,
+            GIRAFFE = 39, ELEPHANT = 40, SHROOMLING = 41;
     /** 3.2: monstro com armadura (0 nenhuma, 1 cobre, 2 ferro): leva menos dano e larga itens melhores. */
     public int armor;
     /** Tatu enrolado (leva pouco dano). */
@@ -165,6 +166,15 @@ public final class Mob extends Entity {
             case GOLEM:
                 w = 1.1f; h = 2.4f; health = maxHealth = 40;
                 break;
+            case GIRAFFE:
+                w = 1.0f; h = 3.3f; health = maxHealth = 24;
+                break;
+            case ELEPHANT:
+                w = 1.8f; h = 2.4f; health = maxHealth = 44;
+                break;
+            case SHROOMLING:
+                w = 0.55f; h = 0.75f; health = maxHealth = 8;
+                break;
             default:
                 w = 0.6f; h = 1.9f; health = maxHealth = type == ARCHER ? 14 : 16;
         }
@@ -194,7 +204,8 @@ public final class Mob extends Entity {
     public boolean animal() {
         return type == CAPY || type == CHICKEN || type == SHEEP || type == COW || type == PIG || type == HORSE
                 || type == RABBIT || type == GOAT || type == LLAMA || type == TURTLE || type == POLAR || type == PANDA
-                || type == FROG || type == ARMADILLO || type == CAMEL || type == DONKEY;
+                || type == FROG || type == ARMADILLO || type == CAMEL || type == DONKEY
+                || type == GIRAFFE || type == ELEPHANT || type == SHROOMLING;
     }
 
     /** Nao some quando o jogador se afasta (barco, cachorro domado, morador). */

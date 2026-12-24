@@ -1581,6 +1581,40 @@ public final class Renderer {
                 n = legs4(n, ox, oy, oz, y, 0.4f, 0.1f, -0.75f, 0.75f, 1.1f, f, leg * 1.3f, light, lt);
                 break;
             }
+            case Mob.GIRAFFE: {
+                int f = Tex.GIRAFFE_FUR;
+                n = mbox(n, ox, oy, oz, y, -0.34f, 1.3f, -0.6f, 0.34f, 1.95f, 0.6f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.13f, 1.75f, -0.78f, 0.13f, 3.0f, -0.46f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.15f, 2.86f, -1.12f, 0.15f, 3.22f, -0.56f, f, Tex.GIRAFFE_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.11f, 3.22f, -0.7f, -0.05f, 3.38f, -0.64f, Tex.ARMA_SHELL, Tex.ARMA_SHELL, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.05f, 3.22f, -0.7f, 0.11f, 3.38f, -0.64f, Tex.ARMA_SHELL, Tex.ARMA_SHELL, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.03f, 1.2f, 0.58f, 0.03f, 1.75f, 0.64f, f, f, light, lt);
+                n = legs4(n, ox, oy, oz, y, 0.25f, 0.08f, -0.5f, 0.5f, 1.3f, f, leg * 1.2f, light, lt);
+                break;
+            }
+            case Mob.ELEPHANT: {
+                int f = Tex.ELEPHANT_SKIN;
+                n = mbox(n, ox, oy, oz, y, -0.7f, 0.85f, -0.85f, 0.7f, 2.0f, 0.85f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.45f, 1.35f, -1.3f, 0.45f, 2.2f, -0.8f, f, Tex.ELEPHANT_FACE, light, lt);
+                // orelhas grandes e achatadas
+                n = mbox(n, ox, oy, oz, y, -0.82f, 1.35f, -1.02f, -0.45f, 2.15f, -0.94f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.45f, 1.35f, -1.02f, 0.82f, 2.15f, -0.94f, f, f, light, lt);
+                // tromba e presas
+                n = mbox(n, ox, oy, oz, y, -0.1f, 0.55f, -1.44f, 0.1f, 1.5f, -1.28f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.28f, 1.2f, -1.5f, -0.2f, 1.3f, -1.25f, Tex.C_WHITE, Tex.C_WHITE, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.2f, 1.2f, -1.5f, 0.28f, 1.3f, -1.25f, Tex.C_WHITE, Tex.C_WHITE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.04f, 1.2f, 0.83f, 0.04f, 1.8f, 0.9f, f, f, light, lt);
+                n = legs4(n, ox, oy, oz, y, 0.45f, 0.2f, -0.6f, 0.6f, 0.85f, f, leg * 0.8f, light, lt);
+                break;
+            }
+            case Mob.SHROOMLING: {
+                int st = Tex.MUSH_STEM;
+                n = mbox(n, ox, oy, oz, y, -0.16f, 0.12f, -0.16f, 0.16f, 0.48f, 0.16f, st, Tex.SHROOM_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.32f, 0.46f, -0.32f, 0.32f, 0.72f, 0.32f, Tex.MUSH_CAP, Tex.MUSH_CAP, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.22f, 0.72f, -0.22f, 0.22f, 0.78f, 0.22f, Tex.MUSH_CAP, Tex.MUSH_CAP, light, lt);
+                n = legs4(n, ox, oy, oz, y, 0.09f, 0.05f, -0.06f, 0.06f, 0.12f, st, leg * 1.6f, light, lt);
+                break;
+            }
             case Mob.DONKEY: {
                 int f = Tex.DONKEY_FUR;
                 n = mbox(n, ox, oy, oz, y, -0.28f, 0.65f, -0.55f, 0.28f, 1.15f, 0.55f, f, f, light, lt);

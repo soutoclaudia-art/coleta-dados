@@ -374,6 +374,7 @@ public final class Ui {
 
     public void setDistance(int idx) {
         distIdx = Math.max(0, Math.min(DIST.length - 1, idx));
+        autoDrop = 0;
         renderer.radius = DIST[distIdx];
     }
 
@@ -428,6 +429,7 @@ public final class Ui {
                 else if (k.equals("musica")) musicOn = v.equals("1");
                 else if (k.equals("sons")) soundsOn = v.equals("1");
                 else if (k.equals("minimapa")) minimapOn = v.equals("1");
+                else if (k.equals("distauto")) autoDist = v.equals("1");
                 else if (k.equals("placar")) hudIdx = Math.max(0, Math.min(HUD_SCALE.length - 1, Integer.parseInt(v)));
                 else if (k.equals("balanco")) Renderer.bobOn = v.equals("1");
                 else if (k.equals("contraste")) { TexHi.contrast = v.equals("1"); if (TexHi.contrast) renderer.rebuildAtlas(); }
@@ -456,6 +458,7 @@ public final class Ui {
             w.write("musica=" + (musicOn ? 1 : 0) + "\n");
             w.write("sons=" + (soundsOn ? 1 : 0) + "\n");
             w.write("minimapa=" + (minimapOn ? 1 : 0) + "\n");
+            w.write("distauto=" + (autoDist ? 1 : 0) + "\n");
             w.write("placar=" + hudIdx + "\n");
             w.write("balanco=" + (Renderer.bobOn ? 1 : 0) + "\n");
             w.write("contraste=" + (TexHi.contrast ? 1 : 0) + "\n");
@@ -1057,7 +1060,8 @@ public final class Ui {
                     "Balanço da mão: " + (Renderer.bobOn ? "ligado" : "desligado"),
                     "Minérios: " + (TexHi.contrast ? "alto contraste" : "normais"),
                     "Dificuldade: " + (game == null ? "Normal" : Game.DIFF_NAMES[game.difficulty]),
-                    "Dano entre jogadores: " + (game == null || game.pvp ? "ligado" : "desligado"), "Voltar"};
+                    "Dano entre jogadores: " + (game == null || game.pvp ? "ligado" : "desligado"),
+                    "Distância automática: " + (autoDist ? "ligada" : "desligada"), "Voltar"};
             case DEAD: return new String[]{"Renascer"};
             case LIST: return listItems();
         }
@@ -1239,6 +1243,10 @@ public final class Ui {
             go(PLAY);
         } else if (s.equals("Mochila")) {
             openInv();
+        } else if (s.startsWith("Distância automática")) {
+            autoDist = !autoDist;
+            autoDrop = 0;
+            saveSettings();
         } else if (s.startsWith("Distância")) {
             setDistance((distIdx + 1) % DIST.length);
             saveSettings();
@@ -1833,7 +1841,8 @@ public final class Ui {
             case Blocks.SANDSTONE: return 0xFFD8C484;
             case Blocks.CLAY: return 0xFFA0A6B4;
             case Blocks.ICE: return 0xFF9CC8F0;
-            case Blocks.TALL_GRASS: case Blocks.FLOWER_RED: case Blocks.FLOWER_YELLOW: case Blocks.FLOWER_BLUE: return 0xFF5DA03A;
+            case Blocks.TALL_GRASS: case Blocks.FLOWER_RED: case Blocks.FLOWER_YELLOW: case Blocks.FLOWER_BLUE:
+            case Blocks.DAISY: return 0xFF5DA03A;
             case Blocks.FARMLAND: case Blocks.WHEAT: case Blocks.CARROTS: return 0xFF8A6A30;
             default: return Blocks.isWool(b) ? 0xFFD0D0D0 : 0xFF888890;
         }
@@ -2066,7 +2075,16 @@ public final class Ui {
     }
 
     // ================================================================ quadro
+    /** Dica de botoes do controle remoto: aparece ao entrar no jogo ou trocar entre andar/mirar e some. */
+    public static final float HINT_TIME = 8f;
+    public float hintT;
+    private boolean hintAim;
+
     public void tick(float dt) {
+        if (state != PLAY || aim != hintAim) {
+            hintT = 0;
+            hintAim = aim;
+        } else hintT += dt;
         if (coop()) {
             coopTick(dt);
             return;
@@ -2158,7 +2176,49 @@ public final class Ui {
     }
 
     /** Desenha o 3D: tela inteira, ou duas faixas (cima = jogador 1, baixo = jogador 2). */
+    /** 3.5.4: distancia de visao automatica (diminui sozinha se o aparelho ficar lento). */
+    public boolean autoDist = true;
+    public int autoDrop;
+    private long lastRender;
+    private float perfAcc;
+    private int perfN, perfGood;
+
+    /** Recebe a duracao media de um quadro e ajusta a distancia (separado para testar). */
+    public void perfSample(float avg) {
+        int base = DIST[distIdx];
+        if (avg > 1f / 24f && base - autoDrop > DIST[0]) {
+            autoDrop++;
+            perfGood = 0;
+            if (game != null) game.say("Distância de visão reduzida para manter o jogo fluido");
+        } else if (avg < 1f / 45f && autoDrop > 0) {
+            if (++perfGood >= 4) { // fluido por um tempo: devolve um nivel
+                autoDrop--;
+                perfGood = 0;
+            }
+        } else perfGood = 0;
+    }
+
+    private void autoDistance() {
+        long now = System.nanoTime();
+        if (lastRender != 0 && state == PLAY && game != null && autoDist) {
+            float ft = (now - lastRender) / 1e9f;
+            if (ft < 0.5f) { // ignora pausas longas (carregamento, menu do sistema)
+                perfAcc += ft;
+                perfN++;
+            }
+            if (perfN >= 90) {
+                perfSample(perfAcc / perfN);
+                perfAcc = 0;
+                perfN = 0;
+            }
+        }
+        lastRender = now;
+        if (!autoDist) autoDrop = 0;
+        renderer.radius = Math.max(DIST[0], DIST[distIdx] - autoDrop);
+    }
+
     public void render(int w, int h) {
+        autoDistance();
         if (state == CHAR) {
             renderer.frame(null, w, h, false);
             int pw = (int) (w * 0.4f), ph = (int) (h * 0.82f);
@@ -2454,14 +2514,15 @@ public final class Ui {
         }
         if (coop() && !g.parkour) partnerPointer(p, s, g);
         if (g.sleepFade > 0) p.rect(0, 0, W, H, ((int) (Math.min(1, g.sleepFade) * 235) << 24) | 0x000008);
-        if (state == PLAY && !gamepadMode && !touchMode) {
+        if (state == PLAY && !gamepadMode && !touchMode && hintT < HINT_TIME + 1f) {
+            float ha = Math.max(0f, Math.min(1f, HINT_TIME + 1f - hintT)); // some aos poucos
             String hint = g.parkour ? "▲▼ andar   ◀▶ virar   OK: pular   Voltar: menu"
                     : aim ? "Setas: mirar   OK: usar/colocar (segure: quebrar)   Voltar: andar"
                     : "▲▼ andar   ◀▶ virar   OK: mirar   Voltar: menu";
             // embaixo da faixa de informacoes do canto esquerdo (o canto direito e do minimapa)
             float hw = p.textWidth(hint, 18 * s) + 24 * s;
-            p.rect(24 * s, 60 * s, hw, 34 * s, 0x88000000);
-            p.text(hint, 36 * s, 83 * s, 18 * s, DIM, 0);
+            p.rect(24 * s, 60 * s, hw, 34 * s, ((int) (0x88 * ha) << 24));
+            p.text(hint, 36 * s, 83 * s, 18 * s, ((int) (((DIM >>> 24) & 255) * ha) << 24) | (DIM & 0xFFFFFF), 0);
         }
 
         if (g.messageTime > 0 && g.message.length() > 0 && state == PLAY) banner(p, s, g.message, H * 0.32f);

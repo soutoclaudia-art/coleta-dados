@@ -14,7 +14,7 @@ public final class Items {
             GLISTERING_MELON = 196, RABBIT_FOOT = 197, SUGAR = 198, BOTTLE = 199, BOTTLE_WATER = 200,
             POTION_HEAL = 201, POTION_NIGHT = 202, POTION_JUMP = 203, POTION_SPEED = 204,
             CLAY_BALL = 205, BRICK_ITEM = 206, SALMON_RAW = 207, SALMON_COOKED = 208, PUFFERFISH = 209,
-            EMBER_CRYSTAL = 210, IGNITER = 211;
+            EMBER_CRYSTAL = 210, IGNITER = 211, MUSHROOM = 212;
     /** 2.8: ferramentas de ouro GOLD_TOOL + tipo e armaduras GOLD_ARMOR + peca. */
     public static final int GOLD_TOOL = 181, GOLD_ARMOR = 185;
     /** 2.7: ferramentas de cobre COPPER_TOOL + tipo (0 picareta .. 3 pa) e armaduras COPPER_ARMOR + peca. */
@@ -24,7 +24,7 @@ public final class Items {
     /** Armaduras: ARMOR_BASE + material*4 + peca. Material: 0 couro, 1 ferro, 2 diamante. Peca: 0 capacete .. 3 botas. */
     public static final int ARMOR_BASE = 140;
     public static final int ARMOR_LAST = 151;
-    public static final int LAST = 211;
+    public static final int LAST = 212;
 
     public static boolean isPotion(int id) { return id >= POTION_HEAL && id <= POTION_SPEED; }
 
@@ -128,6 +128,7 @@ public final class Items {
             case CLOCK: return "Relógio";
             case MINECART: return "Vagonete";
             case CARROT: return "Cenoura";
+            case MUSHROOM: return "Cogumelo";
             case GOLDEN_CARROT: return "Cenoura dourada";
             case MELON_SLICE: return "Fatia de melancia";
             case MELON_SEEDS: return "Sementes de melancia";
@@ -228,6 +229,7 @@ public final class Items {
             case CLOCK: return Tex.I_CLOCK;
             case MINECART: return Tex.I_MINECART;
             case CARROT: return Tex.I_CARROT;
+            case MUSHROOM: return Tex.I_MUSHROOM;
             case GOLDEN_CARROT: return Tex.I_GOLDEN_CARROT;
             case MELON_SLICE: return Tex.I_MELON_SLICE;
             case MELON_SEEDS: return Tex.I_MELON_SEEDS;
@@ -322,6 +324,7 @@ public final class Items {
             case HONEY: return 6;
             case BUCKET_MILK: return 6;
             case CARROT: return 3;
+            case MUSHROOM: return 3;
             case GOLDEN_CARROT: return 8;
             case MELON_SLICE: return 2;
             case SALMON_RAW: return 2;

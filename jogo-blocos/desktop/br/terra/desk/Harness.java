@@ -1526,6 +1526,7 @@ public final class Harness {
             expect(left == 0, "quebrar uma metade tira a cama inteira");
         }
         tests352(g, px, ty, pz);
+        tests354(g, px, ty, pz);
         // morrer: primeiro tomba de lado, depois aparece a tela de renascer
         g.invulnTest(0);
         g.p.health = 1;
@@ -1618,6 +1619,62 @@ public final class Harness {
         for (int k = 0; k < 80 && g.eatTime > 0; k++) run(1);
         expect(slow && g.food > 8 && g.inv.count[0] == 1, "comer leva um instante e depois enche a fome");
     }
+
+    static void tests354(Game g, int px, int ty, int pz) throws Exception {
+        System.out.println("--- novidades 3.5.4 ---");
+        World w = g.world;
+        g.mobs.clear();
+        g.p.x = px + 0.5; g.p.z = pz + 0.5; g.p.y = ty;
+        for (int x = px - 4; x <= px + 4; x++) for (int z = pz; z <= pz + 9; z++) {
+            w.set(x, ty - 1, z, Blocks.GRASS);
+            for (int y = ty; y < ty + 5; y++) w.set(x, y, z, Blocks.AIR);
+        }
+        Mob gi = new Mob(Mob.GIRAFFE, px - 2.2, ty, pz + 6.5), el = new Mob(Mob.ELEPHANT, px + 2.5, ty, pz + 6.5),
+                sh = new Mob(Mob.SHROOMLING, px + 0.5, ty, pz + 3.2);
+        for (Mob m : new Mob[]{gi, el, sh}) { m.aiTimer = 99; m.walking = false; m.yaw = 0; g.mobs.add(m); }
+        g.time = Game.DAY_LENGTH * 0.3;
+        g.p.yaw = (float) Math.PI;
+        g.pitch = -0.12f;
+        run(3);
+        shot("96_savana_cogumelo");
+        expect(gi.animal() && el.animal() && sh.animal(), "girafa, elefante e cogumelinho são animais de criação");
+        // cogumelinho solta cogumelo; cogumelo e comida
+        sh.health = 0;
+        run(3);
+        int mush = 0;
+        for (Drop d : g.drops) if (d.item == Items.MUSHROOM) mush += d.count;
+        expect(mush >= 1 && Items.food(Items.MUSHROOM) > 0, "cogumelinho solta cogumelo comestível (" + mush + ")");
+        g.mobs.clear();
+        g.drops.clear();
+        // margaridas no bosque de betulas
+        int daisies = 0, birchCols = 0;
+        for (int z = -3000; z <= 3000 && daisies == 0; z += 64)
+            for (int x = -3000; x <= 3000 && daisies == 0; x += 64) {
+                if (w.gen.biome(x, z) != WorldGen.BIRCH) continue;
+                birchCols++;
+                Chunk c = new Chunk(x >> 4, z >> 4);
+                w.gen.generate(c);
+                for (int lz = 0; lz < 16; lz++) for (int lx = 0; lx < 16; lx++) for (int y = 1; y < Chunk.H; y++)
+                    if (c.get(lx, y, lz) == Blocks.DAISY) daisies++;
+            }
+        expect(daisies > 0, "margaridas no bosque de bétulas (" + daisies + ")");
+        // dica do controle remoto some
+        Ui u = ui;
+        u.hintT = 0;
+        run((int) (60 * (Ui.HINT_TIME + 1.5f)));
+        expect(u.hintT > Ui.HINT_TIME + 1f, "dica do controle remoto some depois de alguns segundos");
+        // distancia automatica: lento reduz, fluido devolve
+        int r0 = Renderer_radius();
+        u.perfSample(1 / 15f);
+        frame();
+        int r1 = Renderer_radius();
+        for (int k = 0; k < 4; k++) u.perfSample(1 / 60f);
+        frame();
+        int r2 = Renderer_radius();
+        expect(r1 == r0 - 1 && r2 == r0, "distância automática reduz quando lento e volta quando fluido (" + r0 + " " + r1 + " " + r2 + ")");
+    }
+
+    static int Renderer_radius() { return r.radius; }
 
     static void tests34(Game g) throws Exception {
         System.out.println("--- novidades 3.4 ---");
