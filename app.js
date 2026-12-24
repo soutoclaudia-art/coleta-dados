@@ -6,7 +6,7 @@ const CATS = {
   'cnh': 'Habilitação (CNH)', 'origem': 'Amarração: origem (0,0)', 'ref-a': 'Amarração: ponto A', 'ref-b': 'Amarração: ponto B', 'ponto': 'Amarração: ponto', 'galeria': 'Arquivo importado', 'doc-pessoal': 'Documento pessoal', 'pessoa': 'Foto da pessoa', 'consulta': 'Print de consulta', 'placa': 'Placa',
   'envolvido-outras': 'Outras fotos do envolvido', 'apreensao': 'Material apreendido', 'local': 'Fotos do local', 'senatran': 'Print da consulta SENATRAN', 'crlv': 'Documento do veículo (CRLV)', 'veiculo-outras': 'Outras fotos do veículo', 'mais-fotos': 'Fotos adicionais',
   'bicicleta': 'Bicicleta', 'animal': 'Animal (montaria)', 'pista-crescente': 'Pista sentido crescente', 'pista-decrescente': 'Pista sentido decrescente',
-  'outros': 'Outras fotos', 'foto': 'Foto (sequência, posição livre)', 'audio': 'Áudios', 'carro': 'Fotos dos carros', 'documento': 'Documentos'
+  'pdf': 'Documento PDF', 'pdf-pag': 'Página de PDF', 'outros': 'Outras fotos', 'foto': 'Foto (sequência, posição livre)', 'audio': 'Áudios', 'carro': 'Fotos dos carros', 'documento': 'Documentos'
 };
 const PESSOA = [['doc-pessoal', 'Documento'], ['pessoa', 'Foto']];
 const PESSOA_BOP = [['doc-pessoal', 'Documento'], ['pessoa', 'Foto'], ['consulta', 'Print consulta']];
@@ -198,7 +198,7 @@ async function atualizaBarra() {
 
 // versão nova do app: só recarrega na tela inicial e sem nada em andamento (câmera, áudio, envio, foto salvando)
 let pendeReload = false;
-function tentaReload() { if (pendeReload && !gravando && !sincronizando && !cs && !filaN && !ocAtual) location.reload(); }
+function tentaReload() { if (pendeReload && !gravando && !sincronizando && !cs && !filaN && !convertendo && !ocAtual) location.reload(); }
 async function telaHome() {
   ocAtual = null; limpaUrls(); gpsStop(); fix = null; try { localStorage.removeItem('ocAberta'); } catch (e) {}
   tentaReload();
@@ -214,9 +214,9 @@ async function telaHome() {
     const b = document.createElement('button'); b.className = 'oc';
     const t = document.createElement('b'); t.textContent = nomePasta(o);
     const s = document.createElement('small');
-    const pf = mine.filter(i => !i.enviado && i.mime.startsWith('image/')).length, pa = mine.filter(i => !i.enviado && !i.mime.startsWith('image/')).length;
+    const pf = mine.filter(i => !i.enviado && i.mime.startsWith('image/') && i.cat !== 'pdf-pag').length, pd = mine.filter(i => !i.enviado && i.cat === 'pdf').length, pg = mine.filter(i => !i.enviado && i.cat === 'pdf-pag').length, pa = pend - pf - pd - pg;
     const qt = (n, a, b) => `${n} ${n === 1 ? a : b}`;
-    s.textContent = `${qt(mine.length, 'item', 'itens')} · ` + (pend ? `a enviar: ${[pf ? qt(pf, 'foto', 'fotos') : '', pa ? qt(pa, 'áudio', 'áudios') : ''].filter(Boolean).join(' e ')}` : (o.pastaId ? 'tudo no Drive ✓' : 'vazio'));
+    s.textContent = `${qt(mine.length, 'item', 'itens')} · ` + (pend ? `a enviar: ${[pf ? qt(pf, 'foto', 'fotos') : '', pa ? qt(pa, 'áudio', 'áudios') : '', pd ? qt(pd, 'PDF', 'PDFs') : '', pg ? qt(pg, 'página de PDF', 'páginas de PDF') : ''].filter(Boolean).join(' e ')}` : (o.pastaId ? 'tudo no Drive ✓' : 'vazio'));
     b.append(t, s); b.onclick = () => { if (!b.dataset.arrastou) telaOc(o.id); }; arrastaParaExcluir(b, o.id); L.append(b);
   }
   atualizaBarra();
@@ -325,7 +325,8 @@ async function telaOc(id) {
   }
   document.querySelector('#gLocal [data-aud="0"] .cnt').textContent = `${gerais.filter(i => i.cat === 'audio').length} áudios`;
   const S = $('#secoes'); S.textContent = '';
-  if (gerais.length) S.append(miniaturas(gerais));
+  const midia = gerais.filter(i => !ehPdf(i)); if (midia.length) S.append(miniaturas(midia));
+  mostraPdfs(o, gerais.filter(ehPdf));
   if (gravando) { const b = document.querySelector(`[data-aud="${gravando.veic}"]`); b && b.classList.add('rec'); }
   atualizaBarra();
 }
@@ -749,6 +750,103 @@ $('#fGal').onchange = async e => {
   toast(`${fs.length} arquivo(s) importado(s)`); refaz(ocId);
 };
 
+/* ---------- PDFs recebidos (só no BOP) ---------- */
+// cada PDF fica inteiro (cat 'pdf') e também vira uma imagem por página (cat 'pdf-pag'), para sistemas que só aceitam foto.
+// Nomes: PDF1_nome.pdf e PDF1_nome_p01.jpg. A chave no banco não muda quando o nome muda.
+const ehPdf = i => i.cat === 'pdf' || i.cat === 'pdf-pag';
+const slugPdf = t => (t || '').replace(/[\u0000-\u001f\\/:*?"<>|]/g, '-').trim().replace(/\s+/g, '-').slice(0, 60);
+const basePdf = x => `PDF${x.n}_${slugPdf(x.titulo) || x.hora}`;
+const nomePag = (doc, p) => `${basePdf(doc)}_p${pad(p)}.jpg`;
+const paginasDe = (its, doc) => its.filter(i => i.cat === 'pdf-pag' && i.doc === doc.id).sort((a, b) => a.pag - b.pag);
+const mb = n => (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+async function sujaOc(ocId) { const o = await get('ocorrencias', ocId); if (!o) return; o.dadosSujos = true; await put('ocorrencias', o); }
+
+function mostraPdfs(o, its) {
+  $('#secPdf').classList.toggle('hide', tipoDe(o) !== 'bop');
+  const L = $('#pdfLista'); L.textContent = '';
+  for (const it of its.filter(i => i.cat === 'pdf').sort((a, b) => a.n - b.n)) {
+    const pags = paginasDe(its, it), tudo = it.enviado && pags.every(p => p.enviado);
+    const d = document.createElement('div'); d.className = 'pdfl' + (tudo && (it.feito || it.falhou) ? ' ok' : ''); d.dataset.id = it.id;
+    const i = document.createElement('input'); i.type = 'text'; i.value = it.titulo || ''; i.placeholder = 'Nome curto do documento'; i.setAttribute('aria-label', 'Nome do PDF'); i.autocomplete = 'off'; i.maxLength = 60;
+    i.onchange = () => renomeiaPdf(it.id, i.value);
+    const v = document.createElement('button'); v.type = 'button'; v.textContent = 'Ver'; v.onclick = async () => { const x = await get('itens', it.id); if (x) verItem(x); };
+    const s = document.createElement('small');
+    const est = it.falhou ? 'NÃO foi possível converter em imagem (PDF com senha ou com defeito); só o PDF vai ao Drive'
+      : !it.feito ? (it.limpo ? 'sem imagens' : `convertendo… ${pags.length}${it.paginas ? ' de ' + it.paginas : ''}`) : `${it.paginas} página${it.paginas > 1 ? 's' : ''}`;
+    s.textContent = `${est} · ${tudo ? 'No Drive ✓' : 'Falta enviar'}` + (it.limpo ? '' : ` · ${mb(it.blob.size)}`);
+    if (it.falhou) s.style.color = 'var(--bad)';
+    d.append(i, v, s); L.append(d);
+  }
+}
+async function renomeiaPdf(id, valor) {
+  const x = await get('itens', id); if (!x) return;
+  x.titulo = valor.trim(); x.nome = basePdf(x) + '.pdf'; if (x.driveId) x.renomearDrive = true; await put('itens', x);
+  for (const p of paginasDe(await itensDe(x.ocId), x)) { p.nome = nomePag(x, p.pag); if (p.driveId) p.renomearDrive = true; await put('itens', p); }
+  await sujaOc(x.ocId); atualizaBarra();
+}
+// conversão em fila, uma página por vez (celular com pouca memória); o que já foi gravado não é refeito
+let convertendo = 0, filaConv = Promise.resolve(), pdfjs = null;
+async function carregaPdfjs() {
+  if (!pdfjs) { pdfjs = await import('./vendor/pdfjs/pdf.min.js'); pdfjs.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.js'; }
+  return pdfjs;
+}
+function converte(id) { convertendo++; filaConv = filaConv.then(() => convertePdf(id)).catch(() => {}).then(() => { convertendo--; if (!convertendo) { tentaReload(); if (navigator.onLine) sincroniza(true); } }); }
+async function retomaConversoes() { for (const i of await all('itens')) if (i.cat === 'pdf' && !i.feito && !i.falhou && !i.limpo) converte(i.id); }
+async function atualizaPdfs(ocId) { // redesenha só a lista de PDFs (não mexe no resto da tela)
+  if (!ocAtual || ocAtual.id !== ocId || (document.activeElement && document.activeElement.closest('#pdfLista'))) return;
+  mostraPdfs(ocAtual, (await itensDe(ocId)).filter(ehPdf)); atualizaBarra(); }
+async function convertePdf(id) {
+  let doc = await get('itens', id); if (!doc || doc.feito || doc.limpo) return;
+  let tarefa = null;
+  try {
+    const lib = await carregaPdfjs();
+    const base = new URL('vendor/pdfjs/', location.href).href;
+    tarefa = lib.getDocument({ data: new Uint8Array(await doc.blob.arrayBuffer()), wasmUrl: base + 'wasm/', standardFontDataUrl: base + 'fonts/', isEvalSupported: false });
+    const pdf = await tarefa.promise, total = pdf.numPages;
+    for (let p = 1; p <= total; p++) {
+      doc = await get('itens', id); if (!doc) return; // excluído no meio
+      if (doc.paginas !== total) { doc.paginas = total; await put('itens', doc); await atualizaPdfs(doc.ocId); }
+      const pid = `${id}#p${p}`; if (await get('itens', pid)) continue;
+      const page = await pdf.getPage(p), v1 = page.getViewport({ scale: 1 });
+      // ~200 dpi (A4 = 1654 x 2339); folha muito grande é limitada a 2600 px no lado maior
+      const vp = page.getViewport({ scale: Math.min(200 / 72, 2600 / Math.max(v1.width, v1.height)) });
+      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      const cx = cv.getContext('2d', { alpha: false }); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvas: cv, canvasContext: cx, viewport: vp }).promise;
+      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9)); cv.width = cv.height = 0; page.cleanup();
+      if (!blob) throw new Error('sem memória');
+      doc = await get('itens', id); if (!doc) return;
+      await put('itens', { id: pid, ocId: doc.ocId, bloco: null, cat: 'pdf-pag', doc: id, pag: p, nome: nomePag(doc, p), mime: 'image/jpeg', blob, ts: doc.ts, gps: null, importado: true, enviado: false, driveId: null, salvoEm: Date.now() });
+      await sujaOc(doc.ocId); await atualizaPdfs(doc.ocId);
+    }
+    doc = await get('itens', id); if (doc) { doc.feito = true; await put('itens', doc); await sujaOc(doc.ocId); await atualizaPdfs(doc.ocId); }
+  } catch (e) {
+    console.warn('PDF', e);
+    doc = await get('itens', id); if (!doc) return;
+    // PDF com senha ou defeituoso: marca. Outra falha (memória, app incompleto): tenta de novo na próxima abertura
+    if (/Password|InvalidPDF|FormatError/.test(e && e.name)) { doc.falhou = true; await put('itens', doc); await sujaOc(doc.ocId); await atualizaPdfs(doc.ocId); }
+    else toast('Não deu para converter o PDF agora. Feche e abra o app para tentar de novo.', 6000);
+  } finally { if (tarefa) tarefa.destroy().catch(() => {}); }
+}
+$('#bPdf').onclick = () => { $('#fPdf').value = ''; $('#fPdf').click(); };
+$('#fPdf').onchange = async e => {
+  const fs = [...e.target.files]; if (!fs.length || !ocAtual) return; const ocId = ocAtual.id; const novos = [], ruins = [];
+  for (const f of fs) {
+    try {
+      // copia o conteúdo para o app: o arquivo original pode sumir (download apagado, anexo temporário)
+      const dados = await f.arrayBuffer();
+      if (!new TextDecoder('latin1').decode(dados.slice(0, 1024)).includes('%PDF-')) { ruins.push(f.name); continue; }
+      const n = Math.max(0, ...(await itensDe(ocId)).filter(i => i.cat === 'pdf').map(i => i.n || 0)) + 1, d = new Date(), hora = hhmmss(d);
+      const x = { ocId, bloco: null, cat: 'pdf', n, hora, titulo: f.name.replace(/\.pdf$/i, '').trim().slice(0, 60), mime: 'application/pdf', blob: new Blob([dados], { type: 'application/pdf' }), ts: isoLocal(d), gps: null, importado: true, enviado: false, driveId: null, salvoEm: Date.now() };
+      x.id = `${ocId}/pdf_${pad(n)}_${hora}.pdf`; if (await get('itens', x.id)) x.id += '-' + d.getMilliseconds();
+      x.nome = basePdf(x) + '.pdf';
+      await put('itens', x); await sujaOc(ocId); novos.push(x.id);
+    } catch (er) { ruins.push(f.name); }
+  }
+  if (ruins.length) toast(`Não foi possível anexar (não é PDF ou não abriu): ${ruins.join(', ')}`, 6000); else toast(`${novos.length} PDF${novos.length > 1 ? 's' : ''} anexado${novos.length > 1 ? 's' : ''}`);
+  await telaOc(ocId); novos.forEach(converte);
+};
+
 /* ---------- áudio ---------- */
 let gravando = null;
 document.querySelector('#gLocal [data-aud="0"]').onclick = () => gravarAudio(0);
@@ -797,13 +895,16 @@ async function gira90(blob, sentido) { try { const bm = await createImageBitmap(
   return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); } catch (e) { return null; } }
 async function verItem(it, op) {
   op = op || {}; const B = $('#itBody'); B.textContent = ''; const u = URL.createObjectURL(it.blob); urls.push(u);
-  const foto = it.mime.startsWith('image/'), oQue = foto ? 'foto' : 'áudio';
-  if (!(it.limpo && !foto)) { const m = foto ? document.createElement('img') : document.createElement('audio');
+  const foto = it.mime.startsWith('image/'), pdf = it.cat === 'pdf', oQue = foto ? 'foto' : pdf ? 'PDF' : 'áudio';
+  if (pdf && !it.limpo) { const a = document.createElement('a'); a.className = 'btn sec'; a.style.textDecoration = 'none'; a.href = u; a.download = it.nome; a.textContent = 'Abrir / baixar PDF'; B.append(a);
+    const pags = paginasDe(await itensDe(it.ocId), it); if (pags.length) { const q = document.createElement('p'); q.style.fontWeight = '700'; q.textContent = `${pags.length} página(s) em imagem:`; B.append(q);
+      for (const pg of pags) { const im = document.createElement('img'); const u3 = URL.createObjectURL(pg.blob); urls.push(u3); im.src = u3; im.alt = pg.nome; B.append(im); } } }
+  else if (!(it.limpo && !foto)) { const m = foto ? document.createElement('img') : document.createElement('audio');
     m.src = u; if (m.tagName === 'AUDIO') m.controls = true; B.append(m); }
   if (op.grupo && op.grupo.length > 1) { const g = document.createElement('div'); g.className = 'thumbs';
     op.grupo.forEach(x => { const t = document.createElement('button'); t.className = 'th' + (x.id === it.id ? ' sel' : ''); const u2 = URL.createObjectURL(x.blob); urls.push(u2);
       const im = document.createElement('img'); im.src = u2; im.alt = x.nome; t.append(im); t.onclick = () => verItem(x, op); g.append(t); }); B.append(g); }
-  if (it.limpo) { const p = document.createElement('p'); p.style.fontWeight = '700'; p.textContent = 'Espaço liberado: no celular ficou só a miniatura. O original está no Drive.'; B.append(p); }
+  if (it.limpo) { const p = document.createElement('p'); p.style.fontWeight = '700'; p.textContent = pdf ? 'Espaço liberado: o PDF está só no Drive.' : 'Espaço liberado: no celular ficou só a miniatura. O original está no Drive.'; B.append(p); }
   const g = it.gps ? `${it.gps.lat}, ${it.gps.lon} (±${it.gps.precisao_m} m)` : 'sem GPS';
   for (const t of [it.nome + (it.importado ? ' (importado)' : ''), `${fmtHora(it.ts)} · ${g}`, it.enviado ? 'Enviado ao Drive' : 'Ainda não enviado']) { const p = document.createElement('p'); p.textContent = t; B.append(p); }
   if (foto && !it.limpo) { const gr = document.createElement('button'); gr.className = 'btn sec'; gr.style.marginTop = '8px'; gr.textContent = 'Girar 90° ↻';
@@ -818,13 +919,15 @@ async function verItem(it, op) {
   $('#itFecha').onclick = () => $('#mItem').classList.remove('show');
   $('#itDel').onclick = async () => {
     $('#mItem').classList.remove('show');
-    const naDrive = it.enviado && it.driveId;
+    const junto = pdf ? paginasDe(await itensDe(it.ocId), it) : []; // excluir o PDF leva as imagens das páginas
+    const naDrive = (it.enviado && it.driveId) || junto.some(p => p.driveId);
     if (!await confirma(naDrive ? `Excluir este ${oQue} do app?\n${it.nome}` : `Este ${oQue} ainda NÃO foi enviado ao Drive. Excluindo, ele se perde.\n${it.nome}`, 'Excluir', 'Cancelar')) return;
     let tambemDrive = false;
     if (naDrive) tambemDrive = await confirma(`Excluir também do Drive?\n\n"Do Drive também": vai para a lixeira do Drive (recupera em até 30 dias).\n"Só do celular": a cópia no Drive continua lá.`, 'Do Drive também', 'Só do celular');
-    if (tambemDrive) { const L = JSON.parse(localStorage.getItem('lixoDrive') || '[]'); L.push(it.driveId); localStorage.setItem('lixoDrive', JSON.stringify(L)); }
+    if (tambemDrive) { const L = JSON.parse(localStorage.getItem('lixoDrive') || '[]'); [it, ...junto].forEach(x => { if (x.driveId) L.push(x.driveId); }); localStorage.setItem('lixoDrive', JSON.stringify(L)); }
+    for (const p of junto) await del('itens', p.id);
     await del('itens', it.id); const o = await get('ocorrencias', it.ocId); o.dadosSujos = true; await put('ocorrencias', o);
-    toast(foto && !it.importado ? `Foto excluída do app${tambemDrive ? ' (sai do Drive na próxima sincronização)' : ''}. Se houver cópia na Galeria, apague por lá.` : `${foto ? 'Foto' : 'Áudio'} excluído${tambemDrive ? '; sai do Drive na próxima sincronização' : ''}`, 5000);
+    toast(foto && !it.importado ? `Foto excluída do app${tambemDrive ? ' (sai do Drive na próxima sincronização)' : ''}. Se houver cópia na Galeria, apague por lá.` : `${foto ? 'Foto' : pdf ? 'PDF' : 'Áudio'} excluído${tambemDrive ? '; sai do Drive na próxima sincronização' : ''}`, 5000);
     telaOc(it.ocId); if (tambemDrive) sincroniza(true);
   };
 }
@@ -933,7 +1036,7 @@ async function montaDados(o) {
   const its = (await itensDe(o.id)).sort((a, b) => a.ts.localeCompare(b.ts));
   return {
     ocorrencia: o.id, identificacao: o.rotulo || null, criada_em: o.criada, observacao: o.obs || null, comunicacao: o.com || null, hora_fato: o.hora_fato || null, responsavel: o.responsavel || cfg().responsavel, apoio: o.apoio ? o.apoio.split(';').map(x => x.trim()).filter(Boolean) : [],
-    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v80', formato_dados: 3,
+    gps_local: o.gps_local || o.local_inicial || null, gerado_em: isoLocal(new Date()), app: 'coleta-dados v81', formato_dados: 3,
     amarracao: o.amarracao ? { ...o.amarracao, pontos: o.amarracao.pontos.map((p, k) => ({ ponto: 'P' + (k + 1), tipo: p.tipo, veiculo: p.veic || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_A_m' : 'x_m']: p.m1 || null, [o.amarracao.metodo === 'triangulacao' ? 'dist_B_m' : 'y_m']: p.m2 || null, fotos_bloco: 'AM-P' + p.n })) } : null,
     pessoas: Object.fromEntries(Object.entries(o.pessoas || {}).filter(([, v]) => v.estado || v.destino).map(([k, v]) => [k, { estado: v.estado || null, destino: v.destino || null }])),
     municipio: o.municipio ? o.municipio + '/SC' : null, municipio_gps: o.municipio_gps || null,
@@ -941,7 +1044,7 @@ async function montaDados(o) {
     km_sugerido_gps: (() => { const g = o.gps_local; const s = g && sugereKm(g.lat, g.lon); return s && s.dist <= 500 ? { rodovia: s.br, km: kmTxt(s.km), distancia_eixo_m: Math.round(s.dist), sentido_pelo_lado: s.dist >= Math.max(3, g.precisao_m || 10) ? s.lado : null, base: 'SNV ' + baseKm.versao } : null; })(),
     tipo: tipoDe(o), blocos: [...new Set(its.map(blocoDe).filter(Boolean))].sort(),
     legenda_blocos: 'V1 = veículo 1; V1-condutor; V1-pass1 = passageiro 1 do V1; PED1 = pedestre atropelado; CIC1 = ciclista atropelado; CAV1 = cavaleiro atropelado; OUT1 = outro envolvido; T1 = testemunha; A1 = autor; VIT1 = vítima',
-    itens: its.map(i => ({ arquivo: i.nome, bloco: blocoDe(i), categoria: i.cat, descricao: CATS[i.cat] || i.cat, hora: i.ts, gps: i.gps || null, importado: !!i.importado, drive_id: i.driveId || null }))
+    itens: its.map(i => ({ arquivo: i.nome, bloco: blocoDe(i), categoria: i.cat, descricao: CATS[i.cat] || i.cat, hora: i.ts, gps: i.gps || null, importado: !!i.importado, drive_id: i.driveId || null, ...(i.cat === 'pdf' ? { titulo: i.titulo || null, paginas: i.paginas || null, paginas_em_imagem: !!i.feito } : {}), ...(i.cat === 'pdf-pag' ? (x => ({ documento: x ? x.nome : null, pagina: i.pag }))(its.find(x => x.id === i.doc)) : {}) }))
   };
 }
 // resumo legível (resumo.md) na pasta da ocorrência, gerado junto com o dados.json
@@ -967,7 +1070,8 @@ function montaMd(o, d) {
   L.push(`- **Hora do fato:** ${d.hora_fato || '—'}`, `- **Registro iniciado em:** ${fmtHora(d.criada_em)}`, `- **Responsável:** ${d.responsavel || '—'}`, `- **Apoio:** ${d.apoio.length ? d.apoio.join('; ') : '—'}`, '');
   L.push('## Local', '', `- **GPS do local:** ${gps(d.gps_local)}`, `- **Município:** ${d.municipio || '—'}${d.municipio_gps && d.municipio_gps.divisa_com ? ` (GPS a ${d.municipio_gps.dist_divisa_m} m da divisa com ${d.municipio_gps.divisa_com})` : ''}`, `- **Rodovia / km / sentido:** ${[d.rodovia, d.km ? 'km ' + d.km : '', d.sentido].filter(Boolean).join(' · ') || '—'}`);
   if (d.km_sugerido_gps) L.push(`- **Sugestão pelo GPS:** ${d.km_sugerido_gps.rodovia} km ${d.km_sugerido_gps.km}${d.km_sugerido_gps.sentido_pelo_lado ? ' · ' + d.km_sugerido_gps.sentido_pelo_lado : ''} (${d.km_sugerido_gps.distancia_eixo_m} m do eixo)`);
-  const gerais = d.itens.filter(i => !i.bloco); L.push('', ...(gerais.length ? lista(gerais) : ['- Sem fotos ou áudios do local.']), '');
+  const gerais = d.itens.filter(i => !i.bloco && !i.categoria.startsWith('pdf')); L.push('', ...(gerais.length ? lista(gerais) : ['- Sem fotos ou áudios do local.']), '');
+  const pdfs = d.itens.filter(i => i.categoria === 'pdf'); if (pdfs.length) L.push('## Documentos em PDF', '', ...pdfs.map(i => { const p = d.itens.filter(x => x.documento === i.arquivo).map(x => x.arquivo).sort(); return `- ${i.titulo || 'Sem nome'} · ${i.arquivo}` + (p.length ? ` · ${p.length} imagem(ns): ${p.join(', ')}` : ' · sem imagens'); }), '');
   const blocos = [...new Set(d.itens.map(i => i.bloco).filter(b => b && !b.startsWith('AM-')))];
   const ordem = b => [/^A\d/, /^VIT/, /^V\d/, /^PED/, /^CIC/, /^CAV/, /^OUT/, /^T\d/].findIndex(re => re.test(b));
   const raizes = [...new Set([...blocos.map(b => b.split('-')[0]), ...Object.entries(o.blocos || {}).filter(([k]) => !k.includes('-')).flatMap(([k, n]) => Array.from({ length: n }, (_, j) => k + (j + 1)))])]
@@ -988,8 +1092,8 @@ function montaMd(o, d) {
       a.pontos.forEach(p => L.push(`| ${p.ponto} | ${p.tipo} | ${p.veiculo || '—'} | ${(tri ? p.dist_A_m : p.x_m) || '—'} | ${(tri ? p.dist_B_m : p.y_m) || '—'} |`)); }
     const fa = d.itens.filter(i => (i.bloco || '').startsWith('AM-')); if (fa.length) L.push('', ...lista(fa));
     L.push(''); }
-  const nF = d.itens.filter(i => !/^audio/.test(i.categoria) && i.categoria !== 'audio').length;
-  L.push('---', `${nF} foto(s) e ${d.itens.length - nF} áudio(s). Gerado em ${fmtHora(d.gerado_em)}. Dados completos em dados.json.`);
+  const nF = d.itens.filter(i => !/^audio/.test(i.categoria) && i.categoria !== 'audio' && !i.categoria.startsWith('pdf')).length, nPag = d.itens.filter(i => i.categoria === 'pdf-pag').length;
+  L.push('---', `${nF} foto(s)${pdfs.length ? `, ${pdfs.length} PDF(s)` : ''} e ${d.itens.length - nF - pdfs.length - nPag} áudio(s). Gerado em ${fmtHora(d.gerado_em)}. Dados completos em dados.json.`);
   return L.join('\n') + '\n';
 }
 let sincronizando = false;
@@ -1045,8 +1149,10 @@ async function sincroniza(auto) {
       const um = async it => {
         b.textContent = `Enviando ${++n} de ${tot}…`;
         try { if (!(await get('itens', it.id))) return; // apagado durante o envio: não ressuscita
-        it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, it.driveId || null, it, () => put('itens', it));
-        it.enviado = true; bytes += it.blob ? it.blob.size : 0; await put('itens', it); } catch (e) { if (/expirou, toque/.test(e.message)) fatal = fatal || e; else falhas++; }
+        const enviadoComo = it.nome;
+        const grava = async () => { if (ehPdf(it)) { const a = await get('itens', it.id); if (!a) return; for (const k of ['nome', 'titulo', 'paginas', 'feito', 'falhou']) if (k in a) it[k] = a[k]; if (it.nome !== enviadoComo) it.renomearDrive = true; } await put('itens', it); };
+        it.driveId = await upload({ name: it.nome, parents: [o.pastaId], description: `${blocoDe(it) ? blocoDe(it) + ' · ' : ''}${CATS[it.cat]} · ${it.ts}` + (it.gps ? ` · ${it.gps.lat},${it.gps.lon}` : '') }, it.blob, it.driveId || null, it, grava);
+        it.enviado = true; bytes += it.blob ? it.blob.size : 0; await grava(); } catch (e) { if (/expirou, toque/.test(e.message)) fatal = fatal || e; else falhas++; }
       };
       await Promise.all([0, 1, 2].map(async () => { while (fila.length && !fatal) await um(fila.shift()); }));
       if (fatal) throw fatal;
@@ -1061,7 +1167,7 @@ async function sincroniza(auto) {
     else if (!auto || n) toast(n ? `Enviado ao Drive: ${n} item(ns), ${(bytes / 1048576).toFixed(1).replace('.', ',')} MB em ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s ✓` : 'Tudo já estava no Drive ✓', 5000); syncEstado = 'ok'; localStorage.setItem('ultimoEnvio', isoLocal(new Date()));
     { const dl = +(localStorage.getItem('limpaDias') || 0); if (dl > 0) await liberaEspaco(dl); }
   } catch (e) { syncEstado = 'falhou'; if (!auto) toast(e.message || String(e), 5000); }
-  finally { sincronizando = false; b.disabled = false; b.textContent = 'Enviar ao Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else atualizaBarra(); }
+  finally { sincronizando = false; b.disabled = false; b.textContent = 'Enviar ao Drive'; if (!(auto && ocAtual)) (ocAtual ? telaOc(ocAtual.id) : telaHome()); else { atualizaBarra(); atualizaPdfs(ocAtual.id).catch(() => {}); } }
 }
 
 /* ---------- cópia no celular e ZIP ---------- */
@@ -1207,7 +1313,7 @@ $('#cSalva').onclick = async () => {
   localStorage.setItem('colegas', col.join('\n')); localStorage.setItem('cfgAtualizada', String(Date.now())); if (ocAtual) telaOc(ocAtual.id);
   $('#mCfg').classList.remove('show'); toast('Configuração salva');
 };
-addEventListener('online', () => { atualizaBarra(); sincroniza(true); }); addEventListener('offline', atualizaBarra);
+addEventListener('online', () => { atualizaBarra(); retomaConversoes().catch(() => {}); sincroniza(true); }); addEventListener('offline', atualizaBarra);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { ocultoEm = Date.now(); salvaCampos(); if (cs) csFecha(); } else { if (ocultoEm && Date.now() - ocultoEm > 5 * 60000) trava(); sincroniza(true); } });
 
 (async () => {
@@ -1222,6 +1328,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { ocu
     navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha) { pendeReload = true; tentaReload(); } });
   }
+  retomaConversoes().catch(() => {});
   await carregaBaseKm(); if (!baseKm || Date.now() - Date.parse(baseKm.baixada) > 90 * 864e5) baixaBaseKm(true);
   if (location.hash.startsWith('#cfg=')) { try {
       const c = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(5).replace(/-/g, '+').replace(/_/g, '/')))));
