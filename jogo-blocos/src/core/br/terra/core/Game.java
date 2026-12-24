@@ -1134,7 +1134,9 @@ public final class Game {
         if (b == Blocks.BED) {
             int bf = meta & 3, sgn = (meta & 4) != 0 ? -1 : 1;
             int ox = x + BED_DX[bf] * sgn, oz = z + BED_DZ[bf] * sgn;
-            if (world.get(ox, y, oz) == Blocks.BED) world.set(ox, y, oz, Blocks.AIR);
+            int om = world.meta(ox, y, oz);
+            // so a metade que forma par com esta (mesma direcao, outra ponta)
+            if (world.get(ox, y, oz) == Blocks.BED && (om & 3) == bf && (om & 4) != (meta & 4)) world.set(ox, y, oz, Blocks.AIR);
         }
         // porta: remove a outra metade
         if (Blocks.isDoor(b)) {

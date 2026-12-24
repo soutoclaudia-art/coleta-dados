@@ -800,9 +800,9 @@ public final class Renderer {
         boolean guard = g.blocking && held == Items.SHIELD;
         if (guard) {
             // defendendo: escudo levantado na frente do corpo
-            hx -= 0.3f;
-            hy += 0.06f;
-            hz += 0.14f;
+            hx -= 0.36f;
+            hy -= 0.02f;
+            hz += 0.06f;
         }
         int n = 0;
         n = ensureDyn(n, 8 * 6 * 4 * Mesher.FLOATS);
@@ -819,7 +819,7 @@ public final class Renderer {
             } else {
                 // item com espessura: camadas do icone empilhadas (efeito 3D)
                 float a = guard ? 0f : yaw - 0.9f, nxs = (float) Math.sin(a) * 0.006f, nzs = (float) Math.cos(a) * 0.006f;
-                float isz = guard ? 0.5f : 0.3f;
+                float isz = guard ? 0.36f : 0.3f;
                 float glint = g.inv.ench(g.selected) > 0 ? 1f + 0.35f * (float) Math.sin(g.time * 5) : 1f;
                 for (int k = 0; k < 6; k++) {
                     float sh = (k == 0 || k == 5 ? 1f : 0.72f) * glint;

@@ -573,7 +573,7 @@ public final class Harness {
         int xp0 = g.p.xp;
         g.useNow();
         System.out.printf("pesca: lancou=%b fisgou=%b xp %d -> %d%n", cast, guard < 60, xp0, g.p.xp);
-        expect(cast && !g.p.fishing && g.p.xp == xp0 + 3, "pescar: lança, fisga e pega");
+        expect(cast && !g.p.fishing && g.p.xp >= xp0 + 3, "pescar: lança, fisga e pega"); // tesouro raro dá xp extra
 
         // experiencia: consertar ferramenta
         give(g, 4, Items.tool(0, 3), 1);
@@ -733,6 +733,7 @@ public final class Harness {
         int wheat0 = g.inv.total(Items.WHEAT_ITEM) + 20;
         give(g, 0, Items.WHEAT_ITEM, 20);
         wheat0 = g.inv.total(Items.WHEAT_ITEM);
+        int emer0 = g.inv.total(Items.EMERALD); // a pesca pode ter trazido uma esmeralda
         g.forceMobTarget(vil);
         g.useNow();
         frame();
@@ -742,7 +743,7 @@ public final class Harness {
         key(Ui.K_DOWN, false); // linha 0 e o pedido do dia
         key(Ui.K_OK, false);
         System.out.printf("troca: esmeraldas=%d trigo=%d%n", g.inv.total(Items.EMERALD), g.inv.total(Items.WHEAT_ITEM));
-        expect(g.inv.total(Items.EMERALD) == 1 && g.inv.total(Items.WHEAT_ITEM) == wheat0 - 20 && g.hasAch(Game.ACH_TRADE), "troca 20 trigos por 1 esmeralda");
+        expect(g.inv.total(Items.EMERALD) == emer0 + 1 && g.inv.total(Items.WHEAT_ITEM) == wheat0 - 20 && g.hasAch(Game.ACH_TRADE), "troca 20 trigos por 1 esmeralda");
         key(Ui.K_BACK, false);
         expect(ui.state == Ui.PLAY && g.openUi == Game.UI_NONE, "fecha a troca");
 

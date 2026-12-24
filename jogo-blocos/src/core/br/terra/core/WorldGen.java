@@ -36,6 +36,11 @@ public final class WorldGen {
     /** Temperatura e umidade suaves (faixa aproximada -1..1). */
     public double temp(int x, int z) { return bt.fbm(x * 0.0022 + 300, z * 0.0022 - 300, 2) * 1.6; }
 
+    public static double MUSH_T = 0.65;
+
+    /** Ruido proprio do campo de cogumelos (manchas de ~150 blocos). */
+    public double mushroomK(int x, int z) { return bw.fbm(x * 0.006 + 5000, z * 0.006 - 5000, 2) * 1.6; }
+
     public double wet(int x, int z) { return bw.fbm(x * 0.0026 - 900, z * 0.0026 + 900, 2) * 1.6; }
 
     public int biome(int x, int z) {
@@ -43,12 +48,11 @@ public final class WorldGen {
         if (isAbyss(x)) return ABYSS;
         double t = temp(x, z), w = wet(x, z);
         if (t > 0.3 && w < 0.1) return DESERT;
-        if (t > 0.18 && w < 0.22) return SAVANNA;       // quente e meio seco, entre deserto e campo
         if (t < -0.3) return SNOWY;
+        if (mushroomK(x, z) > MUSH_T) return MUSHROOM;    // manchas redondas e raras, em clima ameno
+        if (t > 0.18 && w < 0.22) return SAVANNA;       // quente e meio seco, entre deserto e campo
         if (w > 0.35) return SWAMP;
         if (w > 0.2 && t < 0.05 && t > -0.2) return BIRCH; // fresco e umido
-        if (w > 0.12 && w < 0.3 && t > 0.05 && t < 0.18 && Noise.hash2(seed ^ 0x3A55L, x >> 6, z >> 6) < 0.25)
-            return MUSHROOM;                              // manchas raras
         return PLAINS;
     }
 

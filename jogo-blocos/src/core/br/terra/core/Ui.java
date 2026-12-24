@@ -2105,6 +2105,7 @@ public final class Ui {
             if (game != null) {
                 audio.echo = game.caveEcho();
                 for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
+                audio.echo = 0; // sons de menu nao ecoam
             }
         }
         if (game != null) game.sfxN = 0;
@@ -2151,6 +2152,7 @@ public final class Ui {
             audio.raining = game.rainLevel > 0.5f && game.biomeHere() != WorldGen.DESERT && !game.inAbyss();
             audio.echo = game.caveEcho();
             for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
+            audio.echo = 0; // sons de menu nao ecoam
         }
         if (game != null) game.sfxN = 0;
     }
@@ -2332,7 +2334,7 @@ public final class Ui {
             // encantado: brilho roxo pulsando e uma faixa de luz passando pelo icone
             double t = (System.nanoTime() / 1e9) % 2.0;
             float in = size * 0.16f, w = size - 2 * in;
-            int a = (int) (40 + 30 * Math.sin(t * Math.PI));
+            int a = (int) (70 + 40 * Math.sin(t * Math.PI));
             p.rect(x + in, y + in, w, w, (a << 24) | 0xB050FF);
             float bx = x + in + (float) (t / 2.0) * (w + w * 0.3f) - w * 0.3f;
             float bx0 = Math.max(x + in, bx), bx1 = Math.min(x + in + w, bx + w * 0.22f);
@@ -2456,9 +2458,10 @@ public final class Ui {
             String hint = g.parkour ? "▲▼ andar   ◀▶ virar   OK: pular   Voltar: menu"
                     : aim ? "Setas: mirar   OK: usar/colocar (segure: quebrar)   Voltar: andar"
                     : "▲▼ andar   ◀▶ virar   OK: mirar   Voltar: menu";
+            // embaixo da faixa de informacoes do canto esquerdo (o canto direito e do minimapa)
             float hw = p.textWidth(hint, 18 * s) + 24 * s;
-            p.rect(W - 30 * s - hw, 24 * s, hw, 34 * s, 0x88000000);
-            p.text(hint, W - 42 * s, 47 * s, 18 * s, DIM, 2);
+            p.rect(24 * s, 60 * s, hw, 34 * s, 0x88000000);
+            p.text(hint, 36 * s, 83 * s, 18 * s, DIM, 0);
         }
 
         if (g.messageTime > 0 && g.message.length() > 0 && state == PLAY) banner(p, s, g.message, H * 0.32f);
