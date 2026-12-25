@@ -1672,6 +1672,102 @@ public final class Harness {
         frame();
         int r2 = Renderer_radius();
         expect(r1 == r0 - 1 && r2 == r0, "distância automática reduz quando lento e volta quando fluido (" + r0 + " " + r1 + " " + r2 + ")");
+        tests355(g, px, ty, pz);
+    }
+
+    static void tests355(Game g, int px, int ty, int pz) throws Exception {
+        System.out.println("--- novidades 3.5.5 ---");
+        // save antigo (36 espacos + 4 armadura) vira o novo (45 + 4 + mao esquerda) sem perder a armadura
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream o = new java.io.DataOutputStream(bo);
+        o.writeShort(40);
+        for (int i = 0; i < 40; i++) {
+            int id = i == 0 ? Blocks.DIRT : i == 35 ? Blocks.STONE : i == 37 ? Items.armor(1, 1) : 0;
+            o.writeShort(id); o.writeShort(id == 0 ? 0 : (i == 37 ? 1 : 5)); o.writeShort(0);
+        }
+        Inventory ni = new Inventory();
+        ni.read(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bo.toByteArray())));
+        expect(ni.size() == 50 && ni.id[0] == Blocks.DIRT && ni.id[35] == Blocks.STONE && ni.id[Inventory.ARMOR0 + 1] == Items.armor(1, 1)
+                && ni.id[37] == 0, "mochila antiga: armadura vai para o lugar novo");
+        // mochila com 45 espacos
+        int free = 0;
+        Inventory big = new Inventory();
+        free = 45 - big.add(Blocks.DIRT, 64 * 50) / 64;
+        expect(big.total(Blocks.DIRT) == 64 * 45, "mochila guarda 45 pilhas (" + big.total(Blocks.DIRT) / 64 + ")");
+        // escudo na mao esquerda defende com a espada na mao
+        g.inv.clearSlot(0);
+        g.inv.id[0] = Items.tool(2, 3); g.inv.count[0] = 1; g.selected = 0;
+        g.inv.id[Inventory.OFFHAND] = Items.SHIELD; g.inv.count[Inventory.OFFHAND] = 1;
+        ui.onPadButton(Ui.AK_L2, true);
+        run(4);
+        boolean guard = g.blocking;
+        g.p.health = 20;
+        float h0 = g.p.health;
+        g.mobDamageTest(6);
+        float lost = h0 - g.p.health;
+        shot("97_escudo_mao_esquerda");
+        ui.onPadButton(Ui.AK_L2, false);
+        run(2);
+        expect(guard && lost < 1.5f, "escudo na mão esquerda defende com a espada na mão (perdeu " + lost + ")");
+        // telas brancas
+        g.inv.id[12] = Blocks.LOG; g.inv.count[12] = 20;
+        g.inv.id[40] = Items.BREAD; g.inv.count[40] = 6;
+        ui.onKey(Ui.G_X, true, true);
+        ui.onKey(Ui.G_X, false, true);
+        run(3);
+        expect(ui.state == Ui.INV, "mochila abre");
+        drawUi();
+        shot("98_mochila_branca");
+        // jogar direto da mochila: R2 joga 1, L2 joga a pilha
+        g.drops.clear();
+        g.inv.id[40] = Items.DIAMOND; g.inv.count[40] = 5;
+        ui.invCursorTest(40);
+        ui.onKey(Ui.G_R2, true, true); ui.onKey(Ui.G_R2, false, true);
+        run(15);
+        int d1 = g.inv.count[40];
+        ui.onKey(Ui.G_L2, true, true); ui.onKey(Ui.G_L2, false, true);
+        run(15);
+        int thrown = 0;
+        for (Drop d : g.drops) if (d.item == Items.DIAMOND) thrown += d.count;
+        expect(d1 == 4 && g.inv.id[40] == 0 && thrown == 5, "mochila: R2 joga 1 e L2 joga a pilha (" + d1 + ", " + thrown + ")");
+        key(Ui.K_BACK, false);
+        run(2);
+        // segurar o direcional para baixo joga o resto da pilha
+        g.drops.clear();
+        g.inv.id[0] = Items.BREAD; g.inv.count[0] = 6; g.selected = 0;
+        g.p.yaw = (float) Math.PI; g.pitch = 0.1f;
+        ui.onKey(Ui.K_DOWN, true, true);
+        run(50);
+        ui.onKey(Ui.K_DOWN, false, true);
+        int bread = 0;
+        for (Drop d : g.drops) if (d.item == Items.BREAD) bread += d.count;
+        expect(g.inv.id[0] == 0 && bread == 6, "segurar o direcional joga a pilha toda (" + bread + ")");
+        run(80);
+        g.pitch = -0.35f;
+        run(2);
+        shot("99_item_flutuando");
+        // zumbi (Sombra) verde com blusa azul
+        g.mobs.clear();
+        g.drops.clear();
+        Mob z = new Mob(Mob.SHADOW, g.p.x, g.p.y, g.p.z + 2.8);
+        z.aiTimer = 99; z.yaw = 0;
+        g.mobs.add(z);
+        boolean wasCreative = g.creative;
+        g.pitch = -0.05f;
+        run(2);
+        shot("99b_zumbi_verde");
+        g.mobs.clear();
+        // piscina de lava na frente
+        int lx = (int) Math.floor(g.p.x), ly = (int) Math.floor(g.p.y) - 1, lz = (int) Math.floor(g.p.z);
+        for (int dx = -3; dx <= 3; dx++)
+            for (int dz = 2; dz <= 7; dz++) g.world.set(lx + dx, ly, lz + dz, Blocks.LAVA);
+        g.pitch = -0.5f;
+        run(30);
+        shot("99c_lava");
+        for (int dx = -3; dx <= 3; dx++)
+            for (int dz = 2; dz <= 7; dz++) g.world.set(lx + dx, ly, lz + dz, Blocks.GRASS);
+        run(5);
+        g.inv.id[Inventory.OFFHAND] = 0; g.inv.count[Inventory.OFFHAND] = 0;
     }
 
     static int Renderer_radius() { return r.radius; }

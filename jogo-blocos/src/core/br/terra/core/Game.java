@@ -528,16 +528,23 @@ public final class Game {
     }
 
     /** Arremessa 1 unidade do item da mao para a frente (para um amigo pegar). */
-    public boolean throwSelected() {
-        if (dead || parkour) return false;
-        int s = selected;
+    public boolean throwSelected() { return throwSlot(selected, false); }
+
+    /** Joga 1 item (ou a pilha toda) de qualquer espaco da mochila para a frente, para o amigo pegar. */
+    public boolean throwSlot(int s, boolean all) {
+        if (dead || parkour || s < 0 || s >= inv.size()) return false;
         int item = inv.id[s];
         if (item == 0) return false;
         int wear = inv.dmg[s];
-        if (!creative) inv.takeOne(s);
+        int n = all ? inv.count[s] : 1;
+        if (!creative) {
+            if (all) inv.clearSlot(s);
+            else inv.takeOne(s);
+        }
+        say("Jogou " + n + " " + Items.name(item));
         double cp = Math.cos(pitch);
         double dx = -Math.sin(p.yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(p.yaw) * cp;
-        Drop d = new Drop(item, 1, wear, p.x + dx * 0.4, eyeY() - 0.3, p.z + dz * 0.4);
+        Drop d = new Drop(item, n, wear, p.x + dx * 0.4, eyeY() - 0.3, p.z + dz * 0.4);
         d.vx = (float) (dx * 6);
         d.vy = (float) (dy * 6 + 2);
         d.vz = (float) (dz * 6);
@@ -634,7 +641,7 @@ public final class Game {
         if (p.yaw > Math.PI * 2) p.yaw -= Math.PI * 2;
         if (p.yaw < 0) p.yaw += Math.PI * 2;
 
-        blocking = !dead && selectedItem() == Items.SHIELD && c.useHold;
+        blocking = !dead && c.useHold && (selectedItem() == Items.SHIELD || offhandGuard());
         achTick(dt);
 
         if (c.toggleFly) {
@@ -1302,6 +1309,24 @@ public final class Game {
             if (q.smoke) q.y += q.vy * dt;
             q.x += q.vx * dt;
             q.z += q.vz * dt;
+        }
+    }
+
+    /** Escudo na mao esquerda defende quando a mao direita nao tem outro uso (vazia, ferramenta ou arma). */
+    public boolean offhandGuard() {
+        if (inv.id[Inventory.OFFHAND] != Items.SHIELD) return false;
+        int h = selectedItem();
+        return h == 0 || Items.isTool(h);
+    }
+
+    private void wearShield(int amount) {
+        if (selectedItem() == Items.SHIELD) {
+            wearHeld(amount);
+            return;
+        }
+        if (inv.wear(Inventory.OFFHAND, amount)) {
+            sfx(Audio.TOOL_BREAK);
+            say("Escudo quebrou!");
         }
     }
 
@@ -3674,13 +3699,15 @@ public final class Game {
     }
 
     /** Dano de golpe de criatura: reduzido pela armadura. */
+    public void mobDamageTest(float d) { mobDamage(d); }
+
     private void mobDamage(float d) {
         if (blocking && !dead) {
             // o escudo segura quase todo o golpe
             d *= 0.1f;
             sfx(Audio.BLOCK);
             sparks(p.x + lookX() * 0.6, eyeY() - 0.35, p.z + lookZ() * 0.6, 0.35f, Tex.C_WHITE);
-            if (!creative) wearHeld(1 + (int) d);
+            if (!creative) wearShield(1 + (int) d);
             kx *= 0.3;
             kz *= 0.3;
         }

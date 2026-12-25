@@ -808,32 +808,33 @@ public final class Tex {
 
     /** Blocos, itens e criaturas novos da versao 2.6. */
     private void monsters261() {
-        // Sombra: pele roxa, tunica rasgada, calca escura, rosto com olhos acesos e boca de dentes
-        int skin = rgb(92, 60, 130), skinD = rgb(58, 34, 92);
+        // Sombra (zumbi): pele verde, blusa azul rasgada, calca azul-arroxeada, rosto com olhos fundos e boca de dentes
+        int skin = rgb(86, 142, 70), skinD = rgb(52, 98, 44);
         noise(SHADOW_BODY, skin, 0.12f);
         specks(SHADOW_BODY, skinD, 8, 2);
         noise(SHADOW_HEAD, skin, 0.1f);
-        for (int x = 0; x < 16; x++) for (int y = 0; y < 5; y++) set(SHADOW_HEAD, x, y, shade(rgb(30, 18, 48), 0.85f + ((x * 5 + y * 3) % 4) * 0.06f));
-        for (int x = 0; x < 16; x += 3) set(SHADOW_HEAD, x, 5, rgb(30, 18, 48));
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 5; y++) set(SHADOW_HEAD, x, y, shade(rgb(38, 64, 30), 0.85f + ((x * 5 + y * 3) % 4) * 0.06f));
+        for (int x = 0; x < 16; x += 3) set(SHADOW_HEAD, x, 5, rgb(38, 64, 30));
         copy(SHADOW_HEAD, SHADOW_FACE);
         for (int x = 2; x <= 13; x++) set(SHADOW_FACE, x, 6, skinD);          // sobrancelha franzida
-        for (int x = 3; x <= 6; x++) for (int y = 7; y <= 9; y++) set(SHADOW_FACE, x, y, rgb(15, 8, 25));
-        for (int x = 9; x <= 12; x++) for (int y = 7; y <= 9; y++) set(SHADOW_FACE, x, y, rgb(15, 8, 25));
-        for (int x = 4; x <= 5; x++) set(SHADOW_FACE, x, 8, rgb(90, 255, 235));
-        for (int x = 10; x <= 11; x++) set(SHADOW_FACE, x, 8, rgb(90, 255, 235));
+        for (int x = 3; x <= 6; x++) for (int y = 7; y <= 9; y++) set(SHADOW_FACE, x, y, rgb(18, 26, 14));
+        for (int x = 9; x <= 12; x++) for (int y = 7; y <= 9; y++) set(SHADOW_FACE, x, y, rgb(18, 26, 14));
+        for (int x = 4; x <= 5; x++) set(SHADOW_FACE, x, 8, rgb(236, 230, 120));
+        for (int x = 10; x <= 11; x++) set(SHADOW_FACE, x, 8, rgb(236, 230, 120));
         for (int x = 7; x <= 8; x++) set(SHADOW_FACE, x, 10, skinD);            // nariz
-        for (int x = 4; x <= 11; x++) for (int y = 12; y <= 13; y++) set(SHADOW_FACE, x, y, rgb(20, 8, 30));
+        for (int x = 4; x <= 11; x++) for (int y = 12; y <= 13; y++) set(SHADOW_FACE, x, y, rgb(24, 30, 18));
         for (int x = 5; x <= 10; x += 2) { set(SHADOW_FACE, x, 12, rgb(225, 220, 200)); set(SHADOW_FACE, x + 1, 13, rgb(225, 220, 200)); }
-        int cloth = rgb(40, 70, 80);
+        int cloth = rgb(42, 118, 176); // blusa azul
         noise(SHADOW_SHIRT, cloth, 0.1f);
         for (int x = 0; x < 16; x++) {
             int tear = 11 + ((x * 7) % 5);                                       // barra rasgada
             for (int y = tear; y < 16; y++) set(SHADOW_SHIRT, x, y, get(SHADOW_BODY, x, y));
         }
         for (int y = 2; y < 10; y++) set(SHADOW_SHIRT, 7, y, shade(cloth, 0.65f));
-        set(SHADOW_SHIRT, 4, 4, rgb(170, 90, 255)); set(SHADOW_SHIRT, 11, 6, rgb(170, 90, 255)); set(SHADOW_SHIRT, 5, 8, rgb(170, 90, 255));
-        noise(SHADOW_LEGS, rgb(34, 30, 60), 0.1f);
-        for (int y = 0; y < 16; y++) set(SHADOW_LEGS, 7, y, rgb(22, 18, 40));
+        set(SHADOW_SHIRT, 4, 4, shade(cloth, 0.7f)); set(SHADOW_SHIRT, 11, 6, shade(cloth, 0.7f)); set(SHADOW_SHIRT, 5, 8, shade(cloth, 0.75f));
+        int pants = rgb(64, 54, 138); // calca azul-arroxeada
+        noise(SHADOW_LEGS, pants, 0.1f);
+        for (int y = 0; y < 16; y++) set(SHADOW_LEGS, 7, y, shade(pants, 0.7f));
         for (int x = 0; x < 16; x++) for (int y = 13; y < 16; y++) set(SHADOW_LEGS, x, y, rgb(28, 22, 20));
         noise(GLOW_CYAN, rgb(110, 255, 240), 0.05f);
         noise(GLOW_ORANGE, rgb(255, 170, 50), 0.05f);
@@ -856,13 +857,15 @@ public final class Tex {
 
     private void generate26() {
         monsters261();
-        // lava: laranja com veios amarelos e manchas escuras
-        noise(LAVA, rgb(220, 90, 20), 0.12f);
-        for (int i = 0; i < 7; i++) {
-            float y = rnd.nextInt(16), x = rnd.nextInt(16);
-            line(LAVA, x - 3, y, x + 3, y + rnd.nextInt(3) - 1, 0.6f, rgb(255, 200, 60));
-        }
-        specks(LAVA, rgb(140, 40, 10), 5, 3);
+        // lava: redemoinhos suaves de laranja a amarelo, sem riscos duros (repete sem emenda)
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) {
+                double a = x * Math.PI / 8, b = y * Math.PI / 8;
+                double v = Math.sin(a + Math.sin(b) * 1.3) * 0.5 + Math.sin(b * 2 + Math.cos(a) * 1.1) * 0.35 + Math.sin(a * 2 - b) * 0.15;
+                float t = (float) (v * 0.5 + 0.5); // 0..1
+                int r = 205 + (int) (50 * t), gg = 70 + (int) (140 * t * t), bb = 15 + (int) (45 * t * t * t);
+                set(LAVA, x, y, rgb(Math.min(255, r), Math.min(255, gg), bb));
+            }
         // muda
         clear(SAPLING);
         line(SAPLING, 8, 15, 8, 8, 0.6f, rgb(110, 75, 40));

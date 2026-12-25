@@ -34,6 +34,8 @@ public final class Renderer {
             "  vec3 p = aPos + uOffset;\n" +
             "  float L = aLight;\n" +
             "  float sway = 0.0;\n" +
+            "  float lava = 0.0;\n" +
+            "  if (L > 32767.5) { L -= 32768.0; lava = 1.0; }\n" +
             "  if (L > 16383.5) { L -= 16384.0; sway = 1.0; } else if (L > 8191.5) { L -= 8192.0; sway = 0.4; }\n" +
             "  if (sway > 0.0 && uWind > 0.5) {\n" +
             "    vec3 w = p + uCam;\n" +
@@ -46,6 +48,12 @@ public final class Renderer {
             "    vec3 w = p + uCam;\n" +
             "    if (abs(fract(w.y) - 0.88) < 0.03) p.y += (sin(w.x * 1.3 + uTime * 1.7) + sin(w.z * 1.1 + uTime * 1.3)) * 0.035 - 0.07;\n" +
             "    shim = 1.0 + uShim * sin(w.x * 0.8 + w.z * 0.6 + uTime * 2.2) + uShim * 0.6 * sin(w.x * 2.3 - w.z * 1.9 + uTime * 3.1);\n" +
+            "  }\n" +
+            "  if (lava > 0.5) {\n" +
+            "    vec3 w = p + uCam;\n" +
+            "    if (abs(fract(w.y) - 0.88) < 0.03) p.y += (sin(w.x * 0.9 + uTime * 0.9) + sin(w.z * 0.7 - uTime * 0.7)) * 0.045 - 0.05;\n" +
+            "    shim = 0.86 + 0.16 * sin(w.x * 0.7 + w.z * 0.5 - uTime * 1.3) + 0.1 * sin(w.x * 1.9 - w.z * 1.6 + uTime * 2.0);\n" +
+            "    vUv = aUv;\n" +
             "  }\n" +
             "  gl_Position = uVP * vec4(p, 1.0);\n" +
             "  vUv = aUv;\n" +
@@ -797,7 +805,8 @@ public final class Renderer {
             hy += 0.17f * up - chew;
             hz += 0.18f * up;
         }
-        boolean guard = g.blocking && held == Items.SHIELD;
+        boolean guard = g.blocking && (held == Items.SHIELD || g.offhandGuard());
+        if (guard) held = Items.SHIELD; // escudo da mao esquerda aparece levantado
         if (guard) {
             // defendendo: escudo levantado na frente do corpo
             hx -= 0.36f;
@@ -1034,7 +1043,8 @@ public final class Renderer {
 
     private int dropMesh(Game g, Drop d, int n, double cx, double cy, double cz) {
         float lt = lightAt(g, d.x, d.y + 0.2, d.z);
-        double bob = Math.sin(d.age * 2.5) * 0.05 + 0.08;
+        // flutua acima do chao, subindo e descendo devagar
+        double bob = 0.28 + Math.sin(d.age * 2.2) * 0.09;
         double ox = d.x - cx, oy = d.y - cy + bob, oz = d.z - cz;
         int it = d.item;
         // pilha: mostra 2 ou 3 copias levemente deslocadas, como um montinho
@@ -1699,8 +1709,6 @@ public final class Renderer {
                 float reach = (float) Math.sin(clock * 2.2 + m.x) * 0.05f;
                 n = mbox(n, ox, oy, oz, y, -0.25f, 0.75f, -0.13f, 0.25f, 1.45f, 0.13f, Tex.SHADOW_SHIRT, Tex.SHADOW_SHIRT, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.26f, 1.45f, -0.26f, 0.26f, 1.97f, 0.26f, Tex.SHADOW_HEAD, Tex.SHADOW_FACE, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.17f, 1.66f, -0.268f, -0.07f, 1.71f, -0.262f, Tex.GLOW_CYAN, Tex.GLOW_CYAN, 2f, lt);
-                n = mbox(n, ox, oy, oz, y, 0.07f, 1.66f, -0.268f, 0.17f, 1.71f, -0.262f, Tex.GLOW_CYAN, Tex.GLOW_CYAN, 2f, lt);
                 n = mbox(n, ox, oy, oz, y, -0.24f, 0f, -0.12f + leg, -0.01f, 0.75f, 0.12f + leg, Tex.SHADOW_LEGS, Tex.SHADOW_LEGS, light, lt);
                 n = mbox(n, ox, oy, oz, y, 0.01f, 0f, -0.12f - leg, 0.24f, 0.75f, 0.12f - leg, Tex.SHADOW_LEGS, Tex.SHADOW_LEGS, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.38f, 1.22f + reach, -0.66f, -0.25f, 1.36f + reach, 0.02f, b, b, light, lt);

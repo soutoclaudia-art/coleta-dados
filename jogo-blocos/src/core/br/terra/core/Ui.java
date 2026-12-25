@@ -15,7 +15,7 @@ public final class Ui {
             K_PLAY = 8, K_REW = 9, K_FF = 10,
             G_A = 20, G_B = 21, G_X = 22, G_Y = 23, G_L1 = 24, G_R1 = 25, G_L2 = 26, G_R2 = 27, G_START = 28, G_SELECT = 29, G_L3 = 30;
     /** Navegacao: acao alternativa (Triangulo) nos menus. */
-    public static final int K_ALT = 31;
+    public static final int K_ALT = 31, K_THROW = 32, K_THROW_ALL = 33;
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
             INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13, LIST = 14, SIGNKB = 15,
@@ -337,7 +337,7 @@ public final class Ui {
     // ---------------------------------------------------------------- toque (celular)
     public static final int T_DOWN = 0, T_MOVE = 1, T_UP = 2, T_CANCEL = 3;
     public static final int H_MENU = 1, H_QUICK = 2, H_TAB = 3, H_SLOT = 4, H_CRAFT = 5, H_PAL = 6, H_CTTOP = 7,
-            H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13;
+            H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13, H_THROW = 14;
     public static final int B_JUMP = 0, B_DOWN = 1, B_FLY = 2, B_INV = 3, B_PAUSE = 4, B_USE = 5, B_BREAK = 6, B_CAM = 7;
     private static final float LOOK_PER_PX = 0.0048f;
     /** true depois do primeiro toque na tela; qualquer botao/analogico volta ao modo controle. */
@@ -540,6 +540,8 @@ public final class Ui {
 
     public int distanceIndex() { return distIdx; }
 
+    public void invCursorTest(int i) { invTab = 0; invOnTabs = false; heldSlot = -1; invCursor = i; }
+
     // ================================================================ entrada
     public void onKey(int code, boolean down, boolean fromGamepad) { onKey(code, down, fromGamepad, DEV_ANY); }
 
@@ -574,6 +576,8 @@ public final class Ui {
             case G_L1: case K_REW: nav = K_REW; break;
             case G_R1: case K_FF: nav = K_FF; break;
             case G_Y: nav = K_ALT; break;
+            case G_R2: nav = K_THROW; break;      // na mochila: jogar 1
+            case G_L2: nav = K_THROW_ALL; break;  // na mochila: jogar a pilha
             default: return;
         }
         menuKey(nav);
@@ -603,6 +607,13 @@ public final class Ui {
                 || lt > 0.3f || rt > 0.3f) {
             gamepadMode = true;
             touchMode = false;
+        }
+        if (state == INV) {
+            boolean l = menuLt ? lt > 0.25f : lt > 0.6f, r = menuRt ? rt > 0.25f : rt > 0.6f;
+            if (l && !menuLt) menuKey(K_THROW_ALL);
+            if (r && !menuRt) menuKey(K_THROW);
+            menuLt = l;
+            menuRt = r;
         }
         if (state != PLAY) {
             int nx = lx > 0.6f ? 1 : (lx < -0.6f ? -1 : 0), ny = ly > 0.6f ? 1 : (ly < -0.6f ? -1 : 0);
@@ -642,7 +653,12 @@ public final class Ui {
                 case G_A: gA = down; break;
                 case G_B: gB = down; break;
                 case K_UP: dUp = down; break;
-                case K_DOWN: dDown = down; if (down) game.throwSelected(); break; // direcional p/ baixo: jogar item
+                case K_DOWN: // direcional p/ baixo: toque joga 1, segurando joga o resto da pilha
+                    dDown = down;
+                    dDownT = 0;
+                    dDownAll = false;
+                    if (down) game.throwSelected();
+                    break;
                 case G_R2: gR2 = down; break;
                 case G_L2: gL2 = down; break; // contado junto com o gatilho analogico
                 case G_Y: if (down) ctl.toggleFly = true; break;
@@ -943,6 +959,7 @@ public final class Ui {
             case H_CTTOP: ctSection = 0; ctCursor = idx; menuKey(K_OK); break;
             case H_CTINV: ctSection = 1; ctCursor = idx; menuKey(K_OK); break;
             case H_CLOSE: menuKey(K_BACK); break;
+            case H_THROW: menuKey(idx == 1 ? K_THROW_ALL : K_THROW); break;
             case H_PANEL: touchTap(-1); break;
             case H_SCROLL:
                 if (state == INV && game != null) for (int k = 0; k < (game.creative ? 2 : 4); k++) scrollList(idx == 0 ? -1 : 1);
@@ -1392,7 +1409,7 @@ public final class Ui {
     }
 
     private boolean armorFits(int item, int slot) {
-        if (slot < Inventory.ARMOR0) return true;
+        if (slot < Inventory.ARMOR0 || slot == Inventory.OFFHAND) return true; // mao esquerda aceita qualquer item
         return item == 0 || (Items.isArmor(item) && Items.armorPiece(item) == slot - Inventory.ARMOR0);
     }
 
@@ -1410,6 +1427,14 @@ public final class Ui {
             }
             if (invTab == 0 && !invOnTabs && invCursor < 9) game.selectSlot(invCursor);
             closeInv();
+            return;
+        }
+        if (nav == K_THROW || nav == K_THROW_ALL) {
+            // botao e gatilho analogico chegam juntos: um aperto = um arremesso
+            if (invTab == 0 && !invOnTabs && heldSlot < 0 && time - lastThrowAt > 0.2f) {
+                lastThrowAt = time;
+                if (game.throwSlot(invCursor, nav == K_THROW_ALL)) click();
+            }
             return;
         }
         if (nav == K_REW || nav == K_FF) {
@@ -1434,17 +1459,18 @@ public final class Ui {
             return;
         }
         if (invTab == 0) {
-            // linhas 0..3 = 36 espacos; linha 4 = armadura (4 colunas)
+            // linhas 0..4 = 45 espacos; linha 5 = armadura (4) + mao esquerda
+            final int AR = Inventory.MAIN / 9;
             boolean armorRow = invCursor >= Inventory.ARMOR0;
-            int col = armorRow ? invCursor - Inventory.ARMOR0 : invCursor % 9, row = armorRow ? 4 : invCursor / 9;
-            int cols = row == 4 ? 4 : 9;
+            int col = armorRow ? invCursor - Inventory.ARMOR0 : invCursor % 9, row = armorRow ? AR : invCursor / 9;
+            int cols = row == AR ? 5 : 9;
             if (nav == K_LEFT) col = (col + cols - 1) % cols;
             else if (nav == K_RIGHT) col = (col + 1) % cols;
             else if (nav == K_DOWN) {
-                if (row < 3) row++;
-                else if (row == 3 && !game.creative) {
-                    row = 4;
-                    col = Math.min(col, 3);
+                if (row < AR - 1) row++;
+                else if (row == AR - 1 && !game.creative) {
+                    row = AR;
+                    col = Math.min(col, 4);
                 }
             } else if (nav == K_UP) {
                 if (row == 0) {
@@ -1467,7 +1493,7 @@ public final class Ui {
                     }
                 }
             }
-            invCursor = row == 4 ? Inventory.ARMOR0 + Math.min(col, 3) : row * 9 + col;
+            invCursor = row == AR ? Inventory.ARMOR0 + Math.min(col, 4) : row * 9 + col;
         } else if (!game.creative) {
             Recipes.Recipe[] rs = recipes();
             int n = rs.length;
@@ -2044,7 +2070,7 @@ public final class Ui {
         }
         int topCols = ct.type == Blocks.CHEST ? 9 : 3, topRows = ct.type == Blocks.CHEST ? 3 : 1;
         int cols = ctSection == 0 ? topCols : 9;
-        int rows = ctSection == 0 ? topRows : 4;
+        int rows = ctSection == 0 ? topRows : Inventory.MAIN / 9;
         int col = ctCursor % cols, row = ctCursor / cols;
         if (nav == K_LEFT) col = (col + cols - 1) % cols;
         else if (nav == K_RIGHT) col = (col + 1) % cols;
@@ -2080,7 +2106,18 @@ public final class Ui {
     public float hintT;
     private boolean hintAim;
 
+    private float dDownT, lastThrowAt = -9;
+    private boolean menuLt, menuRt;
+    private boolean dDownAll;
+
     public void tick(float dt) {
+        if (state == PLAY && dDown && game != null && !dDownAll && !coop()) {
+            dDownT += dt;
+            if (dDownT > 0.6f) {
+                dDownAll = true;
+                game.throwSlot(game.selected, true);
+            }
+        }
         if (state != PLAY || aim != hintAim) {
             hintT = 0;
             hintAim = aim;
@@ -2254,6 +2291,14 @@ public final class Ui {
 
     // ================================================================ desenho
     private static final int ACCENT = 0xFFFFC83D, PANEL = 0xD0121A2A, TEXT = 0xFFFFFFFF, DIM = 0xFFB8C0CC;
+    /** 3.5.5: mochila, bau e fornalha em janela branca com letras escuras. */
+    private static final int INK = 0xFF1E1E1E, INK_DIM = 0xFF5F5F5F;
+    private boolean lightUi;
+
+    private void whitePanel(Painter p, float s, float x, float y, float w, float h) {
+        p.rect(x - 4 * s, y - 4 * s, w + 8 * s, h + 8 * s, 0xFF8A8A8A); // contorno
+        p.rect(x, y, w, h, 0xFFFFFFFF);
+    }
 
     public void draw(Painter p) {
         hn = 0;
@@ -2411,8 +2456,14 @@ public final class Ui {
     }
 
     private void slot(Painter p, float s, float x, float y, float size, int id, int count, boolean sel, boolean held) {
-        p.rect(x, y, size, size, held ? 0xCC3A5A20 : 0xAA101010);
-        p.rectStroke(x, y, size, size, (sel ? 4 : 2) * s, sel ? ACCENT : 0xFF8A8F99);
+        if (lightUi) {
+            // janela branca: quadradinho cinza claro, borda cinza; selecionado em laranja forte
+            p.rect(x, y, size, size, held ? 0xFFC8E6C9 : 0xFFEDEDED);
+            p.rectStroke(x, y, size, size, (sel ? 4 : 2) * s, sel ? 0xFFF57C00 : 0xFFB0B0B0);
+        } else {
+            p.rect(x, y, size, size, held ? 0xCC3A5A20 : 0xAA101010);
+            p.rectStroke(x, y, size, size, (sel ? 4 : 2) * s, sel ? ACCENT : 0xFF8A8F99);
+        }
         if (id != 0) {
             float in = size * 0.16f;
             p.tile(Items.icon(id), x + in, y + in, size - 2 * in);
@@ -2458,6 +2509,8 @@ public final class Ui {
                 slot(p, s, hx + i * (ss + gap), hy, ss, g.inv, i, i == g.selected, false);
                 if (state == PLAY && touchMode) hit(hx + i * (ss + gap), hy, ss, ss, H_HOT, i);
             }
+        if (g.inv.id[Inventory.OFFHAND] != 0) // mao esquerda, a esquerda da barra
+            slot(p, s, hx - ss - gap * 4, hy, ss, g.inv, Inventory.OFFHAND, false, false);
 
         float iy = hy - 30 * s;
         if (g.mode == Game.SURVIVAL) {
@@ -2575,15 +2628,21 @@ public final class Ui {
     }
 
     private void drawInv(Painter p, float s) {
+        lightUi = true;
+        try { drawInvBody(p, s); } finally { lightUi = false; }
+    }
+
+    private void drawInvBody(Painter p, float s) {
+        final int TEXT = INK, DIM = INK_DIM;
         int W = p.width(), H = p.height();
-        float pw = 940 * s, ph = 640 * s, px = (W - pw) / 2, py = (H - ph) / 2 - 10 * s;
-        p.rect(px, py, pw, ph, PANEL);
+        float pw = 940 * s, ph = 660 * s, px = (W - pw) / 2, py = (H - ph) / 2 - 10 * s;
+        whitePanel(p, s, px, py, pw, ph);
         String[] tabs = {"Mochila", game.creative ? "Itens" : (game.nearTable ? "Criar (bancada)" : "Criar") + (craftOnly ? " ✓" : "")};
         for (int i = 0; i < 2; i++) {
             float tx = px + 20 * s + i * 250 * s, ty = py + 16 * s;
             boolean act = invTab == i;
-            p.rect(tx, ty, 240 * s, 46 * s, act ? ACCENT : 0xFF2A3344);
-            if (act && invOnTabs) p.rectStroke(tx, ty, 240 * s, 46 * s, 3 * s, 0xFFFFFFFF);
+            p.rect(tx, ty, 240 * s, 46 * s, act ? ACCENT : 0xFFDDDDDD);
+            if (act && invOnTabs) p.rectStroke(tx, ty, 240 * s, 46 * s, 3 * s, 0xFF333333);
             p.text(tabs[i], tx + 120 * s, ty + 31 * s, 24 * s, act ? 0xFF1A1A1A : TEXT, 1);
             hit(tx, ty, 240 * s, 46 * s, H_TAB, i);
         }
@@ -2592,9 +2651,9 @@ public final class Ui {
         Inventory inv = game.inv;
         float top = py + 84 * s;
         if (invTab == 0) {
-            float ss = 70 * s, gap = 10 * s, tw = 9 * ss + 8 * gap, sx = (W - tw) / 2;
+            float ss = 60 * s, gap = 8 * s, tw = 9 * ss + 8 * gap, sx = (W - tw) / 2;
             p.text("Barra rápida", sx, top + 16 * s, 20 * s, DIM, 0);
-            for (int r = 0; r < 4; r++) {
+            for (int r = 0; r < Inventory.MAIN / 9; r++) {
                 float y = top + 24 * s + r * (ss + gap) + (r > 0 ? 28 * s : 0);
                 if (r == 1) p.text("Mochila", sx, y - 10 * s, 20 * s, DIM, 0);
                 for (int c = 0; c < 9; c++) {
@@ -2604,25 +2663,40 @@ public final class Ui {
                 }
             }
             if (!game.creative) {
-                float y = top + 24 * s + 4 * (ss + gap) + 28 * s + 18 * s;
+                float y = top + 24 * s + (Inventory.MAIN / 9) * (ss + gap) + 28 * s + 18 * s;
                 p.text("Armadura (" + game.armor() + ")", sx, y - 8 * s, 20 * s, DIM, 0);
-                String[] pc = {"Cabeça", "Peito", "Pernas", "Pés"};
-                for (int c = 0; c < 4; c++) {
+                String[] pc = {"Cabeça", "Peito", "Pernas", "Pés", "Mão esq."};
+                for (int c = 0; c < 5; c++) {
                     int i = Inventory.ARMOR0 + c;
-                    float x = sx + 100 * s + c * (ss + gap + 92 * s);
+                    float x = sx + 82 * s + c * (ss + gap + 66 * s);
                     p.text(pc[c], x - 6 * s, y + ss * 0.6f, 17 * s, DIM, 2);
                     slot(p, s, x, y, ss, inv, i, !invOnTabs && i == invCursor, i == heldSlot);
                     hit(x, y, ss, ss, H_SLOT, i);
                 }
             }
+            if (!game.creative && !invOnTabs && invCursor == Inventory.OFFHAND)
+                p.text("Mão esquerda: segure o escudo aqui para se defender com L2 tendo espada ou ferramenta na mão", W / 2f,
+                        py + ph - 76 * s, 17 * s, 0xFF2E7D32, 1);
             int id = inv.id[invCursor];
             String nm = id == 0 ? "(vazio)" : Items.name(id);
             int max = Items.maxDurability(id);
             if (inv.ench(invCursor) > 0) nm += " (encantado +" + inv.ench(invCursor) + ")";
             if (max > 0) nm += "  (" + (max - inv.wearOf(invCursor)) + "/" + max + ")";
             p.text(nm, W / 2f, py + ph - 46 * s, 24 * s, TEXT, 1);
+            if (touchMode && heldSlot < 0) {
+                // jogar o item marcado para o amigo
+                float bw = 150 * s, bh = 44 * s, bx = px + pw - bw - 24 * s, by = py + ph - 128 * s;
+                p.rect(bx, by, bw, bh, 0xFF1565C0);
+                p.text("Jogar 1", bx + bw / 2, by + 30 * s, 20 * s, 0xFFFFFFFF, 1);
+                hit(bx, by, bw, bh, H_THROW, 0);
+                p.rect(bx - bw - 12 * s, by, bw, bh, 0xFF0D47A1);
+                p.text("Jogar pilha", bx - bw - 12 * s + bw / 2, by + 30 * s, 20 * s, 0xFFFFFFFF, 1);
+                hit(bx - bw - 12 * s, by, bw, bh, H_THROW, 1);
+            }
             p.text(touchMode ? (heldSlot >= 0 ? "Toque onde colocar o item" : "Toque num item e depois onde colocar   Armaduras vão na linha de baixo")
-                            : heldSlot >= 0 ? "Escolha onde colocar e aperte OK" : "OK: mover item   △: mandar para a mochila/barra   Armaduras na linha de baixo",
+                            : heldSlot >= 0 ? "Escolha onde colocar e aperte OK"
+                            : gamepadMode ? "OK: mover   △: barra/mochila   R2: jogar 1   L2: jogar a pilha (para o amigo)"
+                            : "OK: mover item   △: mandar para a mochila/barra   Armaduras na linha de baixo",
                     W / 2f, py + ph - 16 * s, 18 * s, DIM, 1);
         } else if (!game.creative) {
             Recipes.Recipe[] rs = recipes();
@@ -2635,18 +2709,18 @@ public final class Ui {
                 Recipes.Recipe r = rs[i];
                 boolean f = !invOnTabs && i == craftCursor, ok = r.can(inv);
                 float y = top + k * (rh + 6 * s);
-                p.rect(px + 20 * s, y, pw - 40 * s, rh, f ? 0xFF3A4A66 : 0x55000000);
+                p.rect(px + 20 * s, y, pw - 40 * s, rh, f ? 0xFFFFF0C0 : 0xFFF0F0F0);
                 if (f) p.rectStroke(px + 20 * s, y, pw - 40 * s, rh, 3 * s, ACCENT);
                 if (r == REPAIR) {
                     ok = game.canRepairHeld();
                     p.tile(Tex.XP_ORB, px + 32 * s, y + 6 * s, 44 * s);
                     p.text("Consertar " + Items.name(game.selectedItem()), px + 92 * s, y + 24 * s, 22 * s, ok ? TEXT : DIM, 0);
                     p.text(Game.REPAIR_LEVELS + " níveis de experiência (você tem " + game.xpLevel() + ")", px + 92 * s,
-                            y + 47 * s, 17 * s, ok ? 0xFF8CE08C : 0xFFE08C8C, 0);
+                            y + 47 * s, 17 * s, ok ? 0xFF2E7D32 : 0xFFC62828, 0);
                 } else {
                     p.tile(Items.icon(r.out), px + 32 * s, y + 6 * s, 44 * s);
                     p.text(r.outCount + " " + Items.name(r.out), px + 92 * s, y + 24 * s, 22 * s, ok ? TEXT : DIM, 0);
-                    p.text(r.ingredients(), px + 92 * s, y + 47 * s, 17 * s, ok ? 0xFF8CE08C : 0xFFE08C8C, 0);
+                    p.text(r.ingredients(), px + 92 * s, y + 47 * s, 17 * s, ok ? 0xFF2E7D32 : 0xFFC62828, 0);
                 }
                 hit(px + 20 * s, y, pw - 40 * s - (touchMode ? 90 * s : 0), rh, H_CRAFT, i);
             }
@@ -2654,7 +2728,7 @@ public final class Ui {
             p.text((craftCursor + 1) + " / " + n, px + pw - 30 * s, py + ph - 46 * s, 18 * s, DIM, 2);
             p.text("Livro de receitas: " + (craftOnly ? "só o que dá para criar" : "todas")
                     + (touchMode ? "  (toque na aba Criar)" : gamepadMode ? "  (△ na aba Criar)" : ""),
-                    px + 30 * s, py + ph - 46 * s, 18 * s, craftOnly ? 0xFF8CE08C : DIM, 0);
+                    px + 30 * s, py + ph - 46 * s, 18 * s, craftOnly ? 0xFF2E7D32 : DIM, 0);
             p.text(game.nearTable ? (touchMode ? "Toque para criar   Arraste para rolar   Verde = você tem os materiais"
                             : "OK: criar   △: criar vários   ◀▶: pular página   Verde = você tem os materiais")
                             : "Perto de uma bancada aparecem muito mais receitas", W / 2f, py + ph - 16 * s, 18 * s,
@@ -2687,12 +2761,18 @@ public final class Ui {
     }
 
     private void drawContainer(Painter p, float s) {
+        lightUi = true;
+        try { drawContainerBody(p, s); } finally { lightUi = false; }
+    }
+
+    private void drawContainerBody(Painter p, float s) {
+        final int TEXT = INK, DIM = INK_DIM;
         Container ct = game.openContainer;
         if (ct == null) return;
         int W = p.width(), H = p.height();
-        float pw = 940 * s, ph = 650 * s, px = (W - pw) / 2, py = (H - ph) / 2 - 10 * s;
-        p.rect(px, py, pw, ph, PANEL);
-        float ss = (ct.type == Blocks.CHEST ? 56 : 64) * s, gap = 8 * s, tw = 9 * ss + 8 * gap, sx = (W - tw) / 2;
+        float pw = 940 * s, ph = 660 * s, px = (W - pw) / 2, py = (H - ph) / 2 - 10 * s;
+        whitePanel(p, s, px, py, pw, ph);
+        float ss = (ct.type == Blocks.CHEST ? 48 : 52) * s, gap = 8 * s, tw = 9 * ss + 8 * gap, sx = (W - tw) / 2;
         float y = py + 56 * s;
         if (ct.type == Blocks.CHEST) {
             p.text("Baú", W / 2f, py + 40 * s, 30 * s, TEXT, 1);
@@ -2718,16 +2798,16 @@ public final class Ui {
             // fogo e progresso
             float fx = xs[1] + ss + 40 * s, fy = y + 40 * s;
             float fire = ct.burnMax > 0 ? ct.burn / ct.burnMax : 0;
-            p.rect(fx, fy, 140 * s, 14 * s, 0xFF2A2A2A);
-            p.rect(fx, fy, 140 * s * ct.cook, 14 * s, 0xFFF0F0F0);
-            p.rect(fx, fy + 26 * s, 140 * s, 10 * s, 0xFF2A2A2A);
+            p.rect(fx, fy, 140 * s, 14 * s, 0xFF9E9E9E);
+            p.rect(fx, fy, 140 * s * ct.cook, 14 * s, 0xFF424242);
+            p.rect(fx, fy + 26 * s, 140 * s, 10 * s, 0xFF9E9E9E);
             p.rect(fx, fy + 26 * s, 140 * s * fire, 10 * s, 0xFFFF8020);
-            p.text(ct.burn > 0 ? "Acesa" : "Apagada", fx + 70 * s, fy + 62 * s, 17 * s, ct.burn > 0 ? ACCENT : DIM, 1);
+            p.text(ct.burn > 0 ? "Acesa" : "Apagada", fx + 70 * s, fy + 62 * s, 17 * s, ct.burn > 0 ? 0xFFE65100 : DIM, 1);
             y += ss + 70 * s;
         }
         p.text("Sua mochila", sx, y + 4 * s, 20 * s, DIM, 0);
         y += 14 * s;
-        for (int r = 0; r < 4; r++)
+        for (int r = 0; r < Inventory.MAIN / 9; r++)
             for (int c = 0; c < 9; c++) {
                 int i = r * 9 + c;
                 float yy = y + r * (ss + gap) + (r > 0 ? 8 * s : 0);
@@ -2775,7 +2855,8 @@ public final class Ui {
                     "  L2  usar: colocar, comer, abrir baú, porta,",
                     "      cama, arco, vara de pescar",
                     "  L1 / R1  trocar item",
-                    "  Direcional p/ baixo  jogar 1 item (para o amigo)",
+                    "  Direcional p/ baixo  jogar 1 item (segure: a pilha)",
+                    "  Na mochila: R2 joga 1, L2 joga a pilha toda",
                     "  Quadrado  mochila (△ cria vários)",
                     "  Triângulo  voar (Criativo)",
                     "  R3 ou Share  câmera atrás do personagem",

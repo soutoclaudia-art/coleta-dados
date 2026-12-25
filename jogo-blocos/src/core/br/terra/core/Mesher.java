@@ -221,7 +221,9 @@ public final class Mesher {
                             int n = at(x + DIR[f][0], y + DIR[f][1], z + DIR[f][2]);
                             if (n == Blocks.LAVA || Blocks.OPAQUE[n]) continue;
                             ensureOp();
+                            int st = opN;
                             opN = quad(op, opN, f, x, y, z, 0, 0, 0, 1, topH, 1, Tex.LAVA, 2f, 15 * 16 + 15);
+                            addFlag(op, st, opN, LAVA_FLAG); // o shader faz a lava ondular e correr
                         }
                         continue;
                     }
@@ -473,7 +475,7 @@ public final class Mesher {
 
     /** Liga espuma na beira da agua e balanco de plantas (desligado no modo leve). */
     public static boolean foam = true;
-    static final float SWAY_LEAF = 8192f, SWAY_PLANT = 16384f;
+    static final float SWAY_LEAF = 8192f, SWAY_PLANT = 16384f, LAVA_FLAG = 32768f;
 
     private static void addFlag(float[] a, int from, int to, float flag) {
         for (int v = from; v < to; v += FLOATS) a[v + 6] += flag;

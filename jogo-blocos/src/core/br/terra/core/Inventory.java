@@ -1,8 +1,10 @@
 package br.terra.core;
 
-/** 0..8 = barra rapida, 9..35 = mochila, 36..39 = armadura (capacete, peitoral, calcas, botas). */
+/** 0..8 = barra rapida, 9..44 = mochila, 45..48 = armadura (capacete, peitoral, calcas, botas), 49 = mao esquerda. */
 public final class Inventory {
-    public static final int MAIN = 36, ARMOR0 = 36, SIZE = 40;
+    public static final int MAIN = 45, ARMOR0 = 45, OFFHAND = 49, SIZE = 50;
+    /** Formato antigo (ate a 3.5.4): 36 espacos + 4 de armadura. */
+    private static final int OLD_SIZE = 40, OLD_ARMOR0 = 36;
     public final int[] id;
     public final int[] count;
     /** Desgaste acumulado (ferramentas, arco, enxada). */
@@ -127,7 +129,7 @@ public final class Inventory {
     public int armorPoints() {
         if (id.length < SIZE) return 0;
         int t = 0;
-        for (int i = ARMOR0; i < SIZE; i++) if (id[i] != 0) t += Items.armorPoints(id[i]) + ench(i);
+        for (int i = ARMOR0; i < ARMOR0 + 4; i++) if (id[i] != 0) t += Items.armorPoints(id[i]) + ench(i);
         return t;
     }
 
@@ -152,13 +154,17 @@ public final class Inventory {
 
     public void read(java.io.DataInputStream in) throws java.io.IOException {
         int n = in.readShort();
+        // mochila salva no formato antigo: a armadura (36..39) vai para o lugar novo (45..48)
+        boolean old = n == OLD_SIZE && id.length == SIZE;
+        for (int i = 0; i < id.length; i++) clearSlot(i);
         for (int i = 0; i < n; i++) {
             int a = in.readShort(), b = in.readShort(), d = in.readShort();
-            if (i < id.length && Items.valid(a) && b > 0) {
-                id[i] = a;
-                count[i] = b;
-                dmg[i] = d;
-            } else if (i < id.length) clearSlot(i);
+            int j = old && i >= OLD_ARMOR0 ? i - OLD_ARMOR0 + ARMOR0 : i;
+            if (j < id.length && Items.valid(a) && b > 0) {
+                id[j] = a;
+                count[j] = b;
+                dmg[j] = d;
+            }
         }
     }
 }
