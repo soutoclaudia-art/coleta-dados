@@ -102,6 +102,10 @@ public final class Tex {
             ELEPHANT_FACE = 492, SHROOM_FACE = 493;
     /** 3.5.6: chapas de armadura vestida (couro, ferro, diamante, cobre, ouro). */
     public static final int ARMOR_WORN = 494;
+    /** 3.6 */
+    public static final int I_SNOWBALL = 499, I_EGG = 500, I_POTION4 = 501, I_GLIDER = 504, I_FRIED_EGG = 505, GLOW_SHROOM = 506,
+            PAINT0 = 507, FRAME = 513, I_STAND = 514, FIREFLY = 515, LEAF = 516, BUBBLE = 517, FOOTPRINT = 518,
+            AURORA_G = 519, AURORA_V = 520, GLIDER_A = 521, GLIDER_B = 522;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1539,6 +1543,121 @@ public final class Tex {
         outline(I_PUFFER, rgb(110, 90, 20));
         generate32();
         generate35();
+        generate36();
+    }
+
+    private void fill(int t, int c) { rect(t, 0, 0, 15, 15, c, 0.02f); }
+
+    private void generate36() {
+        clear(I_SNOWBALL);
+        disc(I_SNOWBALL, 8, 8.5f, 4.6f, 4.6f, rgb(238, 246, 252), 0.03f);
+        disc(I_SNOWBALL, 9.5f, 10.5f, 2.4f, 2f, rgb(200, 220, 238), 0.03f);
+        outline(I_SNOWBALL, rgb(120, 150, 180));
+        clear(I_EGG);
+        disc(I_EGG, 8, 9.5f, 4f, 4.4f, rgb(240, 222, 190), 0.03f);
+        disc(I_EGG, 8, 6.5f, 2.8f, 3.4f, rgb(246, 230, 202), 0.03f);
+        outline(I_EGG, rgb(130, 100, 70));
+        clear(I_FRIED_EGG);
+        disc(I_FRIED_EGG, 8, 9, 6f, 4.6f, rgb(250, 250, 246), 0.02f);
+        disc(I_FRIED_EGG, 8.5f, 8.5f, 2.6f, 2.3f, rgb(246, 178, 40), 0.03f);
+        outline(I_FRIED_EGG, rgb(160, 120, 80));
+        bottle(I_POTION4, rgb(180, 60, 30));
+        bottle(I_POTION4 + 1, rgb(40, 150, 190));
+        bottle(I_POTION4 + 2, rgb(245, 150, 40));
+        // asa-delta: tecido em gomos coloridos
+        clear(I_GLIDER);
+        for (int y = 3; y <= 9; y++)
+            for (int x = 1; x <= 14; x++) {
+                float d = Math.abs(x - 7.5f);
+                if (y >= 3 + d * 0.55f && y <= 6 + d * 0.45f) set(I_GLIDER, x, y, ((x / 3) & 1) == 0 ? rgb(232, 110, 40) : rgb(40, 150, 150));
+            }
+        line(I_GLIDER, 7, 6, 4, 13, 0.5f, rgb(120, 82, 46));
+        line(I_GLIDER, 8, 6, 11, 13, 0.5f, rgb(120, 82, 46));
+        line(I_GLIDER, 4, 13, 11, 13, 0.5f, rgb(120, 82, 46));
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) {
+                float f = (y % 5 == 4 ? 0.86f : 1f) * (0.96f + rnd.nextFloat() * 0.06f);
+                set(GLIDER_A, x, y, shade(rgb(232, 110, 40), f));
+                set(GLIDER_B, x, y, shade(rgb(40, 150, 150), f));
+            }
+        // cogumelos luminosos: tres hastes finas com chapeu azul-esverdeado
+        clear(GLOW_SHROOM);
+        int[][] sh = {{4, 9}, {8, 6}, {12, 10}};
+        for (int[] q : sh) {
+            for (int y = q[1]; y < 16; y++) set(GLOW_SHROOM, q[0], y, rgb(196, 224, 214));
+            for (int x = -2; x <= 2; x++) {
+                set(GLOW_SHROOM, q[0] + x, q[1], rgb(60, 214, 190));
+                if (Math.abs(x) < 2) set(GLOW_SHROOM, q[0] + x, q[1] - 1, rgb(130, 250, 224));
+            }
+        }
+        paintings();
+        rect(FRAME, 0, 0, 15, 15, rgb(134, 92, 50), 0.05f);
+        rect(FRAME, 4, 4, 11, 11, rgb(196, 160, 112), 0.04f);
+        for (int k = 3; k <= 12; k++) { set(FRAME, k, 3, rgb(84, 54, 28)); set(FRAME, k, 12, rgb(84, 54, 28)); set(FRAME, 3, k, rgb(84, 54, 28)); set(FRAME, 12, k, rgb(84, 54, 28)); }
+        clear(I_STAND);
+        rect(I_STAND, 3, 13, 12, 14, rgb(150, 150, 150), 0.04f);
+        rect(I_STAND, 7, 2, 8, 12, rgb(170, 122, 70), 0.04f);
+        rect(I_STAND, 3, 5, 12, 6, rgb(170, 122, 70), 0.04f);
+        outline(I_STAND, rgb(80, 54, 30));
+        clear(FIREFLY);
+        disc(FIREFLY, 7.5f, 7.5f, 5, 5, rgb(214, 240, 90), 0);
+        disc(FIREFLY, 7.5f, 7.5f, 2.6f, 2.6f, rgb(255, 255, 210), 0);
+        clear(LEAF);
+        disc(LEAF, 7.5f, 7.5f, 6, 3.4f, rgb(110, 160, 54), 0.08f);
+        line(LEAF, 1, 8, 14, 7, 0.4f, rgb(70, 110, 36));
+        clear(BUBBLE);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) {
+                float d = (float) Math.hypot(x - 7.5f, y - 7.5f);
+                if (d <= 6.5f && d >= 4.6f) set(BUBBLE, x, y, rgb(190, 226, 250));
+            }
+        rect(BUBBLE, 5, 4, 6, 5, rgb(255, 255, 255), 0);
+        clear(FOOTPRINT);
+        rect(FOOTPRINT, 2, 1, 6, 8, rgb(40, 40, 50), 0);
+        rect(FOOTPRINT, 9, 7, 13, 14, rgb(40, 40, 50), 0);
+        fill(AURORA_G, rgb(70, 250, 170));
+        fill(AURORA_V, rgb(150, 90, 240));
+    }
+
+    /** Seis pinturas originais com moldura de madeira. */
+    private void paintings() {
+        for (int k = 0; k < Blocks.PAINTINGS; k++) {
+            int t = PAINT0 + k;
+            int[] sky = {rgb(250, 190, 120), rgb(150, 210, 240), rgb(24, 28, 64), rgb(236, 228, 206), rgb(60, 120, 170), rgb(210, 236, 214)};
+            rect(t, 0, 0, 15, 15, sky[k], 0.03f);
+            if (k == 0) {          // por do sol no mar
+                disc(t, 8, 8, 3, 3, rgb(255, 236, 130), 0.02f);
+                rect(t, 1, 9, 14, 14, rgb(60, 90, 150), 0.08f);
+                rect(t, 6, 10, 9, 10, rgb(255, 210, 120), 0); rect(t, 7, 12, 8, 12, rgb(255, 210, 120), 0);
+            } else if (k == 1) {   // montanhas
+                for (int x = 1; x < 15; x++) {
+                    int h = 5 + Math.min(Math.abs(x - 5), 2 + Math.abs(x - 11));
+                    for (int y = h; y < 15; y++) set(t, x, y, y < h + 2 ? rgb(244, 248, 252) : rgb(104, 116, 140));
+                }
+                rect(t, 1, 12, 14, 14, rgb(84, 150, 70), 0.08f);
+            } else if (k == 2) {   // noite com lua
+                disc(t, 11, 5, 2.2f, 2.2f, rgb(250, 244, 200), 0);
+                int[] st = {3, 3, 6, 6, 4, 9, 8, 3, 13, 9};
+                for (int i = 0; i < st.length; i += 2) set(t, st[i], st[i + 1], rgb(255, 255, 255));
+                rect(t, 1, 12, 14, 14, rgb(16, 40, 40), 0.05f); rect(t, 4, 9, 7, 12, rgb(70, 44, 30), 0); set(t, 5, 10, rgb(255, 220, 100));
+            } else if (k == 3) {   // vaso de flores
+                rect(t, 6, 10, 9, 13, rgb(180, 90, 60), 0.05f);
+                line(t, 7, 10, 5, 6, 0.4f, rgb(70, 130, 60)); line(t, 8, 10, 11, 6, 0.4f, rgb(70, 130, 60)); line(t, 8, 10, 8, 4, 0.4f, rgb(70, 130, 60));
+                disc(t, 5, 5, 1.4f, 1.4f, rgb(230, 80, 110), 0); disc(t, 11, 5, 1.4f, 1.4f, rgb(240, 180, 50), 0); disc(t, 8, 3, 1.4f, 1.4f, rgb(110, 120, 220), 0);
+            } else if (k == 4) {   // peixe
+                disc(t, 7, 8, 4, 2.6f, rgb(246, 150, 50), 0.05f);
+                for (int i = 0; i < 3; i++) for (int y = 8 - i; y <= 8 + i; y++) set(t, 11 + i, y, rgb(236, 120, 40));
+                set(t, 5, 7, rgb(20, 20, 20)); set(t, 3, 4, rgb(220, 240, 255)); set(t, 2, 2, rgb(220, 240, 255));
+            } else {               // capivara no campo
+                rect(t, 1, 10, 14, 14, rgb(100, 170, 80), 0.08f);
+                rect(t, 5, 7, 11, 11, rgb(150, 100, 60), 0.05f); rect(t, 2, 5, 6, 9, rgb(160, 108, 66), 0.05f);
+                set(t, 4, 6, rgb(20, 16, 12)); rect(t, 6, 12, 6, 12, rgb(110, 72, 44), 0); rect(t, 10, 12, 10, 12, rgb(110, 72, 44), 0);
+            }
+            for (int i = 0; i < 16; i++) {
+                int w = rgb(120, 78, 40);
+                set(t, i, 0, w); set(t, i, 15, w); set(t, 0, i, w); set(t, 15, i, w);
+            }
+        }
     }
 
     private void generate35() {

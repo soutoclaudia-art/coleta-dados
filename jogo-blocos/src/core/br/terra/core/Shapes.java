@@ -142,6 +142,20 @@ public final class Shapes {
                 n = sw(o, n, ax, 0.25f, 0.25f, 0.3125f, 0.75f, 0.625f, 0.6875f);
                 return sw(o, n, ax, 0, 0.625f, 0.1875f, 1, 1, 0.8125f);
             }
+            case Blocks.S_FRAME: {
+                // quadro cheio ou moldura menor, encostados na parede do lado f
+                float a = b == Blocks.PAINTING ? 0f : 0.125f, c = 1 - a, t = 0.0625f;
+                switch (meta & 3) {
+                    case 0: return put(o, 0, a, a, 0, c, c, t);
+                    case 1: return put(o, 0, 0, a, a, t, c, c);
+                    case 2: return put(o, 0, a, a, 1 - t, c, c, 1);
+                    default: return put(o, 0, 1 - t, a, a, 1, c, c);
+                }
+            }
+            case Blocks.S_STAND: {
+                int n = put(o, 0, 0.1875f, 0, 0.1875f, 0.8125f, 0.0625f, 0.8125f);
+                return put(o, n, 0.4375f, 0.0625f, 0.4375f, 0.5625f, 1f, 0.5625f);
+            }
             case Blocks.S_SIGN: {
                 // poste + tabua virada para o jogador que colocou
                 int n = put(o, 0, 0.44f, 0, 0.44f, 0.56f, 0.5f, 0.56f);

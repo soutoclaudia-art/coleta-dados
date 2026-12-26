@@ -664,6 +664,28 @@ public final class Renderer {
                 dyn[k + 2] = (float) (hz + rz + (ns - s) * fd[2]);
             }
         }
+        // 3.6: molduras com item e suportes de armadura
+        for (Container ct : g.containers.values()) {
+            if (ct.type != Blocks.ITEM_FRAME && ct.type != Blocks.ARMOR_STAND) continue;
+            double fx0 = ct.x + 0.5 - cx, fy0 = ct.y - cy, fz0 = ct.z + 0.5 - cz;
+            if (fx0 * fx0 + fz0 * fz0 > 32 * 32 || g.world.get(ct.x, ct.y, ct.z) != ct.type) continue;
+            int f = g.world.meta(ct.x, ct.y, ct.z) & 3;
+            float lt = lightAt(g, ct.x + 0.5, ct.y + 0.5, ct.z + 0.5);
+            if (ct.type == Blocks.ITEM_FRAME) {
+                if (ct.inv.id[0] == 0) continue;
+                double off = 0.42;
+                int[] ox = {0, -1, 0, 1}, oz = {-1, 0, 1, 0};
+                n = ensureDyn(n, 8 * Mesher.FLOATS);
+                n = Mesher.sprite(dyn, n, fx0 + ox[f] * off, fy0 + 0.25, fz0 + oz[f] * off, f * (float) Math.PI / 2, 0.5f, Items.icon(ct.inv.id[0]), lt);
+            } else {
+                float yw = f * (float) Math.PI / 2;
+                n = ensureDyn(n, per * 18);
+                n = Mesher.box(dyn, n, fx0, fy0, fz0, yw, -0.06f, 0.9f, -0.06f, 0.06f, 1.7f, 0.06f, Tex.PLANKS, Tex.PLANKS, 1f, lt);
+                n = Mesher.box(dyn, n, fx0, fy0, fz0, yw, -0.36f, 1.24f, -0.05f, 0.36f, 1.34f, 0.05f, Tex.PLANKS, Tex.PLANKS, 1f, lt);
+                for (int k = 0; k < 4; k++) worn[k] = ct.inv.id[k];
+                n = Skins.armor(dyn, n, fx0, fy0 + 0.04, fz0, yw, STAND_LOOK, worn, 0, 0, lt);
+            }
+        }
         // mortas: tombam de lado (gira em volta do eixo frente-tras)
         for (int i = 0; i < g.dyingMobs.size(); i++) {
             Mob m = g.dyingMobs.get(i);
@@ -687,6 +709,7 @@ public final class Renderer {
             }
         }
         for (int j = 0; j < g.players; j++) {
+            n = gliderMesh(g, j, n, cx, cy, cz);
             if (j == g.cur && !g.thirdPerson) continue;
             n = ensureDyn(n, per * 8);
             n = playerMesh(g, j, n, cx, cy, cz);
@@ -701,6 +724,10 @@ public final class Renderer {
             n = ensureDyn(n, per);
             Arrow a = g.arrows.get(i);
             float lt = lightAt(g, a.x, a.y, a.z);
+            if (a.kind > 0) {
+                n = Mesher.particle(dyn, n, a.x - cx, a.y - cy, a.z - cz, g.p.yaw, 0.28f, a.kind == 1 ? Tex.I_SNOWBALL : Tex.I_EGG, 0, 0, true, 1f, lt);
+                continue;
+            }
             n = Mesher.box(dyn, n, a.x - cx, a.y - cy, a.z - cz, a.yaw, -0.03f, -0.03f, -0.4f, 0.03f, 0.03f, 0.4f,
                     Tex.LOG_SIDE, Tex.C_WHITE, 1f, lt);
         }
@@ -709,8 +736,8 @@ public final class Renderer {
                 Game.Particle q = g.particles.get(i);
                 n = ensureDyn(n, 8 * Mesher.FLOATS);
                 float lt = lightAt(g, q.x, q.y, q.z);
-                n = Mesher.particle(dyn, n, q.x - cx, q.y - cy, q.z - cz, g.p.yaw, q.size, q.tile, q.su, q.sv, q.smoke,
-                        q.smoke ? 0.9f : 0.85f, lt);
+                n = Mesher.particle(dyn, n, q.x - cx, q.y - cy, q.z - cz, g.p.yaw, q.size, q.tile, q.su, q.sv, q.smoke || q.kind > 0,
+                        q.kind == 2 ? 1.2f + 0.8f * (float) Math.sin(q.phase * 4) : q.smoke ? 0.9f : 0.85f, q.kind == 2 ? 15 : lt);
             }
         }
         if (g.hasHit && g.breakProgress > 0) {
@@ -940,6 +967,28 @@ public final class Renderer {
         n = ensureDyn(n, 8 * Mesher.FLOATS);
         if (sy > -0.25f) n = skyQuad(n, sx, sy, sz, d, d * 0.16f * (1f + 0.5f * glow), Tex.SUN, 2f);
         if (-sy > -0.25f) n = skyQuad(n, -sx, -sy, -sz, d, d * 0.12f, Tex.MOON_PH + ((g.day() - 1) % 8 + 8) % 8, 2f);
+        // 3.6: aurora nos biomas frios: cortinas ondulando, mais fortes na base
+        int skyEnd = n;
+        float aur = fancy ? starA * snowK : 0f;
+        if (aur > 0.03f) {
+            n = ensureDyn(n, 2 * 4 * 36 * 4 * Mesher.FLOATS);
+            for (int c = 0; c < 2; c++)
+                for (int l = 0; l < 4; l++)
+                    for (int k = 0; k < 36; k++) {
+                        for (int e = 0; e < 2; e++) {
+                            float a = -2.7f + c * 0.5f + (k + e) * 0.06f;
+                            float wv = (float) Math.sin(a * 5 + clock * 0.35f + c * 2) * 0.05f + (float) Math.sin(a * 11 - clock * 0.5f) * 0.025f;
+                            float y0 = 0.38f + c * 0.22f + wv, y1 = y0 + 0.08f + l * 0.1f * (1 + 0.4f * (float) Math.sin(a * 9 + clock * 0.7f));
+                            float x = (float) Math.cos(a) * d, z = (float) Math.sin(a) * d;
+                            int lo = e == 0 ? 0 : 9, hi = e == 0 ? 3 : 6;
+                            pts[lo] = x; pts[lo + 1] = y0 * d; pts[lo + 2] = z;
+                            pts[hi] = x; pts[hi + 1] = y1 * d; pts[hi + 2] = z;
+                        }
+                        int tile = l == 3 ? Tex.AURORA_V : Tex.AURORA_G;
+                        float tu = (tile % Tex.PER_ROW) * Tex.INV, tv = (tile / Tex.PER_ROW) * Tex.INV, eps = Mesher.EPS * 8;
+                        n = Mesher.quadPts(dyn, n, pts, tu + eps, tv + eps, tu + Tex.INV - eps, tv + Tex.INV - eps, 2f, 15 * 16);
+                    }
+        }
         if (n == 0) return;
         gl.disable(GL.DEPTH_TEST);
         gl.disable(GL.CULL_FACE);
@@ -952,10 +1001,14 @@ public final class Renderer {
         gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
         gl.bufferData(GL.ARRAY_BUFFER, floats(dyn, n), n * 4, GL.STREAM_DRAW);
         bindVertexArrays(0);
-        int starQuads = starsEnd / (Mesher.FLOATS * 4), all = n / (Mesher.FLOATS * 4);
+        int starQuads = starsEnd / (Mesher.FLOATS * 4), all = skyEnd / (Mesher.FLOATS * 4), aurQuads = (n - skyEnd) / (Mesher.FLOATS * 4);
         if (starQuads > 0) {
             gl.uniform1f(uAlpha, starA * 0.9f);
             gl.drawElements(GL.TRIANGLES, starQuads * 6, GL.UNSIGNED_SHORT, 0);
+        }
+        if (aurQuads > 0) {
+            gl.uniform1f(uAlpha, 0.13f * aur);
+            gl.drawElements(GL.TRIANGLES, aurQuads * 6, GL.UNSIGNED_SHORT, all * 6 * 2);
         }
         if (all > starQuads) {
             gl.uniform1f(uAlpha, 1f);
@@ -1108,6 +1161,26 @@ public final class Renderer {
             blobPts[9] = px + s; blobPts[10] = py; blobPts[11] = pz - s;
             n = ensureDyn(n, 4 * Mesher.FLOATS);
             int t = Tex.BLOB;
+            float tu = (t % Tex.PER_ROW) * Tex.INV, tv = (t / Tex.PER_ROW) * Tex.INV, e = Mesher.EPS;
+            n = Mesher.quadPts(dyn, n, blobPts, tu + e, tv + e, tu + Tex.INV - e, tv + Tex.INV - e, 1f, 15 * 16);
+        }
+        // pegadas na areia e na neve
+        for (int i = 0; fancy && i < g.prints.size(); i++) {
+            double[] q = g.prints.get(i);
+            double dx = q[0] - cx, dz = q[2] - cz;
+            if (dx * dx + dz * dz > 24 * 24 || !Blocks.SOLID[g.world.get((int) Math.floor(q[0]), (int) q[1] - 1, (int) Math.floor(q[2]))]) continue;
+            float s = q[4] > 11 ? 0.24f * (float) (14 - q[4]) / 3f : 0.24f;
+            float c = (float) Math.cos(q[3]) * s, sn = (float) Math.sin(q[3]) * s;
+            float px = (float) dx, py = (float) (q[1] - cy) + 0.012f, pz = (float) dz;
+            // cantos (-1,+1) (-1,-1) (+1,-1) (+1,+1) girados pela direcao do passo
+            float[] lx = {-1, -1, 1, 1}, lz = {1, -1, -1, 1};
+            for (int k = 0; k < 4; k++) {
+                blobPts[k * 3] = px + lx[k] * c + lz[k] * sn;
+                blobPts[k * 3 + 1] = py;
+                blobPts[k * 3 + 2] = pz - lx[k] * sn + lz[k] * c;
+            }
+            n = ensureDyn(n, 4 * Mesher.FLOATS);
+            int t = Tex.FOOTPRINT;
             float tu = (t % Tex.PER_ROW) * Tex.INV, tv = (t / Tex.PER_ROW) * Tex.INV, e = Mesher.EPS;
             n = Mesher.quadPts(dyn, n, blobPts, tu + e, tv + e, tu + Tex.INV - e, tv + Tex.INV - e, 1f, 15 * 16);
         }
@@ -1817,6 +1890,29 @@ public final class Renderer {
     }
 
     /** Boneco do outro jogador (tela dividida). */
+    public void snowTest(float k) { snowK = k; }
+
+    private static final Look STAND_LOOK = new Look();
+
+    /** 3.6: asa-delta aberta em cima do jogador (gomos laranja e verde-agua). */
+    private int gliderMesh(Game g, int j, int n, double cx, double cy, double cz) {
+        Entity e = g.playerEntity(j);
+        if (!e.gliding || g.playerDead(j)) return n;
+        double ox = e.x - cx, oy = e.y - cy + Math.sin(clock * 3) * 0.03, oz = e.z - cz;
+        float lt = lightAt(g, e.x, e.y + 1.5, e.z);
+        n = ensureDyn(n, 11 * 24 * Mesher.FLOATS);
+        for (int k = 0; k < 8; k++) {
+            // cada gomo mais baixo e mais recuado quanto mais longe do centro
+            float x0 = -1.6f + k * 0.4f, d = Math.abs(x0 + 0.2f), y0 = 2.5f - d * 0.22f, back = d * 0.35f;
+            int t = (k & 1) == 0 ? Tex.GLIDER_A : Tex.GLIDER_B;
+            n = Mesher.box(dyn, n, ox, oy, oz, e.yaw, x0, y0, -0.75f + back, x0 + 0.4f, y0 + 0.05f, 0.55f + back * 0.4f, t, t, 1f, lt);
+        }
+        n = Mesher.box(dyn, n, ox, oy, oz, e.yaw, -0.45f, 1.55f, -0.36f, -0.4f, 2.45f, -0.31f, Tex.LOG_SIDE, Tex.LOG_SIDE, 1f, lt);
+        n = Mesher.box(dyn, n, ox, oy, oz, e.yaw, 0.4f, 1.55f, -0.36f, 0.45f, 2.45f, -0.31f, Tex.LOG_SIDE, Tex.LOG_SIDE, 1f, lt);
+        n = Mesher.box(dyn, n, ox, oy, oz, e.yaw, -0.45f, 1.52f, -0.36f, 0.45f, 1.57f, -0.31f, Tex.LOG_SIDE, Tex.LOG_SIDE, 1f, lt);
+        return n;
+    }
+
     private int playerMesh(Game g, int j, int n, double cx, double cy, double cz) {
         Entity e = g.playerEntity(j);
         float dying = 0;

@@ -235,6 +235,16 @@ public final class WorldGen {
                         && c.get(lx, h + t - 3, lz + 1) == Blocks.AIR)
                     c.set(lx, h + t - 3, lz + 1, Blocks.BEEHIVE);
             }
+        // 3.6: cogumelos luminosos em grupos no chao das cavernas
+        for (int lz = 0; lz < 16; lz++)
+            for (int lx = 0; lx < 16; lx++) {
+                int wx = x0 + lx, wz = z0 + lz, h = hm[(lz + 2) * 20 + lx + 2];
+                if (Noise.hash2(seed ^ 0x6105L, wx >> 3, wz >> 3) > 0.3) continue;
+                for (int y = LAVA_LEVEL + 1; y < Math.min(h - 5, 46); y++)
+                    if (c.get(lx, y, lz) == Blocks.AIR && c.get(lx, y - 1, lz) == Blocks.STONE
+                            && Noise.hash3(seed ^ 0x610L, wx, y, wz) < 0.09)
+                        c.set(lx, y, lz, Blocks.GLOW_SHROOM);
+            }
         // capim e flores
         for (int lz = 0; lz < 16; lz++)
             for (int lx = 0; lx < 16; lx++) {

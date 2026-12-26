@@ -1,7 +1,7 @@
 # Terra de Blocos
 
 Jogo de blocos em 3D (construir, minerar, sobreviver) para Fire TV Stick 4K e Mi TV Stick 4K.
-Versão 3.5.6. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
+Versão 3.6. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
 
 - **Criativo:** blocos infinitos, voo, sem dano, paleta com todos os blocos e itens.
 - **Sobrevivência:** vida, fome, armadura, Capivaras de dia e Sombras à noite e em cavernas escuras.
@@ -95,6 +95,17 @@ ponto de renascer próprios; o mundo é o mesmo. A pausa de qualquer um para o j
 dois. "Remover jogador 2" fica na pausa. O jogador 2 é salvo com o mundo e volta de onde
 parou quando apertar X de novo. Cada jogador precisa de um controle de videogame (o controle
 remoto da TV só serve para o jogador 1). Com dois jogadores a distância de visão cai um nível.
+
+## Novidades da 3.6
+
+- **Fôlego:** 15 s de ar embaixo d'água; depois perde vida. Encantamento Fôlego na armadura aumenta o ar.
+- **Encantamentos com escolha:** três tipos por item (por exemplo Rapidez, Fortuna ou Durável na picareta).
+- **Mochila:** L3 organiza; a pilha da mão é reposta sozinha com itens iguais da mochila.
+- **Arremesso:** bola de neve e ovo empurram criaturas e o outro jogador.
+- **Asa-delta:** na mão, abre sozinha em quedas de mais de 2 blocos; agachar fecha.
+- **Decoração:** quadro (6 pinturas), moldura de item e suporte de armadura.
+- **Poções:** força (cogumelo), respirar na água (baiacu) e resistência ao fogo (cristal de brasa).
+- **Ambiente:** folhas caindo, vaga-lumes, bolhas, respingos de chuva, pegadas, aurora e cogumelos luminosos nas cavernas.
 
 ## Como progredir na Sobrevivência
 

@@ -175,6 +175,13 @@ public final class Recipes {
             l.add(dyed(Blocks.TERRA_C + i, Blocks.TERRACOTTA, d));
             l.add(new Recipe(true, Blocks.CARPET + i, 3, Blocks.WOOL + i, 2));
         }
+        // 3.6
+        l.add(new Recipe(false, Items.SNOWBALL, 4, Blocks.SNOW, 1));
+        l.add(new Recipe(false, Blocks.SNOW, 1, Items.SNOWBALL, 4));
+        l.add(new Recipe(true, Items.GLIDER, 1, Items.LEATHER, 4, Items.STICK, 4, Items.STRING, 2));
+        l.add(new Recipe(true, Blocks.PAINTING, 1, Items.STICK, 6, Blocks.WOOL, 1));
+        l.add(new Recipe(true, Blocks.ITEM_FRAME, 1, Items.STICK, 6, Items.LEATHER, 1));
+        l.add(new Recipe(true, Blocks.ARMOR_STAND, 1, Items.STICK, 6, Blocks.SLAB_STONE, 1));
         return l.toArray(new Recipe[0]);
     }
 

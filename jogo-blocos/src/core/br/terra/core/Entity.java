@@ -17,6 +17,15 @@ public class Entity {
     public float poison, poisonTick;
     /** 2.9: efeitos de pocao (segundos restantes). */
     public float nightVision, jumpBoost, speedBoost;
+    /** 3.6: forca, respirar na agua e resistencia ao fogo (segundos restantes). */
+    public float strength, waterBreath, fireResist;
+    /** 3.6: segundos de ar embaixo d'agua e contador do afogamento. */
+    public float air = 15, drownTick;
+    /** 3.6: planando com a asa-delta. */
+    public boolean gliding;
+    /** 3.6: onde o jogador morreu (marca no minimapa). */
+    public boolean deathMark;
+    public double deathX, deathZ;
     /** Pontos de experiencia (so jogadores). */
     public int xp;
     /** Pescaria (so jogadores): boia na agua, espera e fisgada. */

@@ -16,10 +16,13 @@ public final class Blocks {
             FIRE = 78, LEVER = 79, BUTTON = 80, PLATE = 81, WIRE = 82, IRON_DOOR = 83, PISTON = 84, PISTON_HEAD = 85,
             COLLECTOR = 86, EMBERSTONE = 87, ASH = 88, BASALT = 89, EMBER_ORE = 90, GLOW_CRYSTAL = 91, RUNESTONE = 92,
             PORTAL = 93, BIRCH_LOG = 94, DRY_GRASS = 95, MUSH_STEM = 96, MUSH_CAP = 97,
-            DAISY = 98;
+            DAISY = 98, GLOW_SHROOM = 99;
     /** 3.0: blocos novos ficam de 220 em diante (100..219 sao itens). Cores seguem a ordem da la. */
     public static final int FENCE = 220, FENCE_GATE = 221, GLASS_C = 222, CARPET = 230, CLAY = 238, TERRACOTTA = 239,
-            TERRA_C = 240, BOOKSHELF = 248, LANTERN = 249, FLOWER_POT = 250, ANVIL = 251, BELL = 252;
+            TERRA_C = 240, BOOKSHELF = 248, LANTERN = 249, FLOWER_POT = 250, ANVIL = 251, BELL = 252,
+            PAINTING = 253, ITEM_FRAME = 254, ARMOR_STAND = 255;
+    /** 3.6: quantas pinturas existem (meta = lado | pintura << 2). */
+    public static final int PAINTINGS = 6;
     /** La: WOOL + cor (0 branca, 1 vermelha, 2 laranja, 3 amarela, 4 verde, 5 azul, 6 roxa, 7 preta). */
     public static final int WOOL_COLORS = 8;
     public static final String[] WOOL_NAME = {"branca", "vermelha", "laranja", "amarela", "verde", "azul", "roxa", "preta"};
@@ -31,7 +34,7 @@ public final class Blocks {
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
             S_LADDER = 6, S_BED = 7, S_FARMLAND = 8, S_SIGN = 9, S_ENCHANT = 10,
             S_RAIL = 11, S_BREW = 12, S_FENCE = 13, S_GATE = 14, S_CARPET = 15, S_LANTERN = 16, S_POT = 17,
-            S_ANVIL = 18, S_BELL = 19, S_LEVER = 20, S_BUTTON = 21, S_PLATE = 22, S_WIRE = 23, S_HEAD = 24;
+            S_ANVIL = 18, S_BELL = 19, S_LEVER = 20, S_BUTTON = 21, S_PLATE = 22, S_WIRE = 23, S_HEAD = 24, S_FRAME = 25, S_STAND = 26;
 
     public static final String[] NAME = new String[COUNT];
     public static final int[] TOP = new int[COUNT], SIDE = new int[COUNT], BOTTOM = new int[COUNT], FRONT = new int[COUNT];
@@ -256,6 +259,15 @@ public final class Blocks {
         def(MUSH_CAP, "Chapéu de cogumelo", Tex.MUSH_CAP, 0.8f, TOOL_AXE, 0);
         def(DAISY, "Margarida", Tex.DAISY, 0f, TOOL_NONE, 0);
         shape(DAISY, S_CROSS, false);
+        def(GLOW_SHROOM, "Cogumelo luminoso", Tex.GLOW_SHROOM, 0f, TOOL_NONE, 0);
+        shape(GLOW_SHROOM, S_CROSS, false);
+        EMIT[GLOW_SHROOM] = 8;
+        def(PAINTING, "Quadro", Tex.PAINT0, 0.4f, TOOL_AXE, 0);
+        shape(PAINTING, S_FRAME, false);
+        def(ITEM_FRAME, "Moldura de item", Tex.FRAME, 0.4f, TOOL_AXE, 0);
+        shape(ITEM_FRAME, S_FRAME, false);
+        def(ARMOR_STAND, "Suporte de armadura", Tex.PLANKS, 0.8f, TOOL_AXE, 0);
+        shape(ARMOR_STAND, S_STAND, false);
     }
 
     public static boolean isDoor(int b) { return b == DOOR || b == IRON_DOOR; }
@@ -291,7 +303,7 @@ public final class Blocks {
     /** Plantas, tochas e escadas de mao: caem quando o bloco de baixo some. */
     public static boolean needsSupport(int b) {
         int s = SHAPE[b];
-        return s == S_CROSS || s == S_TORCH || s == S_RAIL || s == S_CARPET || s == S_POT || isDoor(b) || b == SIGN
+        return s == S_CROSS || s == S_TORCH || s == S_RAIL || s == S_CARPET || s == S_POT || isDoor(b) || b == SIGN || s == S_STAND
                 || s == S_LEVER || s == S_BUTTON || s == S_PLATE || s == S_WIRE;
     }
 
@@ -300,7 +312,8 @@ public final class Blocks {
     public static boolean usable(int b) {
         return b == TABLE || b == FURNACE || b == CHEST || b == BED || isDoor(b) || b == ENCHANT_TABLE || b == SIGN
                 || b == LEVER || b == BUTTON
-                || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL;
+                || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL
+                || b == PAINTING || b == ITEM_FRAME || b == ARMOR_STAND;
     }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */

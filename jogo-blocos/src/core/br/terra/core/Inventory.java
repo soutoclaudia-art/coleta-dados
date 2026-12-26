@@ -111,6 +111,40 @@ public final class Inventory {
     public int ench(int slot) { return slot < 0 || slot >= dmg.length ? 0 : (dmg[slot] >> 12) & 3; }
     public void setEnch(int slot, int lvl) { dmg[slot] = (dmg[slot] & WEAR_MASK) | ((lvl & 3) << 12); }
     public static int enchOf(int raw) { return (raw >> 12) & 3; }
+    /** 3.6: tipo do encantamento (bits 14..15): 0 principal, 1 especial, 2 duravel. */
+    public int enchType(int slot) { return slot < 0 || slot >= dmg.length ? 0 : (dmg[slot] >> 14) & 3; }
+    /** Nivel do encantamento se for desse tipo; senao 0. */
+    public int ench(int slot, int type) { return enchType(slot) == type ? ench(slot) : 0; }
+    public void setEnch(int slot, int lvl, int type) {
+        dmg[slot] = (dmg[slot] & WEAR_MASK) | ((lvl & 3) << 12) | ((type & 3) << 14);
+    }
+
+    /** 3.6: junta pilhas iguais e ordena a mochila (9..44); a barra rapida nao muda. */
+    public void sort() {
+        for (int i = 9; i < main; i++) {
+            if (id[i] == 0) continue;
+            int max = Items.maxStack(id[i]);
+            for (int j = i + 1; j < main && count[i] < max; j++) {
+                if (id[j] != id[i] || dmg[j] != dmg[i]) continue;
+                int k = Math.min(max - count[i], count[j]);
+                count[i] += k;
+                count[j] -= k;
+                if (count[j] <= 0) clearSlot(j);
+            }
+        }
+        for (int i = 9; i < main; i++) {
+            int best = i;
+            for (int j = i + 1; j < main; j++) if (before(j, best)) best = j;
+            if (best != i) swap(i, best);
+        }
+    }
+
+    private boolean before(int a, int b) {
+        int ra = Items.sortRank(id[a]), rb = Items.sortRank(id[b]);
+        if (ra != rb) return ra < rb;
+        if (id[a] != id[b]) return id[a] < id[b];
+        return count[a] > count[b];
+    }
 
     public void setWear(int slot, int w) { dmg[slot] = (dmg[slot] & ~WEAR_MASK) | Math.max(0, Math.min(WEAR_MASK, w)); }
 
@@ -129,7 +163,7 @@ public final class Inventory {
     public int armorPoints() {
         if (id.length < SIZE) return 0;
         int t = 0;
-        for (int i = ARMOR0; i < ARMOR0 + 4; i++) if (id[i] != 0) t += Items.armorPoints(id[i]) + ench(i);
+        for (int i = ARMOR0; i < ARMOR0 + 4; i++) if (id[i] != 0) t += Items.armorPoints(id[i]) + ench(i, 0);
         return t;
     }
 
@@ -158,7 +192,7 @@ public final class Inventory {
         boolean old = n == OLD_SIZE && id.length == SIZE;
         for (int i = 0; i < id.length; i++) clearSlot(i);
         for (int i = 0; i < n; i++) {
-            int a = in.readShort(), b = in.readShort(), d = in.readShort();
+            int a = in.readShort(), b = in.readShort(), d = in.readShort() & 0xFFFF;
             int j = old && i >= OLD_ARMOR0 ? i - OLD_ARMOR0 + ARMOR0 : i;
             if (j < id.length && Items.valid(a) && b > 0) {
                 id[j] = a;

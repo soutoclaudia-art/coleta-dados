@@ -15,7 +15,7 @@ public final class Ui {
             K_PLAY = 8, K_REW = 9, K_FF = 10,
             G_A = 20, G_B = 21, G_X = 22, G_Y = 23, G_L1 = 24, G_R1 = 25, G_L2 = 26, G_R2 = 27, G_START = 28, G_SELECT = 29, G_L3 = 30;
     /** Navegacao: acao alternativa (Triangulo) nos menus. */
-    public static final int K_ALT = 31, K_THROW = 32, K_THROW_ALL = 33;
+    public static final int K_ALT = 31, K_THROW = 32, K_THROW_ALL = 33, K_SORT = 34;
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
             INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13, LIST = 14, SIGNKB = 15,
@@ -337,7 +337,7 @@ public final class Ui {
     // ---------------------------------------------------------------- toque (celular)
     public static final int T_DOWN = 0, T_MOVE = 1, T_UP = 2, T_CANCEL = 3;
     public static final int H_MENU = 1, H_QUICK = 2, H_TAB = 3, H_SLOT = 4, H_CRAFT = 5, H_PAL = 6, H_CTTOP = 7,
-            H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13, H_THROW = 14;
+            H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13, H_THROW = 14, H_SORT = 15;
     public static final int B_JUMP = 0, B_DOWN = 1, B_FLY = 2, B_INV = 3, B_PAUSE = 4, B_USE = 5, B_BREAK = 6, B_CAM = 7;
     private static final float LOOK_PER_PX = 0.0048f;
     /** true depois do primeiro toque na tela; qualquer botao/analogico volta ao modo controle. */
@@ -576,6 +576,7 @@ public final class Ui {
             case G_L1: case K_REW: nav = K_REW; break;
             case G_R1: case K_FF: nav = K_FF; break;
             case G_Y: nav = K_ALT; break;
+            case G_L3: nav = K_SORT; break;       // na mochila: organizar
             case G_R2: nav = K_THROW; break;      // na mochila: jogar 1
             case G_L2: nav = K_THROW_ALL; break;  // na mochila: jogar a pilha
             default: return;
@@ -959,6 +960,7 @@ public final class Ui {
             case H_CTTOP: ctSection = 0; ctCursor = idx; menuKey(K_OK); break;
             case H_CTINV: ctSection = 1; ctCursor = idx; menuKey(K_OK); break;
             case H_CLOSE: menuKey(K_BACK); break;
+            case H_SORT: menuKey(K_SORT); break;
             case H_THROW: menuKey(idx == 1 ? K_THROW_ALL : K_THROW); break;
             case H_PANEL: touchTap(-1); break;
             case H_SCROLL:
@@ -1429,6 +1431,14 @@ public final class Ui {
             closeInv();
             return;
         }
+        if (nav == K_SORT || (invOnTabs && nav == K_ALT && invTab == 0)) {
+            if (invTab == 0 && heldSlot < 0) {
+                inv.sort();
+                click();
+                showToast("Mochila organizada");
+            }
+            return;
+        }
         if (nav == K_THROW || nav == K_THROW_ALL) {
             // botao e gatilho analogico chegam juntos: um aperto = um arremesso
             if (invTab == 0 && !invOnTabs && heldSlot < 0 && time - lastThrowAt > 0.2f) {
@@ -1588,6 +1598,13 @@ public final class Ui {
         }
     }
 
+    private static final String[] ROMAN = {"", "I", "II", "III"};
+
+    private String enchLabel(Inventory inv, int slot) {
+        int e = inv.ench(slot);
+        return e == 0 ? "" : " (" + Items.enchantName(inv.id[slot], inv.enchType(slot)) + " " + ROMAN[e] + ")";
+    }
+
     private String[] listItems() {
         if (game == null) return new String[]{"Fechar"};
         if (listKind == 0) {
@@ -1607,10 +1624,15 @@ public final class Ui {
             return r;
         }
         if (listKind == 1) {
-            String[] r = new String[4];
-            for (int l = 1; l <= 3; l++)
-                r[l - 1] = "Encantar +" + l + "   (" + Game.enchantCost(l, game.selectedItem()) + " níveis)";
-            r[3] = "Fechar";
+            int id = game.selectedItem();
+            int[] ty = Items.enchantTypes(id);
+            if (ty.length == 0) return new String[]{"Segure uma ferramenta, arma ou armadura · Fechar"};
+            String[] r = new String[ty.length * 3 + 1];
+            for (int k = 0; k < ty.length; k++)
+                for (int l = 1; l <= 3; l++)
+                    r[k * 3 + l - 1] = Items.enchantName(id, ty[k]) + " " + ROMAN[l] + ": " + Items.enchantEffect(id, ty[k]) + "   ("
+                            + Game.enchantCost(l, id) + " níveis)" + (game.inv.ench(game.selected, ty[k]) >= l ? " ✓" : "");
+            r[ty.length * 3] = "Fechar";
             return r;
         }
         if (listKind == 3) {
@@ -1650,8 +1672,7 @@ public final class Ui {
         if (listKind == 4) return "Bigorna · nível " + game.xpLevel();
         int held = game.selectedItem();
         String item = held == 0 ? "nada na mão" : Items.name(held);
-        int e = game.inv.ench(game.selected);
-        return "Encantar: " + item + (e > 0 ? " (+" + e + ")" : "") + " · nível " + game.xpLevel();
+        return "Encantar: " + item + enchLabel(game.inv, game.selected) + " · nível " + game.xpLevel();
     }
 
     private void listSelect(int i) {
@@ -1672,8 +1693,10 @@ public final class Ui {
             if (game.trade(o)) showToast("Troca feita: " + o[3] + " " + Items.name(o[2]));
             else showToast("Faltam " + Items.name(o[0]));
         } else if (listKind == 1) {
-            String err = game.enchant(i + 1);
-            showToast(err == null ? "Encantado! +" + (i + 1) : err);
+            int[] ty = Items.enchantTypes(game.selectedItem());
+            if (i / 3 >= ty.length) return;
+            String err = game.enchant(i % 3 + 1, ty[i / 3]);
+            showToast(err == null ? "Encantado:" + enchLabel(game.inv, game.selected) : err);
         } else if (listKind == 4) {
             int[] sl = game.anvilSlots();
             if (i >= sl.length) return;
@@ -1917,10 +1940,10 @@ public final class Ui {
         // efeitos de pocao ativos
         {
             float ey = 120 * s;
-            float[] tm = {g.p.nightVision, g.p.jumpBoost, g.p.speedBoost};
-            String[] nm = {"Visão noturna", "Salto", "Velocidade"};
-            int[] col = {0xFF8090FF, 0xFF70E070, 0xFF90D8FF};
-            for (int k = 0; k < 3; k++) {
+            float[] tm = {g.p.nightVision, g.p.jumpBoost, g.p.speedBoost, g.p.strength, g.p.waterBreath, g.p.fireResist};
+            String[] nm = {"Visão noturna", "Salto", "Velocidade", "Força", "Respirar na água", "Resistência ao fogo"};
+            int[] col = {0xFF8090FF, 0xFF70E070, 0xFF90D8FF, 0xFFFF8060, 0xFF60D0E0, 0xFFFFB040};
+            for (int k = 0; k < tm.length; k++) {
                 if (tm[k] <= 0) continue;
                 int sec = (int) tm[k];
                 p.rect(20 * s, ey - 24 * s, 250 * s, 32 * s, 0x90000000);
@@ -1971,6 +1994,12 @@ public final class Ui {
             p.rect(ccx + lx * cs * 2.2f - cs * 0.45f, ccy + lz * cs * 2.2f - cs * 0.45f, cs * 0.9f, cs * 0.9f, 0xFFFFFFFF);
             int sx = (int) Math.round((g.spawnX - px) / 2.0) + 10, sz = (int) Math.round((g.spawnZ - pz) / 2.0) + 10;
             if (sx >= 0 && sx < 21 && sz >= 0 && sz < 21) p.rect(mx + sx * cs, my + sz * cs, cs, cs, 0xFFFFE060);
+            if (g.p.deathMark) {
+                // X vermelho onde morreu; fora do mapa, fica na borda apontando o lado
+                int ddx = Math.max(0, Math.min(20, (int) Math.round((g.p.deathX - px) / 2.0) + 10));
+                int ddz = Math.max(0, Math.min(20, (int) Math.round((g.p.deathZ - pz) / 2.0) + 10));
+                p.text("✕", mx + (ddx + 0.5f) * cs, my + (ddz + 0.5f) * cs + 8 * s, 24 * s, 0xFFFF4040, 1);
+            }
             p.text("N", mx + size / 2, my - 8 * s, 16 * s, TEXT, 1);
         }
         // mapa: arredores vistos de cima
@@ -2459,7 +2488,7 @@ public final class Ui {
     }
 
     private void drawMenu(Painter p, float s, String title, String[] it, float top) {
-        float w = 560 * s, ih = 54 * s, gap = 10 * s;
+        float w = Math.min(p.width() * 0.94f, (state == LIST ? 860 : 560) * s), ih = 54 * s, gap = 10 * s;
         float x = (p.width() - w) / 2;
         float y = top;
         if (title != null) {
@@ -2596,6 +2625,11 @@ public final class Ui {
                 float fd = g.food - i * 2;
                 float jf = g.food <= 4 ? ((((tick + i * 5 + 3) * 1103515245) >>> 28) & 3) * 1.5f * s - 2 * s : 0;
                 p.tile(fd >= 2 ? Tex.FOOD_FULL : (fd >= 1 ? Tex.FOOD_HALF : Tex.FOOD_EMPTY), hx + tw - (i + 1) * (is + 2 * s), iy + jf, is);
+            }
+            if (g.p.air < g.maxAir() - 0.05f) {
+                // bolhas de ar, acima da barra de fome
+                int nb = (int) Math.ceil(g.p.air / g.maxAir() * 10);
+                for (int i = 0; i < nb; i++) p.tile(Tex.BUBBLE, hx + tw - (i + 1) * (is + 2 * s), iy - is - 4 * s, is);
             }
             int ar = g.armor();
             if (ar > 0) {
@@ -2757,7 +2791,7 @@ public final class Ui {
             int id = inv.id[invCursor];
             String nm = id == 0 ? "(vazio)" : Items.name(id);
             int max = Items.maxDurability(id);
-            if (inv.ench(invCursor) > 0) nm += " (encantado +" + inv.ench(invCursor) + ")";
+            if (inv.ench(invCursor) > 0) nm += enchLabel(inv, invCursor);
             if (max > 0) nm += "  (" + (max - inv.wearOf(invCursor)) + "/" + max + ")";
             p.text(nm, W / 2f, py + ph - 46 * s, 24 * s, TEXT, 1);
             if (touchMode && heldSlot < 0) {
@@ -2769,11 +2803,15 @@ public final class Ui {
                 p.rect(bx - bw - 12 * s, by, bw, bh, 0xFF0D47A1);
                 p.text("Jogar pilha", bx - bw - 12 * s + bw / 2, by + 30 * s, 20 * s, 0xFFFFFFFF, 1);
                 hit(bx - bw - 12 * s, by, bw, bh, H_THROW, 1);
+                float ox = px + 24 * s;
+                p.rect(ox, by, bw, bh, 0xFF2E7D32);
+                p.text("Organizar", ox + bw / 2, by + 30 * s, 20 * s, 0xFFFFFFFF, 1);
+                hit(ox, by, bw, bh, H_SORT, 0);
             }
             p.text(touchMode ? (heldSlot >= 0 ? "Toque onde colocar o item" : "Toque num item e depois onde colocar   Armaduras vão na linha de baixo")
                             : heldSlot >= 0 ? "Escolha onde colocar e aperte OK"
-                            : gamepadMode ? "OK: mover   △: barra/mochila   R2: jogar 1   L2: jogar a pilha (para o amigo)"
-                            : "OK: mover item   △: mandar para a mochila/barra   Armaduras na linha de baixo",
+                            : gamepadMode ? "OK: mover   △: barra/mochila   L3: organizar   R2: jogar 1   L2: jogar a pilha"
+                            : "OK: mover item   △: mandar para a mochila/barra (na aba: organizar)   Armaduras na linha de baixo",
                     W / 2f, py + ph - 16 * s, 18 * s, DIM, 1);
         } else if (!game.creative) {
             Recipes.Recipe[] rs = recipes();

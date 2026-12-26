@@ -1204,13 +1204,16 @@ public final class Harness {
         Game.particlesOn = true;
         w.set(px + 2, py, pz + 2, Blocks.TORCH);
         w.set(px - 2, py, pz + 2, Blocks.LANTERN);
-        run(150);
         int smoke = 0, spark = 0;
+        // a fumaca dura pouco: conta ao longo de 150 quadros, nao so no ultimo
+        for (int k = 0; k < 150; k++) {
+        run(1);
         for (Game.Particle q : g.particles) {
             if (Math.abs(q.x - (px + 2.5)) < 1 && Math.abs(q.z - (pz + 2.5)) < 1 || Math.abs(q.x - (px - 1.5)) < 1 && Math.abs(q.z - (pz + 2.5)) < 1) {
                 if (q.tile == Tex.SMOKE) smoke++;
                 if (q.tile == Tex.LAVA) spark++;
             }
+        }
         }
         if (smoke + spark == 0) System.out.println("particulas: " + g.particles.size() + " jogador em " + g.p.x + "," + g.p.y + "," + g.p.z + " tocha em " + (px + 2) + "," + py + "," + (pz + 2) + " bloco=" + w.get(px + 2, py, pz + 2));
         expect(smoke + spark > 0, "tochas soltam fumaca e faiscas (" + smoke + "/" + spark + ")");
@@ -1673,6 +1676,255 @@ public final class Harness {
         int r2 = Renderer_radius();
         expect(r1 == r0 - 1 && r2 == r0, "distância automática reduz quando lento e volta quando fluido (" + r0 + " " + r1 + " " + r2 + ")");
         tests355(g, px, ty, pz);
+        tests36(g, px, ty, pz);
+    }
+
+    static int mobCount(Game g, int type) { int c = 0; for (Mob m : g.mobs) if (m.type == type) c++; return c; }
+
+    static void hold(Game g, int id, int n) {
+        g.selectSlot(0);
+        g.inv.clearSlot(0);
+        if (id != 0) { g.inv.id[0] = id; g.inv.count[0] = n; }
+    }
+
+    static void tests36(Game g, int px, int ty, int pz) throws Exception {
+        System.out.println("--- novidades 3.6 ---");
+        World w = g.world;
+        double t0 = g.time;
+        double sx0 = g.p.x, sy0 = g.p.y, sz0 = g.p.z;
+        int bx = (int) Math.floor(g.p.x), bz = (int) Math.floor(g.p.z), by = 50;
+        // arena: plataforma de pedra no alto, sem criaturas
+        for (int x = -9; x <= 9; x++) for (int z = -9; z <= 9; z++) {
+            w.set(bx + x, by - 1, bz + z, Blocks.STONE);
+            for (int y = 0; y < 13; y++) w.set(bx + x, by + y, bz + z, Blocks.AIR);
+        }
+        g.mobs.clear(); g.drops.clear(); g.arrows.clear();
+        g.p.x = bx + 0.5; g.p.y = by; g.p.z = bz + 0.5; g.p.vx = g.p.vy = g.p.vz = 0; g.p.yaw = 0; g.pitch = 0;
+        for (int k = 0; k < 4; k++) g.inv.clearSlot(Inventory.ARMOR0 + k);
+        g.inv.clearSlot(Inventory.OFFHAND);
+        g.time = Game.DAY_LENGTH * 3 + Game.DAY_LENGTH * 0.25;
+        hold(g, 0, 0);
+        run(5);
+        // folego
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y < 4; y++) {
+            boolean wall = Math.abs(x) == 2 || Math.abs(z) == 2;
+            w.set(bx + x, by + y, bz + z, wall ? Blocks.GLASS : y == 3 ? Blocks.STONE : Blocks.WATER);
+        }
+        g.p.health = 20; g.food = 10; g.p.air = 15;
+        run(60);
+        boolean less = g.p.air < 14.5f;
+        shot("a0_folego");
+        g.p.air = 0.2f;
+        for (int i = 0; i < 90; i++) run(1);
+        expect(less && g.p.health < 20, "sem ar embaixo d'água perde vida (ar " + g.p.air + ", vida " + g.p.health + ")");
+        float hp = g.p.health;
+        g.drinkTest(Items.POTION_BREATH);
+        run(90);
+        expect(g.p.health >= hp && g.p.air > 3, "poção de respirar na água evita o afogamento");
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y < 4; y++) w.set(bx + x, by + y, bz + z, Blocks.AIR);
+        g.p.waterBreath = 0;
+        run(20);
+        // resistencia ao fogo
+        g.p.health = 20;
+        g.drinkTest(Items.POTION_FIRE);
+        w.set(bx, by, bz, Blocks.LAVA);
+        run(40);
+        expect(g.p.inLava && g.p.health >= 20, "resistência ao fogo protege da lava");
+        w.set(bx, by, bz, Blocks.AIR);
+        g.p.fireResist = 0;
+        g.drinkTest(Items.POTION_STRENGTH);
+        expect(g.p.strength > 100 && Game.BREWS.length == 7, "poção de força ativa");
+        g.p.strength = 0;
+        // encantamentos com escolha; sobrevive a salvar/ler e nao confunde desgaste
+        Inventory e = new Inventory();
+        e.id[0] = Items.tool(0, 3); e.count[0] = 1;
+        e.setWear(0, 77); e.setEnch(0, 3, 2);
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        e.write(new java.io.DataOutputStream(bo));
+        Inventory e2 = new Inventory();
+        e2.read(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bo.toByteArray())));
+        expect(e2.ench(0) == 3 && e2.enchType(0) == 2 && e2.wearOf(0) == 77 && e2.ench(0, 0) == 0, "tipo do encantamento é salvo");
+        hold(g, Items.tool(0, 4), 1);
+        g.p.xp = 5000;
+        w.set(bx + 2, by, bz - 2, Blocks.ENCHANT_TABLE);
+        g.forceTarget(bx + 2, by, bz - 2, 0, 0, 1);
+        g.useNow();
+        frame();
+        for (int k = 0; k < 5; k++) key(Ui.K_DOWN, false);
+        run(2);
+        shot("a1_encantar_tipos");
+        key(Ui.K_OK, false);
+        expect(ui.state == Ui.LIST && g.inv.enchType(0) == 1 && g.inv.ench(0) == 3, "mesa: escolhe Fortuna III");
+        key(Ui.K_BACK, false);
+        w.set(bx + 2, by, bz - 2, Blocks.AIR);
+        int coal = 0;
+        for (int k = 0; k < 30; k++) {
+            g.drops.clear();
+            w.set(bx, by, bz - 2, Blocks.COAL_ORE);
+            g.forceTarget(bx, by, bz - 2, 0, 0, 1);
+            g.breakNowTest();
+            for (Drop d : g.drops) if (d.item == Items.COAL) coal += d.count;
+        }
+        g.drops.clear();
+        expect(coal > 45, "Fortuna III rende mais carvão (" + coal + " em 30 blocos)");
+        // organizar
+        for (int k = 9; k < Inventory.MAIN; k++) g.inv.clearSlot(k);
+        g.inv.id[44] = Items.tool(2, 3); g.inv.count[44] = 1;
+        g.inv.id[12] = Blocks.DIRT; g.inv.count[12] = 40;
+        g.inv.id[30] = Blocks.DIRT; g.inv.count[30] = 40;
+        g.inv.id[20] = Items.BREAD; g.inv.count[20] = 3;
+        ui.onKey(Ui.G_X, true, true); ui.onKey(Ui.G_X, false, true);
+        run(2);
+        ui.onKey(Ui.G_L3, true, true); ui.onKey(Ui.G_L3, false, true);
+        run(2);
+        shot("a2_organizada");
+        expect(g.inv.id[9] == Items.tool(2, 3) && g.inv.id[10] == Items.BREAD && g.inv.count[11] == 64 && g.inv.count[12] == 16
+                && g.inv.id[13] == 0, "L3 organiza a mochila e junta pilhas");
+        key(Ui.K_BACK, false);
+        // repor a mao
+        hold(g, Blocks.DIRT, 1);
+        g.forceTarget(bx + 3, by - 1, bz, 0, 1, 0);
+        g.useNow();
+        run(1);
+        ui.onKey(Ui.G_L2, true, true); ui.onKey(Ui.G_L2, false, true);
+        g.pitch = -0.7f;
+        // arremesso
+        g.pitch = 0; g.p.yaw = 0;
+        g.mobs.clear();
+        Mob z = new Mob(Mob.SHADOW, bx + 0.5, by, bz - 3.5);
+        g.mobs.add(z);
+        hold(g, Items.SNOWBALL, 16);
+        g.throwBallTest(Items.SNOWBALL);
+        float zh = z.health;
+        double zz = z.z;
+        run(2);
+        shot("a3_bola_de_neve");
+        run(10);
+        expect(z.health < zh && z.z < zz + 0.2 && g.inv.count[0] == 15 && g.arrows.isEmpty(), "bola de neve acerta e empurra (z " + zz + " -> " + z.z + ")");
+        g.mobs.clear();
+        g.pitch = -1.2f;
+        for (int k = 0; k < 40; k++) { g.throwBallTest(Items.EGG); run(4); }
+        expect(mobCount(g, Mob.CHICKEN) > 0, "ovo arremessado às vezes traz um pintinho (" + mobCount(g, Mob.CHICKEN) + " em 40)");
+        g.mobs.clear();
+        // quadros, moldura e suporte
+        for (int x = -4; x <= 4; x++) for (int y = 0; y < 4; y++) w.set(bx + x, by + y, bz - 4, Blocks.PLANKS);
+        for (int k = 0; k < Blocks.PAINTINGS; k++) w.set(bx - 3 + k, by + 2, bz - 3, Blocks.PAINTING, k << 2);
+        hold(g, Blocks.ITEM_FRAME, 1);
+        g.forceTarget(bx + 1, by + 1, bz - 4, 0, 0, 1);
+        g.useNow();
+        expect(w.get(bx + 1, by + 1, bz - 3) == Blocks.ITEM_FRAME && (w.meta(bx + 1, by + 1, bz - 3) & 3) == 0, "moldura vai na parede");
+        hold(g, Items.tool(2, 4), 1);
+        g.inv.setEnch(0, 2, 1);
+        g.forceTarget(bx + 1, by + 1, bz - 3, 0, 0, 1);
+        g.useNow();
+        boolean inF = g.inv.id[0] == 0 && g.containerAt(bx + 1, by + 1, bz - 3, Blocks.ITEM_FRAME).inv.id[0] == Items.tool(2, 4);
+        hold(g, Blocks.ARMOR_STAND, 1);
+        g.forceTarget(bx - 1, by - 1, bz - 3, 0, 1, 0);
+        g.useNow();
+        for (int k = 0; k < 4; k++) {
+            hold(g, Items.armor(2, k), 1);
+            g.forceTarget(bx - 1, by, bz - 3, 0, 0, 1);
+            g.useNow();
+        }
+        Container st = g.containerAt(bx - 1, by, bz - 3, Blocks.ARMOR_STAND);
+        expect(w.get(bx - 1, by, bz - 3) == Blocks.ARMOR_STAND && st.inv.id[0] != 0 && st.inv.id[3] != 0, "suporte recebe as 4 peças");
+        w.set(bx + 3, by, bz - 3, Blocks.GLOW_SHROOM);
+        g.pitch = 0;
+        hold(g, Items.GLIDER, 1);
+        run(5);
+        shot("a4_decoracao");
+        hold(g, 0, 0);
+        g.forceTarget(bx + 1, by + 1, bz - 3, 0, 0, 1);
+        g.useNow();
+        boolean back = false;
+        for (int k = 0; k < Inventory.MAIN; k++) if (g.inv.id[k] == Items.tool(2, 4) && g.inv.ench(k) == 2 && g.inv.enchType(k) == 1) back = true;
+        expect(inF && back, "moldura devolve o item com o encantamento");
+        g.drops.clear();
+        g.removeTest(bx + 1, by + 1, bz - 4, false);
+        expect(w.get(bx + 1, by + 1, bz - 3) == Blocks.AIR, "moldura cai quando a parede some");
+        // asa-delta
+        for (int x = -9; x <= 9; x++) for (int z2 = -9; z2 <= 9; z2++) for (int y = 0; y < 4; y++) w.set(bx + x, by + y, bz + z2, Blocks.AIR);
+        hold(g, Items.GLIDER, 1);
+        g.p.health = 20;
+        g.p.x = bx + 0.5; g.p.z = bz + 8.5; g.p.y = by + 11; g.p.vy = 0; g.pitch = 0; g.p.yaw = 0;
+        run(40);
+        boolean gl = g.p.gliding;
+        double vy = g.p.vy, z1 = g.p.z;
+        ui.onKey(Ui.G_SELECT, true, true); ui.onKey(Ui.G_SELECT, false, true);
+        run(2);
+        shot("a5_asa_delta");
+        ui.onKey(Ui.G_SELECT, true, true); ui.onKey(Ui.G_SELECT, false, true);
+        ui.onKey(Ui.G_SELECT, true, true); ui.onKey(Ui.G_SELECT, false, true);
+        run(4);
+        expect(gl && vy > -2.6 && g.p.z < z1 - 0.3, "asa-delta abre sozinha e plana (vy " + vy + ", andou " + (z1 - g.p.z) + ")");
+        g.thirdPerson = false;
+        for (int k = 0; k < 1500 && !g.p.onGround && !g.p.inWater; k++) run(1);
+        System.out.println("pouso: chao=" + g.p.onGround + " agua=" + g.p.inWater + " y=" + g.p.y);
+        run(2);
+        expect(g.p.health >= 20 && !g.p.gliding, "pousa de asa-delta sem se machucar (vida " + g.p.health + ")");
+        // o voo vai longe: volta e espera a area carregar de novo antes de mexer nos blocos
+        for (int k = 0; k < 600; k++) {
+            g.p.x = bx + 0.5; g.p.z = bz + 3.5; g.p.y = by + 3; g.p.vy = 0;
+            run(1);
+            if (k > 10 && w.loaded(bx - 9, bz - 9) && w.loaded(bx + 9, bz + 9) && w.loaded(bx - 9, bz + 9) && w.loaded(bx + 9, bz - 9)) break;
+        }
+        expect(w.loaded(bx, bz), "a área volta a carregar depois do voo");
+        // particulas do ambiente: folhas de dia, vaga-lumes a noite, pegadas
+        for (int x = -9; x <= 9; x++) for (int z2 = -9; z2 <= 9; z2++) { w.set(bx + x, by - 1, bz + z2, Blocks.GRASS); w.set(bx + x, by + 5, bz + z2, Blocks.AIR); }
+        for (int x = -4; x <= 4; x++) for (int z2 = -7; z2 <= -2; z2++) w.set(bx + x, by + 5, bz + z2, Blocks.LEAVES);
+        g.p.x = bx + 0.5; g.p.z = bz + 3.5; g.p.y = by; g.p.vy = 0;
+        hold(g, 0, 0);
+        g.raining = false; g.rainLevel = 0;
+        g.particles.clear();
+        int leaf = 0;
+        for (int k = 0; k < 900 && leaf < 5; k++) { run(1); for (Game.Particle q : g.particles) if (q.kind == 1) leaf++; }
+        shot("a6_folhas");
+        expect(leaf > 0, "folhas caem das árvores");
+        for (int x = -4; x <= 4; x++) for (int z2 = -7; z2 <= -2; z2++) w.set(bx + x, by + 5, bz + z2, Blocks.AIR);
+        g.prints.clear();
+        for (int x = -9; x <= 9; x++) for (int z2 = -9; z2 <= 9; z2++) w.set(bx + x, by - 1, bz + z2, Blocks.SNOW);
+        g.p.z = bz + 8.5; g.p.yaw = 0;
+        ui.onAxes(0, -1, 0, 0, 0, 0);
+        run(70);
+        ui.onAxes(0, 0, 0, 0, 0, 0);
+        g.p.yaw = (float) Math.PI; g.pitch = -0.5f;
+        run(3);
+        shot("a7_pegadas");
+        expect(g.prints.size() >= 2, "deixa pegadas na neve (" + g.prints.size() + ")");
+        // noite: vaga-lumes e aurora
+        g.time = Game.DAY_LENGTH * 3 + Game.DAY_LENGTH * 0.8;
+        r.snowTest(1f);
+        g.p.yaw = 0; g.pitch = 0.45f;
+        run(3);
+        r.snowTest(1f);
+        run(1);
+        shot("a8_aurora");
+        for (int x = -9; x <= 9; x++) for (int z2 = -9; z2 <= 9; z2++) w.set(bx + x, by - 1, bz + z2, Blocks.GRASS);
+        g.pitch = 0;
+        int ff = 0;
+        for (int k = 0; k < 200; k++) { g.mobs.clear(); g.p.health = 20; run(1); for (Game.Particle q : g.particles) if (q.kind == 2) ff++; }
+        for (int k = 0; k < 6; k++) {
+            Game.Particle q = new Game.Particle();
+            q.kind = 2; q.life = 5; q.size = 0.09f; q.tile = Tex.FIREFLY; q.phase = 0.4f * k;
+            q.x = g.p.x + k * 0.6 - 1.5; q.y = g.p.y + 1.2 + 0.2 * (k % 3); q.z = g.p.z - 3;
+            g.particles.add(q);
+        }
+        for (int k = 0; k < 4; k++) {
+            Game.Particle q = new Game.Particle();
+            q.kind = 1; q.life = 5; q.vy = -0.9f; q.size = 0.13f; q.tile = Tex.LEAF; q.phase = k;
+            q.x = g.p.x + k * 0.5 - 1; q.y = g.p.y + 2.2; q.z = g.p.z - 2.5;
+            g.particles.add(q);
+        }
+        run(2);
+        shot("a9_vagalumes");
+        int bio = w.gen.biome(bx, bz);
+        expect(ff > 0 || bio == WorldGen.SNOWY || bio == WorldGen.DESERT, "vaga-lumes à noite (" + ff + ")");
+        // limpa a arena
+        for (int x = -9; x <= 9; x++) for (int z2 = -9; z2 <= 9; z2++) for (int y = -1; y < 13; y++) w.set(bx + x, by + y, bz + z2, Blocks.AIR);
+        g.mobs.clear(); g.drops.clear();
+        g.time = t0;
+        g.p.x = sx0; g.p.y = sy0; g.p.z = sz0; g.p.vy = 0; g.p.health = 20; g.food = 20; g.p.yaw = 0; g.pitch = 0;
+        run(3);
     }
 
     static void tests355(Game g, int px, int ty, int pz) throws Exception {

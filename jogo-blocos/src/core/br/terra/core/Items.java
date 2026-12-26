@@ -14,7 +14,8 @@ public final class Items {
             GLISTERING_MELON = 196, RABBIT_FOOT = 197, SUGAR = 198, BOTTLE = 199, BOTTLE_WATER = 200,
             POTION_HEAL = 201, POTION_NIGHT = 202, POTION_JUMP = 203, POTION_SPEED = 204,
             CLAY_BALL = 205, BRICK_ITEM = 206, SALMON_RAW = 207, SALMON_COOKED = 208, PUFFERFISH = 209,
-            EMBER_CRYSTAL = 210, IGNITER = 211, MUSHROOM = 212;
+            EMBER_CRYSTAL = 210, IGNITER = 211, MUSHROOM = 212,
+            SNOWBALL = 213, EGG = 214, POTION_STRENGTH = 215, POTION_BREATH = 216, POTION_FIRE = 217, GLIDER = 218, FRIED_EGG = 219;
     /** 2.8: ferramentas de ouro GOLD_TOOL + tipo e armaduras GOLD_ARMOR + peca. */
     public static final int GOLD_TOOL = 181, GOLD_ARMOR = 185;
     /** 2.7: ferramentas de cobre COPPER_TOOL + tipo (0 picareta .. 3 pa) e armaduras COPPER_ARMOR + peca. */
@@ -24,9 +25,9 @@ public final class Items {
     /** Armaduras: ARMOR_BASE + material*4 + peca. Material: 0 couro, 1 ferro, 2 diamante. Peca: 0 capacete .. 3 botas. */
     public static final int ARMOR_BASE = 140;
     public static final int ARMOR_LAST = 151;
-    public static final int LAST = 212;
+    public static final int LAST = 219;
 
-    public static boolean isPotion(int id) { return id >= POTION_HEAL && id <= POTION_SPEED; }
+    public static boolean isPotion(int id) { return (id >= POTION_HEAL && id <= POTION_SPEED) || (id >= POTION_STRENGTH && id <= POTION_FIRE); }
 
     /** Ultima ferramenta valida: 4 tipos x 4 niveis. Os ids 136..139 nao existem. */
     public static final int TOOL_LAST = TOOL_BASE + 15;
@@ -129,6 +130,13 @@ public final class Items {
             case MINECART: return "Vagonete";
             case CARROT: return "Cenoura";
             case MUSHROOM: return "Cogumelo";
+            case SNOWBALL: return "Bola de neve";
+            case EGG: return "Ovo";
+            case FRIED_EGG: return "Ovo frito";
+            case POTION_STRENGTH: return "Poção de força";
+            case POTION_BREATH: return "Poção de respirar na água";
+            case POTION_FIRE: return "Poção de resistência ao fogo";
+            case GLIDER: return "Asa-delta";
             case GOLDEN_CARROT: return "Cenoura dourada";
             case MELON_SLICE: return "Fatia de melancia";
             case MELON_SEEDS: return "Sementes de melancia";
@@ -173,6 +181,7 @@ public final class Items {
             if (id == Blocks.BELL) return Tex.I_BELL;
             if (id == Blocks.FLOWER_POT) return Tex.I_POT;
             if (id == Blocks.ANVIL) return Tex.I_ANVIL;
+            if (id == Blocks.ARMOR_STAND) return Tex.I_STAND;
             if (Blocks.SHAPE[id] == Blocks.S_CROSS) return Blocks.TOP[id];
             if (Blocks.FRONT[id] >= 0) return Blocks.FRONT[id];
             return Blocks.SIDE[id];
@@ -230,6 +239,11 @@ public final class Items {
             case MINECART: return Tex.I_MINECART;
             case CARROT: return Tex.I_CARROT;
             case MUSHROOM: return Tex.I_MUSHROOM;
+            case SNOWBALL: return Tex.I_SNOWBALL;
+            case EGG: return Tex.I_EGG;
+            case FRIED_EGG: return Tex.I_FRIED_EGG;
+            case POTION_STRENGTH: case POTION_BREATH: case POTION_FIRE: return Tex.I_POTION4 + (id - POTION_STRENGTH);
+            case GLIDER: return Tex.I_GLIDER;
             case GOLDEN_CARROT: return Tex.I_GOLDEN_CARROT;
             case MELON_SLICE: return Tex.I_MELON_SLICE;
             case MELON_SEEDS: return Tex.I_MELON_SEEDS;
@@ -254,7 +268,8 @@ public final class Items {
     public static int maxStack(int id) {
         if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || id == BOW || id == HOE || id == FISHING_ROD
                 || id == SHIELD || id == SHEARS || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT
-                || id == COMPASS || id == MAP || id == TOTEM || id == SADDLE || id == BUCKET_MILK || id == CLOCK || id == MINECART || id == IGNITER || isPotion(id)) return 1;
+                || id == COMPASS || id == MAP || id == TOTEM || id == SADDLE || id == BUCKET_MILK || id == CLOCK || id == MINECART || id == IGNITER || id == GLIDER || isPotion(id)) return 1;
+        if (id == EGG || id == SNOWBALL) return 16;
         if (id == BOTTLE || id == BOTTLE_WATER) return 16;
         if (id == BUCKET || id == Blocks.SIGN) return 16;
         if (id == Blocks.DOOR || id == Blocks.IRON_DOOR || id == Blocks.BED) return 16;
@@ -325,6 +340,7 @@ public final class Items {
             case BUCKET_MILK: return 6;
             case CARROT: return 3;
             case MUSHROOM: return 3;
+            case FRIED_EGG: return 5;
             case GOLDEN_CARROT: return 8;
             case MELON_SLICE: return 2;
             case SALMON_RAW: return 2;
@@ -348,7 +364,9 @@ public final class Items {
     public static boolean usable(int id) {
         return food(id) > 0 || id == BOW || id == HOE || id == SEEDS || id == FISHING_ROD || isArmor(id)
                 || id == BUCKET || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT || id == BONE || id == TOTEM
-                || id == SHEARS || id == SADDLE;
+                || id == SHEARS || id == SADDLE
+                || isPotion(id) || id == BOTTLE || id == MINECART || id == IGNITER || id == CARROT || id == MELON_SEEDS
+                || id == SNOWBALL || id == EGG;
     }
 
     /** Pode receber encantamento (nivel 1..3). */
@@ -356,15 +374,40 @@ public final class Items {
         return isTool(id) || isArmor(id) || id == BOW || id == SHIELD || id == FISHING_ROD;
     }
 
-    /** O que o encantamento faz, para mostrar na mesa. */
-    public static String enchantEffect(int id) {
+    /** 3.6: tipos de encantamento que o item aceita (codigo gravado no item). */
+    public static int[] enchantTypes(int id) {
+        if (id == SHIELD || id == FISHING_ROD) return new int[]{2};
+        return enchantable(id) ? new int[]{0, 1, 2} : new int[0];
+    }
+
+    public static String enchantName(int id, int type) {
         int t = toolType(id);
-        if (t == Blocks.TOOL_SWORD) return "mais dano";
-        if (t == Blocks.TOOL_AXE) return "corta mais rápido e mais dano";
-        if (t != Blocks.TOOL_NONE) return "quebra mais rápido";
-        if (isArmor(id)) return "mais proteção";
-        if (id == BOW) return "flechas mais fortes";
-        return "dura mais";
+        if (isArmor(id)) return type == 0 ? "Proteção" : type == 1 ? "Queda leve" : "Fôlego";
+        if (type == 2) return "Durável";
+        if (t == Blocks.TOOL_SWORD) return type == 0 ? "Fio" : "Impacto";
+        if (id == BOW) return type == 0 ? "Força" : "Impacto";
+        return type == 0 ? "Rapidez" : "Fortuna";
+    }
+
+    /** O que o encantamento faz, para mostrar na mesa. */
+    public static String enchantEffect(int id, int type) {
+        int t = toolType(id);
+        if (isArmor(id)) return type == 0 ? "mais proteção" : type == 1 ? "cair machuca menos" : "mais ar embaixo d'água";
+        if (type == 2) return "gasta menos";
+        if (t == Blocks.TOOL_SWORD) return type == 0 ? "mais dano" : "empurra mais longe";
+        if (id == BOW) return type == 0 ? "flechas mais fortes" : "a flecha empurra";
+        if (type == 1) return "mais minério por bloco";
+        return t == Blocks.TOOL_AXE ? "corta mais rápido e mais dano" : "quebra mais rápido";
+    }
+
+    /** 3.6: ordem na mochila: ferramentas, armaduras, comida, materiais, blocos; vazio por ultimo. */
+    public static int sortRank(int id) {
+        if (id == 0) return 9;
+        if (isTool(id) || id == BOW || id == ARROW || id == HOE || id == FISHING_ROD || id == SHEARS || id == SHIELD) return 0;
+        if (isArmor(id)) return 1;
+        if (food(id) > 0) return 2;
+        if (isPotion(id) || id == BOTTLE || id == BOTTLE_WATER) return 3;
+        return isBlock(id) ? 5 : 4;
     }
 
     private Items() {}

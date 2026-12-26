@@ -12,6 +12,11 @@ public final class Arrow {
     public float bonus;
     /** Flecha de gelo: deixa o jogador lento. */
     public boolean frost;
+    /** 3.6: 0 flecha, 1 bola de neve, 2 ovo. */
+    public int kind;
+    /** Jogador que atirou (-1 = criatura) e forca extra do empurrao (arco com Impacto). */
+    public int owner = -1;
+    public float push;
 
     public Arrow(double x, double y, double z, double vx, double vy, double vz) {
         this.x = x;

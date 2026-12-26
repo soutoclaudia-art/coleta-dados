@@ -324,6 +324,10 @@ public final class Mesher {
                 else if (b == Blocks.BREWING_STAND) tile = i == 0 ? (f == 0 ? Tex.BREW_TOP : Tex.BREW_SIDE) : Tex.BREW_ROD;
                 else if (b == Blocks.FLOWER_POT) tile = f == 0 ? Tex.POT_SOIL : Tex.POT;
                 else if (b == Blocks.LANTERN) tile = i > 0 || f <= 1 ? Tex.ANVIL : Tex.LANTERN;
+                else if (b == Blocks.PAINTING) {
+                    int front = (meta & 3) == 0 ? 4 : (meta & 3) == 1 ? 2 : (meta & 3) == 2 ? 5 : 3;
+                    tile = f == front ? Tex.PAINT0 + (meta >> 2) % Blocks.PAINTINGS : Tex.PLANKS;
+                }
                 else if (b == Blocks.BELL) tile = i == 0 ? Tex.LOG_SIDE : Tex.BELL;
                 else if (b == Blocks.BED) tile = f == 0 ? ((meta & 4) != 0 ? Tex.BED_HEAD : Tex.BED_TOP) : (f == 1 ? Tex.PLANKS : Tex.BED_SIDE);
                 else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
