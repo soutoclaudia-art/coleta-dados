@@ -15,11 +15,13 @@ final class CanvasPainter implements Painter {
     private int w, h;
     private final Paint fill = new Paint(), stroke = new Paint(), text = new Paint(), bmp = new Paint(), round = new Paint();
     private final Bitmap atlas;
+    private int seen = -1;
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
 
     CanvasPainter(int[] atlasArgb) {
-        atlas = Bitmap.createBitmap(atlasArgb, Tex.SIZE, Tex.SIZE, Bitmap.Config.ARGB_8888);
+        atlas = Bitmap.createBitmap(Tex.SIZE, Tex.SIZE, Bitmap.Config.ARGB_8888); // mutavel
+        atlas.setPixels(atlasArgb, 0, Tex.SIZE, 0, 0, Tex.SIZE, Tex.SIZE);
         fill.setStyle(Paint.Style.FILL);
         stroke.setStyle(Paint.Style.STROKE);
         text.setAntiAlias(true);
@@ -27,6 +29,13 @@ final class CanvasPainter implements Painter {
         round.setAntiAlias(true);
         bmp.setFilterBitmap(false);
         bmp.setAntiAlias(false);
+    }
+
+    /** O atlas muda depois de aberto (personagem, estacoes, alto contraste): refaz a copia da interface. */
+    void refresh(int[] argb, int version) {
+        if (version == seen) return;
+        seen = version;
+        atlas.setPixels(argb, 0, Tex.SIZE, 0, 0, Tex.SIZE, Tex.SIZE);
     }
 
     void begin(Canvas canvas, int width, int height) {

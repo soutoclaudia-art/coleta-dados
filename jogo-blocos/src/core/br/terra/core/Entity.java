@@ -22,6 +22,11 @@ public class Entity {
     /** 3.6: segundos de ar embaixo d'agua e contador do afogamento. */
     public float air = 15, drownTick;
     /** 3.6: planando com a asa-delta. */
+    /** 3.7 dupla: segundos que faltam caido (0 = de pe) e progresso de quem esta levantando. */
+    public float downT, reviveT;
+    /** Abertura suave da visao ao correr/planar e pedido de vibracao (ms). */
+    public float fovK;
+    public int rumble;
     public boolean gliding;
     /** 3.6: onde o jogador morreu (marca no minimapa). */
     public boolean deathMark;
@@ -167,7 +172,7 @@ public class Entity {
         int lb = wd.get(bxx, (int) Math.floor(y + 0.3), bz);
         inLava = lb == Blocks.LAVA;
         // na lava o corpo se move como na agua (devagar, "nadando")
-        inWater = lb == Blocks.WATER || inLava;
+        inWater = Blocks.wet(lb) || inLava;
         onLadder = wd.get(bxx, (int) Math.floor(y + 0.1), bz) == Blocks.LADDER
                 || wd.get(bxx, (int) Math.floor(y + 1.0), bz) == Blocks.LADDER;
     }

@@ -28,7 +28,10 @@ public final class Blocks {
     public static final String[] WOOL_NAME = {"branca", "vermelha", "laranja", "amarela", "verde", "azul", "roxa", "preta"};
     public static final String[] GLASS_NAME = {"branco", "vermelho", "laranja", "amarelo", "verde", "azul", "roxo", "preto"};
     public static final String[] CARPET_NAME = GLASS_NAME;
-    public static final int COUNT = 256;
+    public static final int COUNT = 272;
+    /** 3.7: fundo do mar (ids acima de 255, gravados com um byte a mais no chunk). */
+    public static final int SEAGRASS = 256, KELP = 257, CORAL = 258, CORAL_BLOCK = 261, ANEMONE = 264;
+    private static final String[] CORAL_NAME = {"rosa", "amarelo", "azul"};
 
     public static final int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_AXE = 2, TOOL_SWORD = 3, TOOL_SHOVEL = 4;
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
@@ -95,7 +98,7 @@ public final class Blocks {
         def(WATER, "Água", Tex.WATER, -1f, TOOL_NONE, -1);
         OPAQUE[WATER] = false;
         SOLID[WATER] = false;
-        LIGHT_COST[WATER] = 2;
+        LIGHT_COST[WATER] = 1;
         def(COAL_ORE, "Minério de carvão", Tex.COAL_ORE, 3f, TOOL_PICK, 1);
         def(IRON_ORE, "Minério de ferro", Tex.IRON_ORE, 3f, TOOL_PICK, 2);
         def(BEDROCK, "Rocha-mãe", Tex.BEDROCK, -1f, TOOL_PICK, -1);
@@ -268,7 +271,26 @@ public final class Blocks {
         shape(ITEM_FRAME, S_FRAME, false);
         def(ARMOR_STAND, "Suporte de armadura", Tex.PLANKS, 0.8f, TOOL_AXE, 0);
         shape(ARMOR_STAND, S_STAND, false);
+        // 3.7
+        def(SEAGRASS, "Capim marinho", Tex.SEAGRASS, 0f, TOOL_NONE, 0);
+        def(KELP, "Alga", Tex.KELP, 0f, TOOL_NONE, 0);
+        for (int i = 0; i < 3; i++) {
+            def(CORAL + i, "Coral " + CORAL_NAME[i], Tex.CORAL0 + i, 0f, TOOL_NONE, 0);
+            def(CORAL_BLOCK + i, "Bloco de coral " + CORAL_NAME[i], Tex.CORAL_B0 + i, 1.5f, TOOL_PICK, 0);
+        }
+        def(ANEMONE, "Anêmona luminosa", Tex.ANEMONE, 0f, TOOL_NONE, 0);
+        EMIT[ANEMONE] = 11;
+        for (int i = SEAGRASS; i <= ANEMONE; i++)
+            if (seaPlant(i)) {
+                shape(i, S_CROSS, false);
+                LIGHT_COST[i] = 1;
+            }
     }
+
+    /** Agua ou planta que vive dentro dela. */
+    public static boolean wet(int b) { return b == WATER || (b >= SEAGRASS && b < CORAL_BLOCK) || b == ANEMONE; }
+
+    public static boolean seaPlant(int b) { return b != WATER && wet(b); }
 
     public static boolean isDoor(int b) { return b == DOOR || b == IRON_DOOR; }
 

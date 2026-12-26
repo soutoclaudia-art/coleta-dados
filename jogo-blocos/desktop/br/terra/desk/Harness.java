@@ -18,7 +18,7 @@ import org.lwjgl.system.Configuration;
 import org.lwjgl.system.MemoryStack;
 
 /** Roda o jogo sem tela (EGL pbuffer + Mesa), simula entradas e salva capturas. */
-public final class Harness {
+public class Harness {
     static int W = 1280;
     static final int H = 720;
     static int[] atlas;
@@ -43,11 +43,12 @@ public final class Harness {
             public void exit() { System.out.println("exit()"); }
             public String lastError() { return ""; }
             public boolean deviceConnected(int id) { return true; }
+            public void vibrate(int id, int ms) { }
         }, r);
 
         // todos os ids de item: nome, icone e propriedades sem excecao
         int itemErr = 0;
-        for (int id = -1; id <= 200; id++) {
+        for (int id = -1; id <= 271; id++) {
             try {
                 String nm = Items.name(id);
                 int ic = Items.icon(id);
@@ -68,7 +69,7 @@ public final class Harness {
         key(Ui.K_OK, false);
         shot("02_mundo");
         key(Ui.K_OK, false); // criar / continuar
-        if (ui.state == Ui.CONFIRM) key(Ui.K_OK, false);
+        if (ui.state == Ui.WACT) key(Ui.K_OK, false);
         int frames = 0;
         long t0 = System.nanoTime();
         while (ui.state == Ui.LOADING && frames < 2000) {
@@ -279,6 +280,7 @@ public final class Harness {
         frame();
         toMode("Modo Sobrevivência");
         key(Ui.K_OK, false);
+        key(Ui.K_OK, false); // espaco 1
         key(Ui.K_OK, false); // continuar mundo
         while (ui.state == Ui.LOADING) frame();
         Game g2 = ui.game;
@@ -305,7 +307,7 @@ public final class Harness {
         toMode("Modo Criativo");
         key(Ui.K_OK, false); // criativo
         key(Ui.K_OK, false);
-        if (ui.state == Ui.CONFIRM) key(Ui.K_OK, false);
+        if (ui.state == Ui.WACT) key(Ui.K_OK, false);
         while (ui.state == Ui.LOADING) frame();
         Game c = ui.game;
         expect(c.creative, "mundo criativo");
@@ -2971,6 +2973,7 @@ public final class Harness {
         key(Ui.K_OK, false);
         toMode("Modo Sobrevivência");
         key(Ui.K_OK, false);
+        key(Ui.K_OK, false); // espaco 1
         key(Ui.K_OK, false); // continuar
         while (ui.state == Ui.LOADING) frame();
         Game g = ui.game;
@@ -3056,6 +3059,7 @@ public final class Harness {
         toMode("Modo Sobrevivência");
         key(Ui.K_OK, false);
         key(Ui.K_OK, false);
+        key(Ui.K_OK, false);
         while (ui.state == Ui.LOADING) frame();
         g = ui.game;
         expect(g.players == 1 && g.p2Known, "mundo lembra do jogador 2");
@@ -3068,7 +3072,7 @@ public final class Harness {
         // J2 sai pela pausa dele
         pad(D2, Ui.AK_START);
         expect(ui.stateOf(1) == Ui.PAUSE, "pausa do J2");
-        for (int i = 0; i < 6; i++) { // 3.3: pausa mais curta (opcoes num submenu)
+        for (int i = 0; i < 7; i++) { // 3.3: pausa mais curta (opcoes num submenu)
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }
@@ -3131,7 +3135,7 @@ public final class Harness {
         key(Ui.K_OK, false);
         shot("30_parkour_menu");
         key(Ui.K_OK, false);
-        if (ui.state == Ui.CONFIRM) key(Ui.K_OK, false);
+        if (ui.state == Ui.WACT) key(Ui.K_OK, false);
         while (ui.state == Ui.LOADING) frame();
         Game g = ui.game;
         expect(g.parkour, "mundo parkour");

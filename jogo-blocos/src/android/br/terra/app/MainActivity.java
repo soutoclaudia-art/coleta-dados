@@ -67,6 +67,20 @@ public final class MainActivity extends Activity {
             public String lastError() { return lastError; }
 
             public boolean deviceConnected(int id) { return InputDevice.getDevice(id) != null; }
+
+            public void vibrate(int id, int ms) {
+                try {
+                    android.os.Vibrator v;
+                    if (id < 0) v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+                    else {
+                        InputDevice d = InputDevice.getDevice(id);
+                        v = d == null ? null : d.getVibrator();
+                    }
+                    if (v != null && v.hasVibrator()) v.vibrate(ms);
+                } catch (RuntimeException e) {
+                    // aparelho sem suporte: segue sem vibrar
+                }
+            }
         }, renderer);
         ui.audio = audio;
 
@@ -357,6 +371,7 @@ public final class MainActivity extends Activity {
         @Override
         protected void onDraw(Canvas canvas) {
             synchronized (lock) {
+                painter.refresh(atlas, renderer.atlasVersion);
                 painter.begin(canvas, getWidth(), getHeight());
                 ui.draw(painter);
             }

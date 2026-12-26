@@ -13,13 +13,13 @@ public final class Ui {
     // codigos de tecla independentes de plataforma
     public static final int K_UP = 1, K_DOWN = 2, K_LEFT = 3, K_RIGHT = 4, K_OK = 5, K_BACK = 6, K_MENU = 7,
             K_PLAY = 8, K_REW = 9, K_FF = 10,
-            G_A = 20, G_B = 21, G_X = 22, G_Y = 23, G_L1 = 24, G_R1 = 25, G_L2 = 26, G_R2 = 27, G_START = 28, G_SELECT = 29, G_L3 = 30;
+            G_A = 20, G_B = 21, G_X = 22, G_Y = 23, G_L1 = 24, G_R1 = 25, G_L2 = 26, G_R2 = 27, G_START = 28, G_SELECT = 29, G_L3 = 30, G_R3 = 35;
     /** Navegacao: acao alternativa (Triangulo) nos menus. */
     public static final int K_ALT = 31, K_THROW = 32, K_THROW_ALL = 33, K_SORT = 34;
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
             INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13, LIST = 14, SIGNKB = 15,
-            OPTS = 16;
+            OPTS = 16, WACT = 17, COPIES = 18;
     /** 3.3: tamanho do placar (vida, fome, barra de itens). */
     public static final float[] HUD_SCALE = {1f, 1.25f, 1.5f};
     public static final String[] HUD_NAME = {"normal", "grande", "muito grande"};
@@ -53,6 +53,8 @@ public final class Ui {
         String lastError();
         /** O controle com esse id ainda esta conectado? */
         boolean deviceConnected(int deviceId);
+        /** Vibra o controle (ou o celular, se deviceId < 0) por ms; sem suporte, nao faz nada. */
+        void vibrate(int deviceId, int ms);
     }
 
     private final Platform plat;
@@ -326,7 +328,12 @@ public final class Ui {
 
     /** Sai para o menu principal (os dois jogadores). */
     private void exitToMain() {
-        if (game != null) game.save();
+        if (game != null) {
+            bindPlayer(0);
+            game.save();
+            if (!game.parkour && !game.damaged) Saves.backup(worldDir(game.mode));
+        }
+        photo = false;
         bindPlayer(0);
         game = null;
         us[1] = new UState();
@@ -338,7 +345,7 @@ public final class Ui {
     public static final int T_DOWN = 0, T_MOVE = 1, T_UP = 2, T_CANCEL = 3;
     public static final int H_MENU = 1, H_QUICK = 2, H_TAB = 3, H_SLOT = 4, H_CRAFT = 5, H_PAL = 6, H_CTTOP = 7,
             H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13, H_THROW = 14, H_SORT = 15;
-    public static final int B_JUMP = 0, B_DOWN = 1, B_FLY = 2, B_INV = 3, B_PAUSE = 4, B_USE = 5, B_BREAK = 6, B_CAM = 7;
+    public static final int B_JUMP = 0, B_DOWN = 1, B_FLY = 2, B_INV = 3, B_PAUSE = 4, B_USE = 5, B_BREAK = 6, B_CAM = 7, B_PICK = 8;
     private static final float LOOK_PER_PX = 0.0048f;
     /** true depois do primeiro toque na tela; qualquer botao/analogico volta ao modo controle. */
     public boolean touchMode;
@@ -393,7 +400,7 @@ public final class Ui {
         padMap.put(AK_START, G_START);
         padMap.put(AK_MENU, G_START);
         padMap.put(AK_SELECT, G_SELECT);
-        padMap.put(AK_THUMBR, G_SELECT);
+        padMap.put(AK_THUMBR, G_R3);
         padMap.put(AK_THUMBL, G_L3);
         padMap.put(AK_BACK, G_B);
     }
@@ -430,6 +437,10 @@ public final class Ui {
                 else if (k.equals("sons")) soundsOn = v.equals("1");
                 else if (k.equals("minimapa")) minimapOn = v.equals("1");
                 else if (k.equals("distauto")) autoDist = v.equals("1");
+                else if (k.equals("vibracao")) rumbleOn = v.equals("1");
+                else if (k.equals("dicas")) tipsOn = v.equals("1");
+                else if (k.equals("estacoes")) seasonsOn = v.equals("1");
+                else if (k.equals("visao")) Renderer.fovKick = v.equals("1");
                 else if (k.equals("placar")) hudIdx = Math.max(0, Math.min(HUD_SCALE.length - 1, Integer.parseInt(v)));
                 else if (k.equals("balanco")) Renderer.bobOn = v.equals("1");
                 else if (k.equals("contraste")) { TexHi.contrast = v.equals("1"); if (TexHi.contrast) renderer.rebuildAtlas(); }
@@ -438,6 +449,9 @@ public final class Ui {
             if (!pad.isEmpty()) {
                 padMap.clear();
                 padMap.putAll(pad);
+                // ajustes de versoes antigas: R3 passou a copiar o bloco no Criativo
+                Integer r3 = padMap.get(AK_THUMBR);
+                if (r3 == null || r3 == G_SELECT) padMap.put(AK_THUMBR, G_R3);
             }
         } catch (Exception e) {
             // configuracao corrompida: fica com o padrao
@@ -459,6 +473,10 @@ public final class Ui {
             w.write("sons=" + (soundsOn ? 1 : 0) + "\n");
             w.write("minimapa=" + (minimapOn ? 1 : 0) + "\n");
             w.write("distauto=" + (autoDist ? 1 : 0) + "\n");
+            w.write("vibracao=" + (rumbleOn ? 1 : 0) + "\n");
+            w.write("dicas=" + (tipsOn ? 1 : 0) + "\n");
+            w.write("estacoes=" + (seasonsOn ? 1 : 0) + "\n");
+            w.write("visao=" + (Renderer.fovKick ? 1 : 0) + "\n");
             w.write("placar=" + hudIdx + "\n");
             w.write("balanco=" + (Renderer.bobOn ? 1 : 0) + "\n");
             w.write("contraste=" + (TexHi.contrast ? 1 : 0) + "\n");
@@ -649,6 +667,23 @@ public final class Ui {
     private void playKey(int code, boolean down, boolean gp) {
         if (game == null) return;
         if (code == K_OK) okHeld = down;
+        if (photo) {
+            if (down && (code == G_B || code == G_START || code == K_BACK || code == K_MENU)) {
+                photo = false;
+                releaseAll();
+            } else if (code == G_A) gA = down;
+            else if (code == G_SELECT && down) toggleCamera();
+            else if (code == G_Y && down) ctl.toggleFly = true;
+            else if (!gp && code == K_UP) rUp = down;
+            else if (!gp && code == K_DOWN) rDown = down;
+            else if (!gp && code == K_LEFT) rLeft = down;
+            else if (!gp && code == K_RIGHT) rRight = down;
+            return;
+        }
+        if (game.p.downT > 0 && code != G_START && !(code == K_BACK && gp)) {
+            gB = gA = gR2 = gL2 = false;
+            return;
+        }
         if (gp) {
             switch (code) {
                 case G_A: gA = down; break;
@@ -667,6 +702,7 @@ public final class Ui {
                 case K_RIGHT: case G_R1: if (down) game.selectSlot(game.selected + 1); break;
                 case G_X: case K_MENU: if (down && !game.parkour) openInv(); break;
                 case G_SELECT: if (down) toggleCamera(); break;
+                case G_R3: if (down) { if (game.creative) game.pickBlock(); else toggleCamera(); } break;
                 case G_L3: if (down) ctl.sprintToggle = true; break;
                 case G_START: case K_BACK: if (down) go(PAUSE); break;
                 case K_OK: if (down) ctl.secondaryPresses++; break;
@@ -912,6 +948,7 @@ public final class Ui {
             case B_FLY: if (down) ctl.toggleFly = true; break;
             case B_INV: if (down && !game.parkour) { click(); openInv(); } break;
             case B_PAUSE: if (down) { click(); go(PAUSE); } break;
+            case B_PICK: if (down) game.pickBlock(); break;
             case B_CAM: if (down) { click(); toggleCamera(); } break;
         }
     }
@@ -1032,6 +1069,10 @@ public final class Ui {
         }
         x -= 160 * s;
         rectButton(p, s, x, by, 150 * s, bh, "Câmera", B_CAM);
+        if (g.creative) {
+            x -= 160 * s;
+            rectButton(p, s, x, by, 150 * s, bh, "Copiar", B_PICK);
+        }
     }
 
     // ================================================================ menus
@@ -1050,20 +1091,307 @@ public final class Ui {
         heldSlot = -1;
     }
 
+    // ---------------------------------------------------------------- 3.7: mundos, copias e opcoes novas
+    public boolean rumbleOn = true, tipsOn = true, seasonsOn = true;
+    /** Modo foto: some placar, mao e contorno (so com 1 jogador). */
+    public boolean photo;
+    private int worldSlot, confirmKind;
+    private String copyPick;
+    private boolean renaming;
+    private final String[] slotLabel = new String[Saves.SLOTS];
+
+    private File slotDir() { return Saves.dir(plat.dataDir(), worldMode, worldSlot); }
+
+    private static String worldName(File d, int slot) {
+        String n = Saves.name(d);
+        return n.length() > 0 ? n : "Mundo " + (slot + 1);
+    }
+
+    private void loadSlots() {
+        for (int i = 0; i < Saves.SLOTS; i++) {
+            File d = Saves.dir(plat.dataDir(), worldMode, i);
+            if (!Game.exists(d)) {
+                slotLabel[i] = (i + 1) + ".  Vazio: criar mundo novo";
+                continue;
+            }
+            long[] h = Saves.header(d);
+            slotLabel[i] = (i + 1) + ".  " + worldName(d, i) + (h == null ? "  ·  precisa de reparo" : "  ·  Dia " + h[1]);
+        }
+    }
+
+    private void openWorlds() {
+        go(WORLD);
+        loadSlots();
+        cursor = worldSlot;
+    }
+
+    private String[] copyItems() {
+        java.util.ArrayList<String> l = new java.util.ArrayList<String>();
+        for (String k : Saves.COPIES) {
+            String t = Saves.label(slotDir(), k);
+            if (t != null) l.add(t);
+        }
+        if (l.isEmpty()) l.add("Nenhuma cópia ainda (é feita ao sair do mundo)");
+        l.add("Voltar");
+        return l.toArray(new String[0]);
+    }
+
+    private String[] copyCache = {"Voltar"};
+
+    private void worldSelect() {
+        if (state == WORLD) {
+            if (cursor >= Saves.SLOTS) {
+                back();
+                return;
+            }
+            worldSlot = cursor;
+            if (Game.exists(slotDir())) go(WACT);
+            else startGame(worldMode, true);
+        } else if (state == WACT) {
+            switch (cursor) {
+                case 0: startGame(worldMode, false); break;
+                case 1:
+                    renaming = true;
+                    signBuf = Saves.name(slotDir());
+                    state = SIGNKB;
+                    cursor = 0;
+                    break;
+                case 2:
+                    copyCache = copyItems();
+                    go(COPIES);
+                    break;
+                case 3:
+                    confirmKind = 0;
+                    go(CONFIRM);
+                    cursor = 1;
+                    break;
+                default: back();
+            }
+        } else if (state == COPIES) {
+            int n = 0;
+            for (String k : Saves.COPIES) {
+                if (Saves.label(slotDir(), k) == null) continue;
+                if (n++ == cursor) {
+                    copyPick = k;
+                    confirmKind = 1;
+                    go(CONFIRM);
+                    cursor = 1;
+                    return;
+                }
+            }
+            back();
+        } else if (cursor == 0) { // CONFIRM
+            if (confirmKind == 0) {
+                Saves.deleteWorld(slotDir());
+                showToast("Mundo apagado");
+            } else showToast(Saves.restore(slotDir(), copyPick) ? "Mundo restaurado" : "Não deu para restaurar essa cópia");
+            openWorlds();
+        } else back();
+    }
+
+    /** Opcoes com liga/desliga acrescentadas na 3.7. */
+    private boolean option37(String s) {
+        if (s.startsWith("Vibração")) {
+            rumbleOn = !rumbleOn;
+            if (rumbleOn) buzz(180);
+        } else if (s.startsWith("Dicas")) tipsOn = !tipsOn;
+        else if (s.startsWith("Estações")) seasonsOn = !seasonsOn;
+        else if (s.startsWith("Visão ao correr")) Renderer.fovKick = !Renderer.fovKick;
+        else return false;
+        saveSettings();
+        return true;
+    }
+
+    private void buzz(int ms) {
+        if (!rumbleOn) return;
+        if (touchMode) plat.vibrate(-1, Math.min(ms, 120));
+        else if (gamepadMode && padDev[ucur] >= 0) plat.vibrate(padDev[ucur], ms);
+    }
+
+    private void rumbleTick() {
+        if (game == null) return;
+        int r = game.p.rumble;
+        game.p.rumble = 0;
+        if (r > 0) buzz(r);
+    }
+
+    private void seasonTick() {
+        if (game == null || state == LOADING) return;
+        renderer.setSeason(seasonsOn && !game.parkour ? game.season() : 1);
+    }
+
+    private String[] listItems37() {
+        if (listKind == 5) {
+            int n = game.marks.size();
+            String[] r = new String[n + 2];
+            r[0] = n >= Game.MAX_MARKS ? "Limite de " + Game.MAX_MARKS + " lugares atingido" : "+ Marcar este lugar";
+            for (int i = 0; i < n; i++) {
+                Game.Mark m = game.marks.get(i);
+                double dx = m.x + 0.5 - game.p.x, dz = m.z + 0.5 - game.p.z;
+                r[i + 1] = m.name + "  ·  " + (game.markHere(m) ? (int) Math.sqrt(dx * dx + dz * dz) + " blocos" : "em outra dimensão")
+                        + (m.show ? "" : "  ·  escondido");
+            }
+            r[n + 1] = "Fechar";
+            return r;
+        }
+        if (listKind == 6) {
+            String[] r = new String[Game.MARK_NAMES.length + 1];
+            System.arraycopy(Game.MARK_NAMES, 0, r, 0, r.length - 1);
+            r[r.length - 1] = "Voltar";
+            return r;
+        }
+        if (listKind == 7) {
+            Game.Mark m = markSel < game.marks.size() ? game.marks.get(markSel) : null;
+            return new String[]{m != null && m.show ? "Esconder a seta" : "Mostrar a seta", "Apagar este lugar", "Voltar"};
+        }
+        int b = game.selectedItem();
+        String with = Game.fillable(b) && b != 0 ? Items.name(b) : "(segure um bloco inteiro)";
+        return new String[]{"Marcar canto A no bloco mirado", "Marcar canto B no bloco mirado", "Preencher com " + with,
+                "Só as paredes com " + with, "Esvaziar a área", "Desfazer (" + game.undoCount() + ")", "Limpar marcação", "Fechar"};
+    }
+
+    private int markSel;
+
+    private void listSelect37(int i) {
+        if (listKind == 5) {
+            if (i > game.marks.size()) closeList();
+            else if (i == 0) {
+                if (game.marks.size() < Game.MAX_MARKS) subList(6);
+            } else {
+                markSel = i - 1;
+                subList(7);
+            }
+        } else if (listKind == 6) {
+            if (i < Game.MARK_NAMES.length && game.addMark(Game.MARK_NAMES[i])) showToast("Lugar marcado");
+            subList(5);
+        } else if (listKind == 7) {
+            if (markSel < game.marks.size() && i < 2) {
+                Game.Mark m = game.marks.get(markSel);
+                if (i == 0) m.show = !m.show;
+                else game.marks.remove(markSel);
+                game.saveMarks();
+            }
+            subList(5);
+        } else {
+            String err = null;
+            switch (i) {
+                case 0: case 1:
+                    game.setCorner(i == 0);
+                    err = "Canto " + (i == 0 ? "A" : "B") + " marcado" + (game.selVolume() > 0 ? ": área de " + game.selVolume() + " blocos" : "");
+                    break;
+                case 2: case 3:
+                    if (game.selectedItem() == 0) err = "Segure um bloco inteiro na mão";
+                    else err = game.fillArea(game.selectedItem(), i == 3);
+                    if (err == null) err = game.filled + " blocos colocados";
+                    break;
+                case 4:
+                    err = game.fillArea(Blocks.AIR, false);
+                    if (err == null) err = game.filled + " blocos retirados";
+                    break;
+                case 5: {
+                    int n = game.undoLast();
+                    err = n == 0 ? "Nada para desfazer" : "Desfeito: " + n + (n == 1 ? " bloco" : " blocos");
+                    break;
+                }
+                case 6: game.selA = game.selB = null; err = "Marcação limpa"; break;
+                default: break;
+            }
+            go(PLAY);
+            if (err != null) showToast(err);
+        }
+    }
+
+    private void subList(int kind) {
+        listKind = kind;
+        cursor = 0;
+    }
+
+    /** Primeiros passos: a proxima conquista basica, com o botao certo para quem esta jogando. */
+    private String tip() {
+        if (!tipsOn || game.mode != Game.SURVIVAL) return null;
+        String hit = touchMode ? "segure o dedo no bloco" : gamepadMode ? "aperte R2 mirando nele" : "OK para mirar e segure OK";
+        String bag = touchMode ? "Mochila" : gamepadMode ? "Quadrado" : "Menu";
+        String use = touchMode ? "toque nela" : gamepadMode ? "L2 nela" : "OK nela";
+        if (!game.hasAch(Game.ACH_WOOD)) return "Pegue madeira numa árvore: " + hit;
+        if (!game.hasAch(Game.ACH_TABLE)) return "Faça tábuas e uma bancada: " + bag + " > Criar";
+        if (!game.hasAch(Game.ACH_PICK)) return "Coloque a bancada, use (" + use + ") e faça uma picareta";
+        if (!game.hasAch(Game.ACH_NIGHT) && game.day() < 2) return game.isNight() ? "Noite: fique num abrigo com luz ou durma na cama"
+                : "Antes da noite, faça tochas (carvão + graveto) e um abrigo";
+        if (!game.hasAch(Game.ACH_IRON)) return "Ache minério de ferro com picareta de pedra e asse na fornalha";
+        if (!game.hasAch(Game.ACH_DIAMOND)) return "Com picareta de ferro, procure diamante bem fundo";
+        return null;
+    }
+
+    /** Placar da 3.7: aviso de caido, ajuda ao amigo, dica e setas dos lugares marcados. */
+    private void drawHud37(Painter p, float s) {
+        Game g = game;
+        int W = p.width(), H = p.height();
+        if (state == PLAY && !g.parkour)
+            for (int i = 0; i < g.marks.size(); i++) {
+                Game.Mark m = g.marks.get(i);
+                if (!m.show || !g.markHere(m)) continue;
+                double dx = m.x + 0.5 - g.p.x, dz = m.z + 0.5 - g.p.z, d = Math.sqrt(dx * dx + dz * dz);
+                if (d < 6) continue;
+                // direcao na tela: na faixa de cima, so quando esta a frente
+                double f = -Math.sin(g.p.yaw) * dx - Math.cos(g.p.yaw) * dz, r = Math.cos(g.p.yaw) * dx - Math.sin(g.p.yaw) * dz;
+                if (f <= d * 0.45) continue;
+                float x = (float) (W / 2f + r / f * (H / 2f) / Math.tan(Math.toRadians(renderer.fovY / 2)));
+                if (x < 40 * s || x > W - 40 * s) continue;
+                int col = Game.markColor(m);
+                float y = 112 * s + (i % 3) * 24 * s;
+                String t = m.name + " " + (int) d + "m";
+                p.rect(x - p.textWidth(t, 17 * s) / 2 - 6 * s, y - 17 * s, p.textWidth(t, 17 * s) + 12 * s, 23 * s, 0x80000000);
+                p.text(t, x, y, 17 * s, col, 1);
+            }
+        if (g.p.downT > 0) {
+            p.rect(0, 0, W, H, 0x55600000);
+            p.text("Você caiu!", W / 2f, H * 0.36f, 40 * s, TEXT, 1);
+            p.text("Seu amigo pode te levantar  ·  " + (int) Math.ceil(g.p.downT) + " s", W / 2f, H * 0.36f + 38 * s, 24 * s, TEXT, 1);
+            reviveBar(p, s, g.p.reviveT);
+        } else if (g.canRevive() && state == PLAY) {
+            p.text(gamepadMode ? "Segure a Bola para levantar o amigo" : "Segure OK para levantar o amigo", W / 2f, H * 0.36f + 38 * s, 26 * s, ACCENT, 1);
+            reviveBar(p, s, g.ps[1 - g.cur].e.reviveT);
+        }
+        String t = state == PLAY && g.p.downT <= 0 ? tip() : null;
+        tipShown = t != null;
+        if (t != null) {
+            float y = (!gamepadMode && !touchMode && hintT < HINT_TIME + 1f ? 100 : 64) * s, w = p.textWidth(t, 18 * s) + 50 * s;
+            p.rect(24 * s, y, w, 32 * s, 0xA0203018);
+            p.text("➤", 34 * s, y + 22 * s, 18 * s, ACCENT, 0);
+            p.text(t, 60 * s, y + 22 * s, 18 * s, TEXT, 0);
+        }
+    }
+
+    private boolean tipShown;
+
+    private void reviveBar(Painter p, float s, float t) {
+        if (t <= 0) return;
+        float bw = 260 * s, x = (p.width() - bw) / 2, y = p.height() * 0.36f + 56 * s;
+        p.rect(x, y, bw, 14 * s, 0xAA000000);
+        p.rect(x, y, bw * Math.min(1, t / Game.REVIVE_TIME), 14 * s, 0xFF60E070);
+    }
+
     private String[] items() {
         switch (state) {
+            case WACT: return new String[]{"Continuar mundo", "Mudar o nome", "Cópias de segurança", "Apagar mundo", "Voltar"};
+            case COPIES: return copyCache;
             case MAIN: return new String[]{"1 Jogador", "2 Jogadores", "Configurar controle", "Como jogar", "Sair"};
             case MODE: return new String[]{"Modo Criativo", "Modo Sobrevivência", "Voltar"};
-            case WORLD:
-                if (Game.exists(worldDir(worldMode)))
-                    return new String[]{worldMode == Game.PARKOUR ? "Continuar percurso" : "Continuar mundo",
-                            worldMode == Game.PARKOUR ? "Recomeçar do zero" : "Novo mundo", "Voltar"};
-                return new String[]{worldMode == Game.PARKOUR ? "Começar percurso" : "Criar mundo", "Voltar"};
-            case CONFIRM: return new String[]{"Sim, apagar e criar outro", "Não"};
+            case WORLD: {
+                String[] r = new String[Saves.SLOTS + 1];
+                System.arraycopy(slotLabel, 0, r, 0, Saves.SLOTS);
+                r[Saves.SLOTS] = "Voltar";
+                return r;
+            }
+            case CONFIRM: return new String[]{confirmKind == 0 ? "Sim, apagar" : "Sim, restaurar", "Não"};
             case PAUSE: {
                 String[] base = {"Continuar", game != null && game.parkour ? "Recomeçar percurso" : "Mochila", "Opções",
                         game != null && game.mode == Game.SURVIVAL ? "Conquistas (" + game.achCount() + "/" + Game.ACH_NAME.length + ")" : "Conquistas",
+                        "Lugares marcados",
+                        game != null && game.creative ? "Ferramentas de construção" : coop() ? "" : "Modo foto",
                         "Configurar controle", "Como jogar", "Salvar e sair"};
+                if (game != null && game.creative && !coop()) base = insert(base, 6, "Modo foto");
+                if (base[5].length() == 0) base = remove(base, 5);
                 if (!coop()) return base;
                 String[] c = new String[base.length + 1];
                 System.arraycopy(base, 0, c, 0, base.length - 1);
@@ -1080,26 +1408,65 @@ public final class Ui {
                     "Minérios: " + (TexHi.contrast ? "alto contraste" : "normais"),
                     "Dificuldade: " + (game == null ? "Normal" : Game.DIFF_NAMES[game.difficulty]),
                     "Dano entre jogadores: " + (game == null || game.pvp ? "ligado" : "desligado"),
-                    "Distância automática: " + (autoDist ? "ligada" : "desligada"), "Voltar"};
+                    "Distância automática: " + (autoDist ? "ligada" : "desligada"),
+                    "Vibração do controle: " + (rumbleOn ? "ligada" : "desligada"),
+                    "Dicas de primeiros passos: " + (tipsOn ? "ligadas" : "desligadas"),
+                    "Estações do ano: " + (seasonsOn ? "ligadas" : "desligadas"),
+                    "Visão ao correr: " + (Renderer.fovKick ? "abre um pouco" : "parada"), "Voltar"};
             case DEAD: return new String[]{"Renascer"};
             case LIST: return listItems();
         }
         return new String[0];
     }
 
+    private static String[] insert(String[] a, int at, String t) {
+        String[] r = new String[a.length + 1];
+        System.arraycopy(a, 0, r, 0, at);
+        r[at] = t;
+        System.arraycopy(a, at, r, at + 1, a.length - at);
+        return r;
+    }
+
+    private static String[] remove(String[] a, int at) {
+        String[] r = new String[a.length - 1];
+        System.arraycopy(a, 0, r, 0, at);
+        System.arraycopy(a, at + 1, r, at, r.length - at);
+        return r;
+    }
+
     private File worldDir(int mode) {
-        return new File(plat.dataDir(), mode == Game.CREATIVE ? "criativo" : (mode == Game.SURVIVAL ? "sobrevivencia" : "parkour"));
+        return Saves.dir(plat.dataDir(), mode, mode == worldMode ? worldSlot : 0);
     }
 
     public void startGame(boolean creative, boolean fresh) { startGame(creative ? Game.CREATIVE : Game.SURVIVAL, fresh); }
 
     public void startGame(int mode, boolean fresh) {
-        game = new Game(worldDir(mode), mode, fresh);
+        File wd = worldDir(mode);
+        if (fresh) Saves.deleteWorld(wd);
+        Game g = new Game(wd, mode, fresh);
+        String note = "";
+        if (g.damaged && !fresh) {
+            // arquivo estragado: volta para a ultima copia boa; sem copia, nao mexe em nada
+            String k = Saves.newest(wd);
+            Game r = k != null && Saves.restore(wd, k) ? new Game(wd, mode, false) : null;
+            if (r != null && !r.damaged) {
+                g = r;
+                note = "Mundo estragado: recuperado da cópia de segurança";
+            } else if (Saves.header(wd) == null) {
+                openWorlds();
+                showToast("Não deu para abrir este mundo; nada foi apagado");
+                return;
+            }
+        }
+        if (!g.damaged && !fresh) Saves.backup(wd);
+        photo = false;
+        game = g;
         pendingP2 = twoPlayers;
         toastTime = 0;
         aim = false;
         releaseAll();
         state = LOADING;
+        if (note.length() > 0) showToast(note);
     }
 
     private void menuKey(int nav) {
@@ -1151,6 +1518,7 @@ public final class Ui {
         if (nav == K_UP) cursor = (cursor + it.length - 1) % it.length;
         else if (nav == K_DOWN) cursor = (cursor + 1) % it.length;
         else if (nav == K_BACK) back();
+        else if (nav == K_OK && (state == WORLD || state == WACT || state == COPIES || state == CONFIRM)) worldSelect();
         else if (nav == K_OK) select(it[cursor]);
         else if (state == OPTS && cursor == 0 && (nav == K_LEFT || nav == K_RIGHT)) {
             setDistance((distIdx + (nav == K_RIGHT ? 1 : DIST.length - 1)) % DIST.length);
@@ -1188,11 +1556,16 @@ public final class Ui {
     private void back() {
         switch (state) {
             case WORLD: go(MODE); cursor = worldMode; break;
+            case WACT: openWorlds(); break;
+            case COPIES: go(WACT); cursor = 2; break;
             case MODE: go(CHAR); charPlayer = twoPlayers ? 1 : 0; cursor = Look.ROWS.length; break;
-            case CONFIRM: go(WORLD); break;
+            case CONFIRM: go(WACT); cursor = confirmKind == 0 ? 3 : 2; break;
             case PAUSE: go(PLAY); break;
             case OPTS: go(PAUSE); cursor = 2; break;
-            case LIST: closeList(); break;
+            case LIST:
+                if (listKind == 6 || listKind == 7) subList(5);
+                else closeList();
+                break;
             default: break;
         }
     }
@@ -1206,31 +1579,38 @@ public final class Ui {
             openList(2, PAUSE);
             return;
         }
+        if (state == OPTS && option37(s)) return;
+        if (s.equals("Lugares marcados")) {
+            openList(5, PAUSE);
+            return;
+        }
+        if (s.equals("Ferramentas de construção")) {
+            openList(8, PAUSE);
+            return;
+        }
+        if (s.equals("Modo foto")) {
+            go(PLAY);
+            photo = true;
+            showToast(touchMode ? "Modo foto: use Voltar para sair" : gamepadMode ? "Modo foto: Bola ou Options para sair" : "Modo foto: Voltar para sair");
+            return;
+        }
         if (s.equals("1 Jogador") || s.equals("2 Jogadores")) {
             twoPlayers = s.equals("2 Jogadores");
             charPlayer = 0;
             go(CHAR);
         } else if (s.equals("Modo Criativo") || s.equals("Modo Sobrevivência") || s.equals("Modo Parkour")) {
             worldMode = s.equals("Modo Criativo") ? Game.CREATIVE : (s.equals("Modo Sobrevivência") ? Game.SURVIVAL : Game.PARKOUR);
-            go(WORLD);
+            worldSlot = 0;
+            openWorlds();
         } else if (s.equals("Como jogar")) {
             helpReturn = state;
             helpPage = 0;
             state = HELP;
         } else if (s.equals("Sair")) {
             plat.exit();
-        } else if (s.equals("Continuar mundo") || s.equals("Continuar percurso")) {
-            startGame(worldMode, false);
-        } else if (s.equals("Novo mundo")) {
-            go(CONFIRM);
-            cursor = 1;
-        } else if (s.equals("Criar mundo") || s.equals("Começar percurso") || s.equals("Recomeçar do zero") || s.startsWith("Sim, apagar")) {
-            startGame(worldMode, true);
         } else if (s.equals("Recomeçar percurso")) {
             game.restartParkour();
             go(PLAY);
-        } else if (s.equals("Não")) {
-            go(WORLD);
         } else if (s.equals("Voltar")) {
             back();
         } else if (s.equals("Opções")) {
@@ -1297,7 +1677,7 @@ public final class Ui {
 
     private String[] quickOptions() {
         if (game.parkour) return new String[]{"Pular", "Câmera", "Recomeçar", "Pausa"};
-        return game.creative ? new String[]{"Mochila", "Pular", game.flying ? "Parar de voar" : "Voar", "Câmera", "Pausa"}
+        return game.creative ? new String[]{"Mochila", "Pular", game.flying ? "Parar de voar" : "Voar", "Copiar bloco", "Câmera", "Pausa"}
                 : new String[]{"Mochila", "Pular", "Câmera", "Pausa"};
     }
 
@@ -1332,6 +1712,9 @@ public final class Ui {
             } else if (l.equals("Câmera")) {
                 go(PLAY);
                 toggleCamera();
+            } else if (l.equals("Copiar bloco")) {
+                go(PLAY);
+                game.pickBlock();
             } else if (l.equals("Recomeçar")) {
                 game.restartParkour();
                 go(PLAY);
@@ -1594,7 +1977,8 @@ public final class Ui {
             go(PLAY);
         } else {
             state = listReturn;
-            cursor = 6; // volta para "Conquistas" na pausa
+            cursor = 0;
+            point(listKind == 5 ? "Lugares" : listKind == 8 ? "Ferramentas" : "Conquistas");
         }
     }
 
@@ -1607,6 +1991,7 @@ public final class Ui {
 
     private String[] listItems() {
         if (game == null) return new String[]{"Fechar"};
+        if (listKind >= 5) return listItems37();
         if (listKind == 0) {
             Mob v = game.tradeMob;
             if (v == null) return new String[]{"Fechar"};
@@ -1663,6 +2048,10 @@ public final class Ui {
     }
 
     private String listTitle() {
+        if (listKind == 5) return "Lugares marcados";
+        if (listKind == 6) return "Que lugar é este?";
+        if (listKind == 7) return markSel < game.marks.size() ? game.marks.get(markSel).name : "Lugar";
+        if (listKind == 8) return "Ferramentas de construção" + (game.selVolume() > 0 ? " · área de " + game.selVolume() + " blocos" : "");
         if (listKind == 0) {
             Mob v = game.tradeMob;
             String job = v == null ? "Morador" : Game.JOB_NAME[Math.max(0, Math.min(Game.JOB_NAME.length - 1, v.job))];
@@ -1676,6 +2065,10 @@ public final class Ui {
     }
 
     private void listSelect(int i) {
+        if (listKind >= 5) {
+            listSelect37(i);
+            return;
+        }
         String[] it = listItems();
         if (i >= it.length - 1) {
             closeList();
@@ -1711,7 +2104,7 @@ public final class Ui {
 
     private String pauseTitle() {
         if (game == null) return "Pausa";
-        return "Pausa · Dia " + game.day() + " · X " + (int) Math.floor(game.p.x) + "  Y " + (int) Math.floor(game.p.y)
+        return "Pausa · Dia " + game.day() + (seasonsOn ? " · " + Game.SEASON_NAME[game.season()] : "") + " · X " + (int) Math.floor(game.p.x) + "  Y " + (int) Math.floor(game.p.y)
                 + "  Z " + (int) Math.floor(game.p.z);
     }
 
@@ -1777,6 +2170,12 @@ public final class Ui {
         int nChars = KB_CHARS.length(); // 40 = 4 linhas de 10
         int c = cursor;
         if (nav == K_BACK) {
+            if (renaming) {
+                renaming = false;
+                go(WACT);
+                cursor = 1;
+                return;
+            }
             game.closeUi();
             go(PLAY);
             return;
@@ -1817,6 +2216,11 @@ public final class Ui {
                 if (signBuf.length() < SIGN_MAX && signBuf.length() > 0) signBuf += " ";
             } else if (c == nChars + 1) {
                 if (signBuf.length() > 0) signBuf = signBuf.substring(0, signBuf.length() - 1);
+            } else if (renaming) {
+                renaming = false;
+                Saves.setName(slotDir(), signBuf.trim());
+                openWorlds();
+                showToast("Nome salvo");
             } else {
                 game.setSign(signBuf.trim());
                 game.closeUi();
@@ -1828,7 +2232,7 @@ public final class Ui {
 
     private void drawSignKb(Painter p, float s) {
         float W = p.width(), H = p.height();
-        p.text("Escreva na placa", W / 2, 70 * s, 34 * s, TEXT, 1);
+        p.text(renaming ? "Nome do mundo" : "Escreva na placa", W / 2, 70 * s, 34 * s, TEXT, 1);
         float bw = 620 * s, bx = (W - bw) / 2;
         p.rect(bx, 96 * s, bw, 64 * s, 0xFFB08850);
         p.rectStroke(bx, 96 * s, bw, 64 * s, 3 * s, 0xFF5A3E1E);
@@ -1893,6 +2297,7 @@ public final class Ui {
             case Blocks.TALL_GRASS: case Blocks.FLOWER_RED: case Blocks.FLOWER_YELLOW: case Blocks.FLOWER_BLUE:
             case Blocks.DAISY: return 0xFF5DA03A;
             case Blocks.FARMLAND: case Blocks.WHEAT: case Blocks.CARROTS: return 0xFF8A6A30;
+            case Blocks.SEAGRASS: case Blocks.KELP: case Blocks.ANEMONE: return 0xFF3A6FD8;
             default: return Blocks.isWool(b) ? 0xFFD0D0D0 : 0xFF888890;
         }
     }
@@ -1939,7 +2344,7 @@ public final class Ui {
         }
         // efeitos de pocao ativos
         {
-            float ey = 120 * s;
+            float ey = (tipShown ? 158 : 120) * s;
             float[] tm = {g.p.nightVision, g.p.jumpBoost, g.p.speedBoost, g.p.strength, g.p.waterBreath, g.p.fireResist};
             String[] nm = {"Visão noturna", "Salto", "Velocidade", "Força", "Respirar na água", "Resistência ao fogo"};
             int[] col = {0xFF8090FF, 0xFF70E070, 0xFF90D8FF, 0xFFFF8060, 0xFF60D0E0, 0xFFFFB040};
@@ -1999,6 +2404,14 @@ public final class Ui {
                 int ddx = Math.max(0, Math.min(20, (int) Math.round((g.p.deathX - px) / 2.0) + 10));
                 int ddz = Math.max(0, Math.min(20, (int) Math.round((g.p.deathZ - pz) / 2.0) + 10));
                 p.text("✕", mx + (ddx + 0.5f) * cs, my + (ddz + 0.5f) * cs + 8 * s, 24 * s, 0xFFFF4040, 1);
+            }
+            for (int i = 0; i < g.marks.size(); i++) {
+                Game.Mark m = g.marks.get(i);
+                if (!m.show || !g.markHere(m)) continue;
+                int ix = Math.max(0, Math.min(20, (int) Math.round((m.x - px) / 2.0) + 10));
+                int iz = Math.max(0, Math.min(20, (int) Math.round((m.z - pz) / 2.0) + 10));
+                p.rect(mx + ix * cs - s, my + iz * cs - s, cs + 2 * s, cs + 2 * s, 0xFF101010);
+                p.rect(mx + ix * cs, my + iz * cs, cs, cs, Game.markColor(m));
             }
             p.text("N", mx + size / 2, my - 8 * s, 16 * s, TEXT, 1);
         }
@@ -2140,6 +2553,7 @@ public final class Ui {
     private boolean dDownAll;
 
     public void tick(float dt) {
+        seasonTick();
         if (state == PLAY && dDown && game != null && !dDownAll && !coop()) {
             dDownT += dt;
             if (dDownT > 0.6f) {
@@ -2172,11 +2586,17 @@ public final class Ui {
         }
         if (state == PLAY && game != null) {
             buildControls();
+            if (photo) {
+                ctl.primary = ctl.useHold = false;
+                ctl.secondaryPresses = 0;
+            }
             game.update(dt, ctl);
+            if (game.dead) photo = false;
             if (game.dead) {
                 if (game.deathTime >= DEATH_ANIM) go(DEAD); // primeiro tomba de lado, depois a tela
             } else handleOpenUi();
         }
+        rumbleTick();
         if (state == CONTAINER && game != null) {
             game.background(dt); // a fornalha continua queimando com a tela aberta
             if (game.openContainer == null) go(PLAY);
@@ -2188,6 +2608,7 @@ public final class Ui {
             audio.night = game != null && game.isNight();
             if (game != null) {
                 audio.echo = game.caveEcho();
+                audio.place = game.musicPlace();
                 for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
                 audio.echo = 0; // sons de menu nao ecoam
             }
@@ -2225,6 +2646,7 @@ public final class Ui {
                     if ((state == PLAY && game.deathTime >= DEATH_ANIM) || state == INV || state == CONTAINER) go(DEAD);
                 } else if (state == PLAY) handleOpenUi();
                 if (state == CONTAINER && game.openContainer == null) go(PLAY);
+                rumbleTick();
             }
             bindPlayer(0);
         }
@@ -2235,6 +2657,7 @@ public final class Ui {
             audio.night = game.isNight();
             audio.raining = game.rainLevel > 0.5f && game.biomeHere() != WorldGen.DESERT && !game.inAbyss();
             audio.echo = game.caveEcho();
+            audio.place = game.musicPlace();
             for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
             audio.echo = 0; // sons de menu nao ecoam
         }
@@ -2307,7 +2730,9 @@ public final class Ui {
             renderer.fovY = 70;
         } else {
             renderer.fovY = 70;
+            renderer.photo = photo && state == PLAY;
             renderer.frame(game, w, h, loading());
+            renderer.photo = false;
         }
     }
 
@@ -2411,14 +2836,15 @@ public final class Ui {
 
     private void drawView(Painter p) {
         float s = p.height() / 720f;
-        if (game != null && state != LOADING) drawHud(p, s * HUD_SCALE[hudIdx]);
+        if (game != null && state != LOADING && !(photo && state == PLAY)) drawHud(p, s * HUD_SCALE[hudIdx]);
         switch (state) {
             case MAIN: drawTitle(p, s); drawMenu(p, s, null, items(), p.height() * 0.52f); drawError(p, s); break;
             case MODE: drawTitle(p, s); drawMenu(p, s, twoPlayers ? "2 jogadores: escolha o modo" : "Escolha o modo", items(), p.height() * 0.45f); break;
             case CHAR: drawChar(p, s); break;
-            case WORLD: drawTitle(p, s); drawMenu(p, s, worldMode == Game.CREATIVE ? "Modo Criativo"
-                    : (worldMode == Game.SURVIVAL ? "Modo Sobrevivência" : "Modo Parkour"), items(), p.height() * 0.52f); break;
-            case CONFIRM: drawTitle(p, s); drawMenu(p, s, "Apagar o mundo salvo?", items(), p.height() * 0.52f); break;
+            case WORLD: drawTitle(p, s); drawMenu(p, s, (worldMode == Game.CREATIVE ? "Modo Criativo" : "Modo Sobrevivência") + ": escolha o mundo", items(), p.height() * 0.42f); break;
+            case WACT: drawTitle(p, s); drawMenu(p, s, slotLabel[worldSlot], items(), p.height() * 0.42f); break;
+            case COPIES: drawTitle(p, s); drawMenu(p, s, "Voltar o mundo para qual cópia?", items(), p.height() * 0.45f); break;
+            case CONFIRM: drawTitle(p, s); drawMenu(p, s, confirmKind == 0 ? "Apagar o mundo e as cópias dele?" : "Trocar o mundo atual pela cópia?", items(), p.height() * 0.52f); break;
             case LOADING: drawLoading(p, s); break;
             case PAUSE: dim(p); drawMenu(p, s, pauseTitle(), items(), p.height() * 0.06f); break;
             case OPTS: dim(p); drawMenu(p, s, "Opções", items(), p.height() * 0.04f); break;
@@ -2431,7 +2857,7 @@ public final class Ui {
             case REMAP: drawRemap(p, s); break;
             case CONTAINER: dim(p); drawContainer(p, s); break;
         }
-        if (touchMode && state == PLAY && game != null) drawTouch(p, s);
+        if (touchMode && state == PLAY && game != null && !photo) drawTouch(p, s);
         if (state == HELP || state == REMAP) hit(0, 0, p.width(), p.height(), H_PANEL, 0);
         if (toastTime > 0 && toast.length() > 0 && (state == PLAY || state == INV || state == CONTAINER || state == LIST))
             banner(p, s, toast, state == PLAY ? p.height() * 0.22f : p.height() * 0.95f);
@@ -2568,7 +2994,7 @@ public final class Ui {
     private void drawHud(Painter p, float s) {
         Game g = game;
         int W = p.width(), H = p.height();
-        if (g.headInWater()) p.rect(0, 0, W, H, 0x55204A90);
+        if (g.headInWater()) p.rect(0, 0, W, H, 0x2E2868B0);
         if (g.hurtFlash > 0) p.rect(0, 0, W, H, ((int) (g.hurtFlash / 0.35f * 110) << 24) | 0xC00000);
         if (state != PLAY) {
             // so a barra rapida aparece atras dos menus
@@ -2584,6 +3010,7 @@ public final class Ui {
         p.rect(cx - 1 * s, cy - 11 * s, 2 * s, 22 * s, cc);
         if (remoteAim && state == PLAY) p.rectStroke(cx - 22 * s, cy - 22 * s, 44 * s, 44 * s, 2 * s, ACCENT);
 
+        drawHud37(p, s);
         drawHud26(p, s);
 
         if (g.breakProgress > 0) {

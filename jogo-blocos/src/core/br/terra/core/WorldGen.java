@@ -284,6 +284,8 @@ public final class WorldGen {
                 else if (r < 0.016) c.set(lx, h + 1, lz, Blocks.FLOWER_BLUE);
                 else if (r < 0.09) c.set(lx, h + 1, lz, Blocks.TALL_GRASS);
             }
+        seabed(c, hm);
+        wreck(c, hm);
         ruin(c, hm);
         temple(c, hm);
         igloo(c, hm);
@@ -441,6 +443,66 @@ public final class WorldGen {
     }
 
     /** Templo do deserto: piramide de arenito com bau de tesouro. */
+    /** 3.7: algas, corais e anemonas no fundo do mar e dos lagos fundos. */
+    private void seabed(Chunk c, int[] hm) {
+        int x0 = c.cx * 16, z0 = c.cz * 16;
+        for (int lz = 0; lz < 16; lz++)
+            for (int lx = 0; lx < 16; lx++) {
+                int h = hm[(lz + 2) * 20 + lx + 2], depth = SEA - h;
+                if (depth < 2 || c.get(lx, h + 1, lz) != Blocks.WATER || !Blocks.OPAQUE[c.get(lx, h, lz)]) continue;
+                int wx = x0 + lx, wz = z0 + lz;
+                int bi = biome(wx, wz);
+                double r = Noise.hash2(seed ^ 0x5EA6L, wx, wz);
+                double reef = n2.fbm(wx * 0.05 + 300, wz * 0.05 - 300, 2);
+                if (bi == SNOWY || bi == SWAMP) {
+                    if (r < 0.05) c.set(lx, h + 1, lz, Blocks.SEAGRASS);
+                    continue;
+                }
+                if (depth >= 3 && reef > 0.12) {
+                    // recife: manchas coloridas
+                    int col = (int) (Noise.hash2(seed ^ 0xC0A1L, wx >> 2, wz >> 2) * 3);
+                    if (r < 0.16) {
+                        c.set(lx, h + 1, lz, Blocks.CORAL_BLOCK + col);
+                        if (depth >= 4 && r < 0.10) c.set(lx, h + 2, lz, Blocks.CORAL + col);
+                    } else if (r < 0.34) c.set(lx, h + 1, lz, Blocks.CORAL + (int) (r * 1000) % 3);
+                    else if (r < 0.37) c.set(lx, h + 1, lz, Blocks.ANEMONE);
+                    else if (r < 0.46) c.set(lx, h + 1, lz, Blocks.SEAGRASS);
+                } else if (depth >= 4 && reef < -0.08 && r < 0.13) {
+                    int k = 2 + (int) (Noise.hash2(seed ^ 0x4E1FL, wx, wz) * (depth - 2));
+                    for (int y = 1; y <= Math.min(k, depth - 1); y++) c.set(lx, h + y, lz, Blocks.KELP);
+                } else if (r < 0.14) c.set(lx, h + 1, lz, Blocks.SEAGRASS);
+                else if (r > 0.995) c.set(lx, h + 1, lz, Blocks.ANEMONE);
+            }
+    }
+
+    public boolean hasWreck(int cx, int cz) {
+        if (parkour != null || isAbyss(cx * 16) || Noise.hash2(seed ^ 0x3A71L, cx, cz) >= 0.10) return false;
+        int x = cx * 16 + 8, z = cz * 16 + 8;
+        return height(x, z) <= SEA - 5 && height(x - 5, z) <= SEA - 4 && height(x + 5, z) <= SEA - 4 && biome(x, z) != SNOWY;
+    }
+
+    /** Navio naufragado: casco de tabuas gastas no fundo, mastro quebrado e bau. */
+    private void wreck(Chunk c, int[] hm) {
+        if (!hasWreck(c.cx, c.cz)) return;
+        long hs = seed ^ (c.cx * 7919L + c.cz * 104729L);
+        int base = hm[(8 + 2) * 20 + 8 + 2];
+        for (int lx = 1; lx <= 14; lx++) {
+            int half = lx <= 2 || lx >= 13 ? 1 : lx <= 4 || lx >= 12 ? 2 : 3;
+            for (int lz = 8 - half; lz <= 8 + half; lz++) {
+                boolean side = lz == 8 - half || lz == 8 + half || lx == 1 || lx == 14;
+                for (int y = base + 1; y <= SEA; y++) c.set(lx, y, lz, Blocks.WATER);
+                c.set(lx, base, lz, Blocks.PLANKS);
+                int wall = lx <= 3 || lx >= 12 ? 3 : 2;
+                if (side) for (int y = 1; y <= wall && base + y < SEA; y++)
+                    if (Noise.hash3(hs, lx, y, lz) > (y == 1 ? 0.08 : 0.3)) c.set(lx, base + y, lz, Blocks.PLANKS);
+            }
+        }
+        for (int y = 1; y <= Math.min(5, SEA - 1 - base); y++) c.set(7, base + y, 8, Blocks.LOG);
+        c.set(11, base + 1, 8, Blocks.CHEST, LOOT_META);
+        c.set(10, base + 1, 7, Blocks.ANEMONE);
+        c.set(4, base + 1, 9, Blocks.SEAGRASS);
+    }
+
     public boolean hasTemple(int cx, int cz) {
         if (parkour != null || hasRuin(cx, cz)) return false;
         if (Noise.hash2(seed ^ 0x7E3BL, cx, cz) >= 0.05) return false;

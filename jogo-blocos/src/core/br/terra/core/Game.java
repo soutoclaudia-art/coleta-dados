@@ -296,6 +296,9 @@ public final class Game {
         return i == cur ? dead : ps[i].dead;
     }
 
+    /** Morto ou caido esperando ajuda. */
+    public boolean playerOut(int i) { return playerDead(i) || ps[i].e.downT > 0; }
+
     private boolean playerSleeping(int i) {
         return i == cur ? sleeping : ps[i].sleeping;
     }
@@ -305,9 +308,9 @@ public final class Game {
         int best = 0;
         double bd = Double.MAX_VALUE;
         boolean anyAlive = false;
-        for (int i = 0; i < players; i++) if (!playerDead(i)) anyAlive = true;
+        for (int i = 0; i < players; i++) if (!playerOut(i)) anyAlive = true;
         for (int i = 0; i < players; i++) {
-            if (anyAlive && playerDead(i)) continue;
+            if (anyAlive && playerOut(i)) continue;
             Entity e = ps[i].e;
             double d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y) + (e.z - z) * (e.z - z);
             if (d < bd) {
@@ -392,6 +395,9 @@ public final class Game {
     private int echoScan;
 
     /** Quanto eco tem o lugar: fundo, coberto de pedra (cavernas). Recalcula a cada poucos quadros. */
+    /** 3.7: o arquivo do mundo existe mas nao abriu inteiro (a interface tenta a copia de seguranca). */
+    public boolean damaged;
+
     public float caveEcho() {
         if (++echoScan % 10 != 0) return echoK;
         int x = (int) Math.floor(p.x), z = (int) Math.floor(p.z), y = (int) Math.floor(eyeY());
@@ -435,6 +441,7 @@ public final class Game {
                 loaded = true;
             } catch (IOException e) {
                 loaded = false;
+                damaged = true;
             }
         }
         if (!loaded) {
@@ -443,12 +450,25 @@ public final class Game {
         }
         seed = s;
         world = new World(seed, parkour ? null : dir, parkour);
+        if (dir != null && !parkour && !fresh) {
+            java.util.ArrayList<File> fb = new java.util.ArrayList<File>();
+            String nw = Saves.newest(dir);
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < 2; i++) {
+                    String k = Saves.COPIES[i];
+                    long[] h = Saves.header(Saves.copy(dir, k));
+                    if (h != null && h[0] == seed && k.equals(nw) == (pass == 0)) fb.add(new File(Saves.copy(dir, k), "chunks"));
+                }
+            world.fallback = fb.toArray(new File[0]);
+        }
         if (loaded) {
             try {
                 load(f);
                 loadEntities();
+                loadMarks();
             } catch (IOException e) {
                 loaded = false;
+                damaged = true;
             }
         }
         if (parkour) {
@@ -524,7 +544,7 @@ public final class Game {
     }
 
     public boolean headInWater() {
-        return world.get((int) Math.floor(p.x), (int) Math.floor(eyeY()), (int) Math.floor(p.z)) == Blocks.WATER;
+        return Blocks.wet(world.get((int) Math.floor(p.x), (int) Math.floor(eyeY()), (int) Math.floor(p.z)));
     }
 
     public void say(String m) {
@@ -633,6 +653,11 @@ public final class Game {
             return;
         }
         if (sleepFade > 0) sleepFade = Math.max(0, sleepFade - dt * 1.5f);
+        helping[cur] = canRevive() && (c.down || c.useHold);
+        if (canRevive()) c.secondaryPresses = 0; // o botao de usar levanta o amigo, nao coloca bloco
+        float fk = p.gliding ? 1.5f : p.sprinting ? 1f : flying && (c.moveF > 0.5f) ? 0.5f : 0f;
+        p.fovK += (fk - p.fovK) * Math.min(1, dt * 6);
+        if (p.gliding) unlock(ACH_GLIDE);
 
         // olhar
         p.yaw -= c.lookX * 2.6f * dt;
@@ -646,6 +671,10 @@ public final class Game {
         if (p.yaw > Math.PI * 2) p.yaw -= Math.PI * 2;
         if (p.yaw < 0) p.yaw += Math.PI * 2;
 
+        if (p.downT > 0) {
+            downTick(dt, c);
+            return;
+        }
         blocking = !dead && c.useHold && (selectedItem() == Items.SHIELD || offhandGuard());
         achTick(dt);
 
@@ -783,7 +812,7 @@ public final class Game {
             fallStartY = p.y;
         } else if (p.inWater) {
             p.vy -= 6 * dt;
-            boolean submerged = world.get((int) Math.floor(p.x), (int) Math.floor(p.y + 1.2), (int) Math.floor(p.z)) == Blocks.WATER;
+            boolean submerged = Blocks.wet(world.get((int) Math.floor(p.x), (int) Math.floor(p.y + 1.2), (int) Math.floor(p.z)));
             if (jump || submerged) p.vy += (jump ? 16 : 10) * dt;
             if (p.vy < -2.5) p.vy = -2.5;
             if (p.vy > 3.5) p.vy = 3.5;
@@ -1002,7 +1031,9 @@ public final class Game {
                     swingT = 0;
                     hitsDone++;
                     if (hitsDone >= need) {
+                        beginEdit();
                         breakBlock(!creative);
+                        endEdit();
                         breakProgress = 0;
                         hitsDone = 0;
                     } else {
@@ -1217,9 +1248,9 @@ public final class Game {
         // 3.5: quebrar a moldura apaga o veu do portal
         if (b == Blocks.RUNESTONE) for (int[] d : D6) clearPortal(x + d[0], y + d[1], z + d[2]);
         // agua vizinha (acima ou ao lado) ocupa o buraco
-        if (world.get(x, y + 1, z) == Blocks.WATER || world.get(x + 1, y, z) == Blocks.WATER
-                || world.get(x - 1, y, z) == Blocks.WATER || world.get(x, y, z + 1) == Blocks.WATER
-                || world.get(x, y, z - 1) == Blocks.WATER)
+        if (Blocks.wet(world.get(x, y + 1, z)) || Blocks.wet(world.get(x + 1, y, z))
+                || Blocks.wet(world.get(x - 1, y, z)) || Blocks.wet(world.get(x, y, z + 1))
+                || Blocks.wet(world.get(x, y, z - 1)))
             world.set(x, y, z, Blocks.WATER);
         neighborsChanged(x, y, z, drops);
         if (Blocks.isRail(b)) refreshRailsAround(x, y, z);
@@ -1257,6 +1288,222 @@ public final class Game {
         }
     }
 
+    // ---------------------------------------------------------------- 3.7: ferramentas do Criativo
+    private final java.util.ArrayList<java.util.ArrayList<int[]>> undoStack = new java.util.ArrayList<java.util.ArrayList<int[]>>();
+    public int[] selA, selB;
+    public static final int FILL_MAX = 20000;
+
+    private void beginEdit() { if (creative) world.undo = new java.util.ArrayList<int[]>(); }
+
+    private void endEdit() {
+        java.util.ArrayList<int[]> u = world.undo;
+        world.undo = null;
+        if (u == null || u.isEmpty()) return;
+        undoStack.add(u);
+        if (undoStack.size() > 20) undoStack.remove(0);
+    }
+
+    public int undoCount() { return undoStack.size(); }
+
+    /** Desfaz a ultima acao; devolve quantos blocos voltaram. */
+    public int undoLast() {
+        if (undoStack.isEmpty()) return 0;
+        java.util.ArrayList<int[]> u = undoStack.remove(undoStack.size() - 1);
+        for (int i = u.size() - 1; i >= 0; i--) {
+            int[] e = u.get(i);
+            int now = world.get(e[0], e[1], e[2]);
+            long k = key(e[0], e[1], e[2]);
+            if (Blocks.isMech(now)) mechs.remove(k);
+            containers.remove(k);
+            world.set(e[0], e[1], e[2], e[3], e[4]);
+            if (Blocks.isMech(e[3])) mechs.add(k);
+            if (e[3] == Blocks.SAPLING || e[3] == Blocks.WHEAT || e[3] == Blocks.CARROTS || e[3] == Blocks.MELON_STEM) crops.add(k);
+        }
+        sfx(Audio.PLACE);
+        return u.size();
+    }
+
+    /** Marca um canto da area no bloco mirado (ou no pe do jogador). */
+    public void setCorner(boolean first) {
+        int[] c = hasHit ? new int[]{hit.x, hit.y, hit.z}
+                : new int[]{(int) Math.floor(p.x), (int) Math.floor(p.y), (int) Math.floor(p.z)};
+        if (first) selA = c;
+        else selB = c;
+    }
+
+    public int selVolume() {
+        if (selA == null || selB == null) return 0;
+        long v = 1;
+        for (int i = 0; i < 3; i++) v *= Math.abs(selA[i] - selB[i]) + 1;
+        return (int) Math.min(Integer.MAX_VALUE, v);
+    }
+
+    public static boolean fillable(int b) {
+        return b == Blocks.AIR || (Items.isBlock(b) && Items.placeable(b) && Blocks.SHAPE[b] == Blocks.S_CUBE && !Blocks.usable(b)
+                && !Blocks.isMech(b) && b != Blocks.SPAWNER && b != Blocks.CHECKPOINT && b != Blocks.GOAL && b != Blocks.BEDROCK);
+    }
+
+    /** Preenche a area marcada (so as quatro paredes, se pedido). Devolve null ou o motivo da recusa. */
+    public String fillArea(int b, boolean walls) {
+        if (!creative) return "Só no modo Criativo";
+        if (selA == null || selB == null) return "Marque os dois cantos primeiro";
+        if (!fillable(b)) return "Segure um bloco inteiro na mão";
+        if (selVolume() > FILL_MAX) return "Área grande demais (máximo " + FILL_MAX + " blocos)";
+        int x0 = Math.min(selA[0], selB[0]), x1 = Math.max(selA[0], selB[0]);
+        int y0 = Math.max(1, Math.min(selA[1], selB[1])), y1 = Math.min(Chunk.H - 1, Math.max(selA[1], selB[1]));
+        int z0 = Math.min(selA[2], selB[2]), z1 = Math.max(selA[2], selB[2]);
+        for (int cz = z0 >> 4; cz <= z1 >> 4; cz++)
+            for (int cx = x0 >> 4; cx <= x1 >> 4; cx++)
+                if (world.chunk(cx, cz) == null) return "Chegue mais perto: parte da área não está carregada";
+        beginEdit();
+        filled = 0;
+        for (int y = y0; y <= y1; y++)
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++) {
+                    if (walls && x != x0 && x != x1 && z != z0 && z != z1) continue;
+                    int now = world.get(x, y, z);
+                    long k = key(x, y, z);
+                    // baus, placas e a rocha-mae ficam como estao; ninguem fica preso dentro da parede
+                    if (now == b || now == Blocks.BEDROCK || now == Blocks.SIGN || now == Blocks.CHEST || containers.containsKey(k)) continue;
+                    if (b != Blocks.AIR && Blocks.SOLID[b] && blockedAny(x, y, z)) continue;
+                    if (Blocks.isMech(now)) mechs.remove(k);
+                    crops.remove(k);
+                    world.set(x, y, z, b);
+                    filled++;
+                }
+        endEdit();
+        sfx(b == Blocks.AIR ? Audio.BREAK : Audio.PLACE);
+        return null;
+    }
+
+    public int filled;
+
+    private boolean blockedAny(int x, int y, int z) {
+        for (int i = 0; i < players; i++) if (ps[i].e.intersectsBlock(x, y, z)) return true;
+        return false;
+    }
+
+    /** Criativo: poe na mao o bloco mirado. */
+    public void pickBlock() {
+        if (!creative) return;
+        int b = hasHit ? hit.block : 0;
+        if (b == 0 || !Items.placeable(b)) {
+            say("Mire num bloco para copiar");
+            return;
+        }
+        for (int i = 0; i < 9; i++)
+            if (inv.id[i] == b) {
+                selectSlot(i);
+                sfx(Audio.PICKUP);
+                return;
+            }
+        int to = selected;
+        for (int i = 8; i >= 0; i--) if (inv.id[i] == 0) to = i;
+        inv.clearSlot(to);
+        inv.id[to] = b;
+        inv.count[to] = Items.maxStack(b);
+        selectSlot(to);
+        sfx(Audio.PICKUP);
+    }
+
+    // ---------------------------------------------------------------- 3.7: lugares marcados
+    public static final class Mark {
+        public String name;
+        public int x, y, z;
+        public boolean show = true;
+    }
+
+    public final java.util.ArrayList<Mark> marks = new java.util.ArrayList<Mark>();
+    public static final int MAX_MARKS = 12;
+    public static final String[] MARK_NAMES = {"Casa", "Mina", "Vila", "Fazenda", "Portal", "Tesouro", "Caverna", "Naufrágio", "Construção", "Perigo"};
+    private static final int[] MARK_COL = {0xFFFFD84A, 0xFFB0B8C8, 0xFFE0904A, 0xFF7CD848, 0xFFD070F0, 0xFFFFA020, 0xFF9080FF, 0xFF50C8F0, 0xFFF070A0, 0xFFFF5040};
+
+    public static int markColor(Mark m) {
+        for (int i = 0; i < MARK_NAMES.length; i++) if (m.name.startsWith(MARK_NAMES[i])) return MARK_COL[i];
+        return 0xFFFFFFFF;
+    }
+
+    public boolean addMark(String name) {
+        if (marks.size() >= MAX_MARKS) return false;
+        int n = 1;
+        for (Mark m : marks) if (m.name.startsWith(name)) n++;
+        Mark m = new Mark();
+        m.name = n == 1 ? name : name + " " + n;
+        for (Mark o : marks) if (o.name.equals(m.name)) m.name = name + " " + (++n);
+        m.x = (int) Math.floor(p.x);
+        m.y = (int) Math.floor(p.y);
+        m.z = (int) Math.floor(p.z);
+        marks.add(m);
+        saveMarks();
+        return true;
+    }
+
+    /** O lugar fica na mesma dimensao em que o jogador esta. */
+    public boolean markHere(Mark m) { return WorldGen.isAbyss(m.x) == inAbyss(); }
+
+    public void saveMarks() {
+        if (dir == null || parkour) return;
+        File f = new File(dir, "lugares.dat"), tmp = new File(dir, "lugares.dat.tmp");
+        if (marks.isEmpty() && !f.exists()) return;
+        DataOutputStream out = null;
+        try {
+            out = new DataOutputStream(new FileOutputStream(tmp));
+            out.writeInt(1);
+            out.writeInt(marks.size());
+            for (Mark m : marks) {
+                out.writeUTF(m.name);
+                out.writeInt(m.x);
+                out.writeInt(m.y);
+                out.writeInt(m.z);
+                out.writeBoolean(m.show);
+            }
+            out.close();
+            out = null;
+            replace(tmp, f);
+        } catch (IOException e) {
+            // os lugares antigos continuam no arquivo
+        } finally {
+            if (out != null) try { out.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    private void loadMarks() {
+        File f = new File(dir, "lugares.dat");
+        if (!f.exists()) return;
+        DataInputStream in = null;
+        try {
+            in = new DataInputStream(new FileInputStream(f));
+            in.readInt();
+            int n = Math.min(MAX_MARKS, in.readInt());
+            for (int i = 0; i < n; i++) {
+                Mark m = new Mark();
+                m.name = in.readUTF();
+                m.x = in.readInt();
+                m.y = in.readInt();
+                m.z = in.readInt();
+                m.show = in.readBoolean();
+                marks.add(m);
+            }
+        } catch (IOException e) {
+            // so perde os lugares marcados
+        } finally {
+            if (in != null) try { in.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    /** 0 primavera, 1 verao, 2 outono, 3 inverno; muda a cada 5 dias. */
+    public int season() { return ((day() - 1) / SEASON_DAYS) % 4; }
+
+    public static final int SEASON_DAYS = 5;
+    public static final String[] SEASON_NAME = {"Primavera", "Verão", "Outono", "Inverno"};
+
+    /** Lugar para a musica: 0 normal, 1 caverna, 2 neve, 3 Abismo. */
+    public int musicPlace() {
+        if (inAbyss()) return 3;
+        if (echoK > 0.3f) return 1;
+        return biomeHere() == WorldGen.SNOWY ? 2 : 0;
+    }
+
     private void breakBlock(boolean survival) {
         int b = hit.block;
         if (survival && Blocks.HARD[b] < 0) return;
@@ -1268,6 +1515,7 @@ public final class Game {
             say(need >= 3 ? "Precisa de picareta de ferro" : (need >= 2 ? "Precisa de picareta de pedra" : "Precisa de picareta"));
         }
         sfx(Audio.breakFor(b));
+        p.rumble = Math.max(p.rumble, 28);
         burst(b, hit.x, hit.y, hit.z);
         fortune = Items.isTool(held) ? inv.ench(selected, 1) : 0;
         if (Items.toolType(held) == Blocks.TOOL_SWORD) fortune = 0;
@@ -1363,7 +1611,7 @@ public final class Game {
                     q.vy = (float) Math.sin(q.phase * 1.6f) * 0.25f;
                 } else {                    // bolha: sobe ate a superficie
                     q.vx = (float) Math.sin(q.phase * 5) * 0.15f;
-                    if (world.get((int) Math.floor(q.x), (int) Math.floor(q.y + 0.1), (int) Math.floor(q.z)) != Blocks.WATER) q.life = 0;
+                    if (!Blocks.wet(world.get((int) Math.floor(q.x), (int) Math.floor(q.y + 0.1), (int) Math.floor(q.z)))) q.life = 0;
                 }
                 q.y += q.vy * dt;
             } else if (q.smoke) {
@@ -1566,7 +1814,7 @@ public final class Game {
         if (!hasHit) return;
         if (held == Items.HOE) {
             if ((Blocks.grassy(hit.block) || hit.block == Blocks.DIRT) && Blocks.replaceable(world.get(hit.x, hit.y + 1, hit.z))
-                    && world.get(hit.x, hit.y + 1, hit.z) != Blocks.WATER) {
+                    && !Blocks.wet(world.get(hit.x, hit.y + 1, hit.z))) {
                 if (world.get(hit.x, hit.y + 1, hit.z) == Blocks.TALL_GRASS) world.set(hit.x, hit.y + 1, hit.z, Blocks.AIR);
                 world.set(hit.x, hit.y, hit.z, Blocks.FARMLAND);
                 sfx(Audio.STEP_SOFT);
@@ -1584,7 +1832,9 @@ public final class Game {
             return;
         }
         if (!Items.placeable(held)) return;
+        beginEdit();
         place(held);
+        endEdit();
     }
 
     // ---------------------------------------------------------------- 2.6: itens especiais
@@ -1692,7 +1942,7 @@ public final class Game {
                 return true;
             }
             int y = l[1];
-            while (y + 1 < Chunk.H && world.get(l[0], y + 1, l[2]) == Blocks.WATER) y++;
+            while (y + 1 < Chunk.H && Blocks.wet(world.get(l[0], y + 1, l[2]))) y++;
             Mob b = new Mob(Mob.BOAT, l[0] + 0.5, y + 0.6, l[2] + 0.5);
             b.yaw = p.yaw;
             mobs.add(b);
@@ -2094,7 +2344,13 @@ public final class Game {
                 }
                 break;
             case Blocks.S_CROSS:
-                if (held == Blocks.GLOW_SHROOM ? !Blocks.OPAQUE[below]
+                if (Blocks.seaPlant(held)) {
+                    if (world.get(x, y, z) != Blocks.WATER) {
+                        say("Essa planta só vive embaixo d'água");
+                        return;
+                    }
+                    if (!Blocks.OPAQUE[below] && !(held == Blocks.KELP && below == Blocks.KELP)) return;
+                } else if (held == Blocks.GLOW_SHROOM ? !Blocks.OPAQUE[below]
                         : !Blocks.grassy(below) && below != Blocks.DIRT && below != Blocks.FARMLAND) return;
                 break;
             case Blocks.S_SIGN:
@@ -2188,6 +2444,7 @@ public final class Game {
                 if (held == Blocks.PISTON) meta = pitch < -0.75f ? 0 : (pitch > 0.75f ? 1 : Mesher.FRONT_FACE[f]);
         }
         world.set(x, y, z, held, meta);
+        if (held == Blocks.PAINTING || held == Blocks.ITEM_FRAME || held == Blocks.ARMOR_STAND) unlock(ACH_DECOR);
         if (Blocks.isMech(held)) mechs.add(key(x, y, z));
         if (held == Blocks.FURNACE || held == Blocks.CHEST || held == Blocks.ITEM_FRAME || held == Blocks.ARMOR_STAND)
             containers.put(key(x, y, z), new Container(held, x, y, z));
@@ -2375,7 +2632,9 @@ public final class Game {
                 if (b == Blocks.CHEST && (cm & WorldGen.LOOT_META) != 0) {
                     world.setMeta(hit.x, hit.y, hit.z, cm & ~WorldGen.LOOT_META);
                     fillLoot(ct);
-                    say("Tesouro da ruína!");
+                    boolean sea = Blocks.wet(world.get(hit.x, hit.y + 1, hit.z));
+                    if (sea) unlock(ACH_SEA);
+                    say(sea ? "Tesouro do naufrágio!" : "Tesouro da ruína!");
                 }
                 openContainer = ct;
                 openUi = b == Blocks.CHEST ? UI_CHEST : UI_FURNACE;
@@ -2608,6 +2867,7 @@ public final class Game {
                             // brasa e neve nao combinam
                             float d = a.kind == 1 && (mob.type == Mob.IMP || mob.type == Mob.GOLEM) ? 4 : mob.hostile() ? 1 : 0;
                             attack(mob, d, mob.type == Mob.BOSS ? 0.1f : 1.3f);
+                            if (a.kind == 1) unlock(ACH_SNOW);
                             ballBurst(a);
                         } else attack(mob, Math.max(2, (float) (sp / 32 * 6)) + a.bonus, mob.type == Mob.BOSS ? 0.1f : 0.6f + a.push);
                         sfx(Audio.ARROW_HIT);
@@ -3195,9 +3455,9 @@ public final class Game {
         for (double t = 1; t <= 12; t += 0.25) {
             int bx = (int) Math.floor(ox + dx * t), by = (int) Math.floor(oy + dy * t), bz = (int) Math.floor(oz + dz * t);
             int b = world.get(bx, by, bz);
-            if (b == Blocks.WATER) {
+            if (Blocks.wet(b)) {
                 int sy = by;
-                while (world.get(bx, sy + 1, bz) == Blocks.WATER && sy < Chunk.H - 2) sy++;
+                while (Blocks.wet(world.get(bx, sy + 1, bz)) && sy < Chunk.H - 2) sy++;
                 p.fishing = true;
                 p.bobX = bx + 0.5;
                 p.bobY = sy + 0.85;
@@ -3863,7 +4123,7 @@ public final class Game {
                         if (d > power - rnd.nextFloat() * 0.6f) continue;
                         int bx = cx + dx, by = cy + dy, bz = cz + dz;
                         int b = world.get(bx, by, bz);
-                        if (b == Blocks.AIR || b == Blocks.WATER || b == Blocks.CHEST || b == Blocks.FURNACE
+                        if (b == Blocks.AIR || Blocks.wet(b) || b == Blocks.CHEST || b == Blocks.FURNACE
                                 || Blocks.HARD[b] < 0 || by <= 0) continue;
                         int meta = world.meta(bx, by, bz);
                         world.set(bx, by, bz, Blocks.AIR);
@@ -3891,6 +4151,7 @@ public final class Game {
             bind(i);
             double dx = p.x - x, dy = p.y + 0.9 - y, dz = p.z - z;
             double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d < reach * 3) p.rumble = Math.max(p.rumble, (int) (380 * (1 - d / (reach * 3))) + 60);
             if (d < reach && !dead) {
                 mobDamage((float) ((1 - d / reach) * 15));
                 kx = dx / (d + 0.1) * 9;
@@ -3956,23 +4217,89 @@ public final class Game {
 
     public void damage(float d) {
         if (creative || parkour || dead || invuln > 0 || d <= 0) return;
+        if (p.downT > 0 && p.y > -15) return;
         if (difficulty == 0) d *= 0.5f;
         else if (difficulty == 2) d *= 1.5f;
         p.health -= d;
         sfx(Audio.HURT);
         invuln = 0.5f;
         hurtFlash = 0.35f;
+        p.rumble = Math.max(p.rumble, (int) Math.min(400, 90 + d * 35));
         if (p.health <= 0) {
-            p.health = 0;
-            dead = true;
-            p.deathMark = !inAbyss();
-            p.deathX = p.x;
-            p.deathZ = p.z;
-            p.gliding = false;
-            deathTime = 0;
-            closeUi();
+            // em dupla: cai e espera o amigo levantar, se ele estiver de pe
+            if (players > 1 && !playerOut(1 - cur) && p.downT <= 0 && p.y > -15) {
+                p.health = 1;
+                p.downT = DOWN_TIME;
+                p.reviveT = 0;
+                p.sprinting = p.gliding = false;
+                sleeping = false;
+                closeUi();
+                return;
+            }
+            die();
         }
     }
+
+    /** 3.7: tempo caido antes de morrer e tempo que o amigo precisa segurar para levantar. */
+    public static final float DOWN_TIME = 20, REVIVE_TIME = 3;
+    private final boolean[] helping = new boolean[2];
+
+    private void die() {
+        p.health = 0;
+        p.downT = 0;
+        dead = true;
+        p.deathMark = !inAbyss();
+        p.deathX = p.x;
+        p.deathZ = p.z;
+        p.gliding = false;
+        deathTime = 0;
+        closeUi();
+    }
+
+    /** Jogador caido: nao anda; o amigo levanta agachando (ou segurando usar) por perto. */
+    private void downTick(float dt, Controls c) {
+        c.moveF = c.moveS = 0;
+        c.jump = c.down = c.primary = c.useHold = false;
+        c.jumpPulse = 0;
+        c.secondaryPresses = 0;
+        c.toggleFly = false;
+        breakProgress = 0;
+        if (world.loaded((int) Math.floor(p.x), (int) Math.floor(p.z))) movePlayer(dt, c);
+        if (p.downT <= 0 || dead) return; // caiu no vazio
+        if (players < 2) {
+            p.downT = 0;
+            p.health = 4;
+            return;
+        }
+        int o = 1 - cur;
+        if (playerOut(o)) {
+            die();
+            return;
+        }
+        if (helping[o] && nearFriend()) {
+            p.reviveT += dt;
+            if (p.reviveT >= REVIVE_TIME) {
+                p.downT = p.reviveT = 0;
+                p.health = 8;
+                invuln = 2;
+                p.air = maxAir();
+                sfx(Audio.ACHIEVE);
+                unlock(ACH_FRIEND);
+                say("De pé! Agradeça ao amigo");
+                return;
+            }
+        } else p.reviveT = Math.max(0, p.reviveT - dt * 2);
+        p.downT -= dt;
+        if (p.downT <= 0) die();
+    }
+
+    private boolean nearFriend() {
+        Entity a = ps[0].e, b = ps[1].e;
+        return Math.abs(a.x - b.x) < 2.2 && Math.abs(a.z - b.z) < 2.2 && Math.abs(a.y - b.y) < 2;
+    }
+
+    /** O amigo caido esta ao alcance deste jogador. */
+    public boolean canRevive() { return players > 1 && p.downT <= 0 && ps[1 - cur].e.downT > 0 && nearFriend(); }
 
     /** Dano de golpe de criatura: reduzido pela armadura. */
     public void mobDamageTest(float d) { mobDamage(d); }
@@ -4385,13 +4712,13 @@ public final class Game {
                 }
                 // nao sai da agua: se a frente nao e agua, da meia-volta
                 double ax = m.x - Math.sin(m.yaw) * (m.w * 0.5 + 0.4), az = m.z - Math.cos(m.yaw) * (m.w * 0.5 + 0.4);
-                if (world.get((int) Math.floor(ax), (int) Math.floor(m.y + m.h * 0.5), (int) Math.floor(az)) != Blocks.WATER) {
+                if (!Blocks.wet(world.get((int) Math.floor(ax), (int) Math.floor(m.y + m.h * 0.5), (int) Math.floor(az)))) {
                     m.yaw += (float) Math.PI;
                     m.vx = m.vz = 0;
                     m.aiTimer = 1;
                     m.fleeTime = 0;
                 }
-                boolean waterUp = world.get((int) Math.floor(m.x), (int) Math.floor(m.y + m.h + 0.3), (int) Math.floor(m.z)) == Blocks.WATER;
+                boolean waterUp = Blocks.wet(world.get((int) Math.floor(m.x), (int) Math.floor(m.y + m.h + 0.3), (int) Math.floor(m.z)));
                 swimVy = waterUp ? m.homeY : Math.min(m.homeY, -0.4);
                 if (m.type == Mob.DOLPHIN && !waterUp && rnd.nextFloat() < 0.012f) {
                     m.vy = 7.5; // salto para fora d'agua
@@ -4865,9 +5192,9 @@ public final class Game {
         double d = 10 + rnd.nextDouble() * 18;
         int x = (int) Math.floor(p.x + Math.cos(a) * d), z = (int) Math.floor(p.z + Math.sin(a) * d);
         int top = world.top(x, z);
-        if (top < 2 || world.get(x, top, z) != Blocks.WATER) return;
+        if (top < 2 || !Blocks.wet(world.get(x, top, z))) return;
         int y = top;
-        while (y > 1 && world.get(x, y - 1, z) == Blocks.WATER) y--;
+        while (y > 1 && Blocks.wet(world.get(x, y - 1, z))) y--;
         if (top - y < (type == Mob.DROWNED ? 2 : 1)) return;
         Mob m = new Mob(type, x + 0.5, y + (top - y) * rnd.nextFloat() * 0.6, z + 0.5);
         if (!m.boxFree(world, m.x, m.y, m.z)) return;
@@ -4949,8 +5276,8 @@ public final class Game {
             return true;
         }
         int bxx = (int) Math.floor(m.x), bzz = (int) Math.floor(m.z);
-        boolean water = world.get(bxx, (int) Math.floor(m.y + 0.2), bzz) == Blocks.WATER;
-        boolean waterBelow = world.get(bxx, (int) Math.floor(m.y - 0.1), bzz) == Blocks.WATER;
+        boolean water = Blocks.wet(world.get(bxx, (int) Math.floor(m.y + 0.2), bzz));
+        boolean waterBelow = Blocks.wet(world.get(bxx, (int) Math.floor(m.y - 0.1), bzz));
         if (water) m.vy = Math.min(m.vy + 18 * dt, 1.5);
         else if (waterBelow) m.vy *= Math.max(0, 1 - dt * 8);
         else m.vy -= 26 * dt;
@@ -5254,6 +5581,7 @@ public final class Game {
     public static final int POTION_TIME = 180;
 
     private void drinkPotion(int pot) {
+        unlock(ACH_POTION);
         switch (pot) {
             case Items.POTION_HEAL:
                 p.health = Math.min(p.maxHealth, p.health + 8);
@@ -5421,8 +5749,8 @@ public final class Game {
             dismount(b);
             return true;
         }
-        boolean onWater = world.get((int) Math.floor(b.x), (int) Math.floor(b.y - 0.1), (int) Math.floor(b.z)) == Blocks.WATER
-                || world.get((int) Math.floor(b.x), (int) Math.floor(b.y + 0.2), (int) Math.floor(b.z)) == Blocks.WATER;
+        boolean onWater = Blocks.wet(world.get((int) Math.floor(b.x), (int) Math.floor(b.y - 0.1), (int) Math.floor(b.z)))
+                || Blocks.wet(world.get((int) Math.floor(b.x), (int) Math.floor(b.y + 0.2), (int) Math.floor(b.z)));
         double sp = onWater ? 7.5 : 1.2;
         double fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
         double tx = fx * c.moveF * sp + Math.cos(p.yaw) * c.moveS * sp * 0.5, tz = fz * c.moveF * sp - Math.sin(p.yaw) * c.moveS * sp * 0.5;
@@ -5580,15 +5908,19 @@ public final class Game {
     // ---------------------------------------------------------------- 2.6: conquistas
     public static final int ACH_WOOD = 0, ACH_TABLE = 1, ACH_PICK = 2, ACH_IRON = 3, ACH_DIAMOND = 4, ACH_NIGHT = 5,
             ACH_HUNTER = 6, ACH_FARMER = 7, ACH_DOG = 8, ACH_BOAT = 9, ACH_TRADE = 10, ACH_ENCHANT = 11,
-            ACH_DUNGEON = 12, ACH_WOOL = 13, ACH_FISH = 14, ACH_BOSS = 15, ACH_ABYSS = 16;
+            ACH_DUNGEON = 12, ACH_WOOL = 13, ACH_FISH = 14, ACH_BOSS = 15, ACH_ABYSS = 16,
+            ACH_GLIDE = 17, ACH_DECOR = 18, ACH_POTION = 19, ACH_SNOW = 20, ACH_SEA = 21, ACH_FRIEND = 22;
     public static final String[] ACH_NAME = {"Primeira madeira", "Mão na massa", "Hora de minerar", "Ferro!",
             "Diamante!", "Primeira noite", "Caçador de sombras", "Fazendeiro", "Melhor amigo", "Marinheiro",
-            "Bom negócio", "Encantador", "Explorador de masmorras", "Lã colorida", "Pescador", "Herói do reino", "Além do portal"};
+            "Bom negócio", "Encantador", "Explorador de masmorras", "Lã colorida", "Pescador", "Herói do reino", "Além do portal",
+            "Asas de pano", "Casa bonita", "Alquimista", "Guerra de neve", "Tesouro do mar", "Mão amiga"};
     public static final String[] ACH_HINT = {"Pegue um tronco", "Crie uma bancada de trabalho", "Crie uma picareta",
             "Consiga uma barra de ferro", "Ache um diamante", "Sobreviva até o dia 2", "Derrote um monstro",
             "Colha trigo", "Dome um cachorro com osso", "Ande de barco", "Negocie com um morador",
             "Encante um item", "Destrua um gerador de monstros", "Tose uma ovelha", "Pesque um peixe",
-            "Vença o Guardião das Sombras", "Entre no Abismo de Brasa"};
+            "Vença o Guardião das Sombras", "Entre no Abismo de Brasa",
+            "Plane de asa-delta", "Coloque um quadro, moldura ou suporte", "Beba uma poção",
+            "Acerte uma criatura com bola de neve", "Abra o baú de um naufrágio", "Levante um amigo caído"};
 
     public boolean hasAch(int i) { return (achievements & (1 << i)) != 0; }
 
@@ -5786,7 +6118,8 @@ public final class Game {
         if (dir == null) return;
         File f = new File(dir, "mundo.dat"), tmp = new File(dir, "mundo.dat.tmp");
         try {
-            DataOutputStream out = new DataOutputStream(new FileOutputStream(tmp));
+            FileOutputStream fos = new FileOutputStream(tmp);
+            DataOutputStream out = new DataOutputStream(fos);
             try {
                 out.writeInt(5);
                 out.writeLong(seed);
@@ -5803,11 +6136,14 @@ public final class Game {
                     writePlayer(out);
                 }
                 bind(was);
+                out.flush();
+                fos.getFD().sync(); // grava de verdade antes de trocar (TV desligada da tomada)
             } finally {
                 out.close();
             }
-            replace(tmp, f);
             saveEntities();
+            saveMarks();
+            replace(tmp, f);
         } catch (IOException e) {
             say("Erro ao salvar");
         }
@@ -6089,7 +6425,7 @@ public final class Game {
                 for (int i = 0; i < nq; i++) questsDone.add(in.readLong());
             }
         } catch (IOException e) {
-            // segue com o que conseguiu ler
+            damaged = true; // segue com o que conseguiu ler
         } finally {
             if (in != null) try { in.close(); } catch (IOException ignored) { }
         }

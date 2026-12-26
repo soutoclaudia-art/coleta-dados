@@ -105,7 +105,9 @@ public final class Tex {
     /** 3.6 */
     public static final int I_SNOWBALL = 499, I_EGG = 500, I_POTION4 = 501, I_GLIDER = 504, I_FRIED_EGG = 505, GLOW_SHROOM = 506,
             PAINT0 = 507, FRAME = 513, I_STAND = 514, FIREFLY = 515, LEAF = 516, BUBBLE = 517, FOOTPRINT = 518,
-            AURORA_G = 519, AURORA_V = 520, GLIDER_A = 521, GLIDER_B = 522;
+            AURORA_G = 519, AURORA_V = 520, GLIDER_A = 521, GLIDER_B = 522,
+            SEAGRASS = 523, KELP = 524, CORAL0 = 525, CORAL_B0 = 528, ANEMONE = 531,
+            BONE = 532, SKULL = 533, RIBS = 534;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1544,9 +1546,70 @@ public final class Tex {
         generate32();
         generate35();
         generate36();
+        generate37();
     }
 
     private void fill(int t, int c) { rect(t, 0, 0, 15, 15, c, 0.02f); }
+
+    /** 3.7: fundo do mar. */
+    private void generate37() {
+        // esqueleto: osso branco, cranio com rachadura e cachecol gasto
+        noise(BONE, rgb(240, 240, 234), 0.05f);
+        for (int k = 0; k < 9; k++) set(BONE, rnd.nextInt(16), rnd.nextInt(16), rgb(206, 208, 206));
+        noise(SKULL, rgb(244, 244, 238), 0.04f);
+        disc(SKULL, 4.5f, 7.5f, 2.4f, 2.2f, rgb(34, 32, 40), 0);
+        disc(SKULL, 10.5f, 7.5f, 2.4f, 2.2f, rgb(34, 32, 40), 0);
+        set(SKULL, 7, 10, rgb(60, 58, 64));
+        set(SKULL, 8, 10, rgb(60, 58, 64));
+        for (int x = 3; x <= 12; x++) {
+            set(SKULL, x, 13, rgb(52, 50, 58));
+            if ((x & 1) == 1) { set(SKULL, x, 12, rgb(150, 150, 150)); set(SKULL, x, 14, rgb(150, 150, 150)); }
+        }
+        line(SKULL, 11, 0, 12, 3, 0.4f, rgb(140, 140, 140));
+        noise(RIBS, rgb(150, 60, 110), 0.1f);
+        for (int y = 0; y < 16; y += 4) for (int x = 0; x < 16; x++) set(RIBS, x, y, rgb(110, 40, 82));
+        clear(SEAGRASS);
+        for (int k = 0; k < 7; k++) {
+            int x = 1 + k * 2, h = 6 + (k * 5) % 8, c = (k & 1) == 0 ? rgb(52, 140, 72) : rgb(84, 178, 88);
+            for (int y = 0; y < h; y++) set(SEAGRASS, x + (y > h / 2 ? (k % 3) - 1 : 0), 15 - y, shade(c, 0.8f + y * 0.04f));
+        }
+        clear(KELP);
+        for (int y = 0; y < 16; y++) {
+            int sw = (y / 4) % 2;
+            set(KELP, 7 + sw, y, rgb(58, 104, 40));
+            set(KELP, 8 + sw, y, rgb(84, 136, 48));
+            if (y % 4 == 1) for (int k = 1; k <= 4; k++) {
+                set(KELP, 7 + sw - k, y + (k > 2 ? 0 : 1), rgb(98, 152, 54));
+                set(KELP, 8 + sw + k, (y + 2 + (k > 2 ? 0 : 1)) & 15, rgb(76, 126, 44));
+            }
+        }
+        int[] cc = {rgb(236, 92, 150), rgb(244, 196, 60), rgb(76, 120, 232)};
+        for (int i = 0; i < 3; i++) {
+            int t = CORAL0 + i, c = cc[i];
+            clear(t);
+            line(t, 8, 15, 8, 8, 1.1f, c);
+            line(t, 8, 11, 3, 6, 0.9f, shade(c, 0.86f));
+            line(t, 8, 10, 13, 5, 0.9f, shade(c, 0.92f));
+            line(t, 3, 6, 2, 2, 0.8f, shade(c, 1.12f));
+            line(t, 13, 5, 13, 1, 0.8f, shade(c, 1.12f));
+            line(t, 8, 8, 7, 2, 0.9f, shade(c, 1.15f));
+            fill(CORAL_B0 + i, c);
+            for (int k = 0; k < 14; k++) {
+                int x = rnd.nextInt(16), y = rnd.nextInt(16);
+                set(CORAL_B0 + i, x, y, shade(c, 0.66f));
+                set(CORAL_B0 + i, (x + 1) & 15, y, shade(c, 0.78f));
+                set(CORAL_B0 + i, x, (y + 1) & 15, shade(c, 1.2f));
+            }
+        }
+        clear(ANEMONE);
+        for (int k = 0; k < 6; k++) {
+            int x = 3 + k * 2, top = 5 + (k * 3) % 4;
+            for (int y = top; y < 14; y++) set(ANEMONE, x + (y < 8 ? (k < 3 ? -1 : 1) : 0), y, rgb(150, 96, 200));
+            set(ANEMONE, x + (k < 3 ? -1 : 1), top, rgb(255, 240, 170));
+            set(ANEMONE, x + (k < 3 ? -1 : 1), top - 1, rgb(255, 220, 110));
+        }
+        rect(ANEMONE, 4, 13, 12, 15, rgb(108, 62, 156), 0.05f);
+    }
 
     private void generate36() {
         clear(I_SNOWBALL);
@@ -2192,8 +2255,8 @@ public final class Tex {
         for (int k = 0; k < 4; k++) { int x = 2 + k * 3 + (k > 1 ? 1 : 0); rect(SPIDER_FACE, x, 5, x + 1, 6, rgb(230, 30, 30), 0); }
         rect(SPIDER_FACE, 5, 9, 6, 10, rgb(230, 30, 30), 0); rect(SPIDER_FACE, 9, 9, 10, 10, rgb(230, 30, 30), 0);
         noise(SPIDER_LEG, rgb(40, 34, 30), 0.1f);
-        noise(FROST_BODY, rgb(200, 220, 235), 0.06f);
-        for (int y = 2; y < LT; y += 4) for (int x = 2; x < 14; x++) set(FROST_BODY, x, y, rgb(120, 150, 175));
+        noise(FROST_BODY, rgb(236, 243, 248), 0.05f);
+        for (int y = 2; y < LT; y += 4) for (int x = 2; x < 14; x++) set(FROST_BODY, x, y, rgb(168, 194, 214));
         noise(FROST_FACE, rgb(215, 230, 240), 0.05f);
         rect(FROST_FACE, 3, 5, 6, 8, rgb(20, 40, 70), 0); rect(FROST_FACE, 9, 5, 12, 8, rgb(20, 40, 70), 0);
         set(FROST_FACE, 4, 6, rgb(120, 220, 255)); set(FROST_FACE, 10, 6, rgb(120, 220, 255));

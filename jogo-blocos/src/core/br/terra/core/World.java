@@ -77,6 +77,7 @@ public final class World {
         if (c == null) return;
         int lx = x & 15, lz = z & 15;
         int old = c.get(lx, y, lz), oldMeta = c.meta(lx, y, lz);
+        if (undo != null) undo.add(new int[]{x, y, z, old, oldMeta});
         c.set(lx, y, lz, id, meta);
         c.modified = true;
         c.meshDirty = true;
@@ -98,6 +99,9 @@ public final class World {
             if (lz == 15) dirty(c.cx, c.cz + 1);
         }
     }
+
+    /** 3.7: quando ligado, guarda o que havia antes de cada mudanca (desfazer do Criativo). */
+    public ArrayList<int[]> undo;
 
     public void setMeta(int x, int y, int z, int meta) { set(x, y, z, get(x, y, z), meta); }
 
@@ -150,9 +154,10 @@ public final class World {
         DataOutputStream out = null;
         try {
             out = new DataOutputStream(new GZIPOutputStream(new FileOutputStream(tmp)));
-            out.writeInt(2);
+            out.writeInt(c.hi == null ? 2 : 3);
             out.write(c.b);
             out.write(c.m);
+            if (c.hi != null) out.write(c.hi);
             out.close();
             out = null;
             if (!tmp.renameTo(f)) {
@@ -167,20 +172,46 @@ public final class World {
         }
     }
 
+    /** 3.7: pastas de copias; se um pedaco do mundo estiver estragado, usa o da copia. */
+    public File[] fallback;
+    public int recovered;
+
     private boolean readChunk(Chunk c) {
         if (chunkDir == null) return false;
         File f = file(c);
         if (!f.exists()) return false;
+        if (readChunk(c, f)) return true;
+        if (fallback != null)
+            for (File d : fallback) {
+                File o = new File(d, f.getName());
+                if (o.exists() && readChunk(c, o)) {
+                    recovered++;
+                    return true;
+                }
+            }
+        return false;
+    }
+
+    private boolean readChunk(Chunk c, File f) {
         DataInputStream in = null;
         try {
             in = new DataInputStream(new GZIPInputStream(new FileInputStream(f)));
             int ver = in.readInt();
             in.readFully(c.b);
             if (ver >= 2) in.readFully(c.m);
+            if (ver >= 3) {
+                c.hi = new byte[Chunk.N];
+                in.readFully(c.hi);
+            }
             c.recomputeMaxY();
             c.modified = true; // continua diferente do gerado: precisa ser salvo de novo ao descarregar
             return true;
         } catch (IOException e) {
+            // leitura pela metade: limpa para o gerador comecar do zero
+            java.util.Arrays.fill(c.b, (byte) 0);
+            java.util.Arrays.fill(c.m, (byte) 0);
+            c.hi = null;
+            c.maxY = 0;
             return false;
         } finally {
             if (in != null) try { in.close(); } catch (IOException ignored) { }

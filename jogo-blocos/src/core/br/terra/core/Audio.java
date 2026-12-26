@@ -403,6 +403,31 @@ public final class Audio {
             new Piece(54, 3, 67, new int[][]{{52, 3}, {60, 2}, {55, 0}, {50, 0}}),
             new Piece(60, 2, 71, new int[][]{{50, 1}, {58, 0}, {53, 0}, {60, 0}, {50, 3}, {55, 1}, {57, 0}, {57, 1}}),
     };
+    /** 3.7: musica por lugar. Caverna: grave e espacada; neve: aguda e brilhante; Abismo: tensa, com zumbido. */
+    private static final Piece[] CAVE = {
+            new Piece(46, 2, 83, new int[][]{{45, 3}, {41, 2}, {43, 1}, {40, 3}}),
+            new Piece(42, 2, 89, new int[][]{{50, 1}, {46, 2}, {43, 3}, {45, 1}}),
+    };
+    private static final Piece[] SNOW = {
+            new Piece(62, 3, 97, new int[][]{{65, 2}, {60, 2}, {62, 3}, {58, 2}}),
+            new Piece(68, 2, 101, new int[][]{{67, 0}, {62, 3}, {64, 1}, {60, 2}, {67, 0}, {59, 3}, {60, 2}, {62, 0}}),
+    };
+    private static final Piece[] ABYSS = {
+            new Piece(50, 3, 103, new int[][]{{40, 1}, {41, 0}, {40, 1}, {38, 1}}),
+            new Piece(54, 3, 107, new int[][]{{45, 1}, {46, 0}, {41, 1}, {40, 1}}),
+    };
+    /** Onde o jogador esta (0 normal, 1 caverna, 2 neve, 3 Abismo); troca so depois de alguns segundos la. */
+    public volatile int place;
+    private int playing, wanted;
+    private double wantedSince;
+
+    private static Piece[] pool(int place, boolean night) {
+        return place == 1 ? CAVE : place == 2 ? SNOW : place == 3 ? ABYSS : night ? NIGHT : DAY;
+    }
+
+    /** Trilha em uso (para testes). */
+    public int playingPlace() { return playing; }
+
     private static final int[] MAJ = {0, 2, 4, 5, 7, 9, 11};
 
     private Piece piece;
@@ -418,12 +443,24 @@ public final class Audio {
             piece = null;
             return;
         }
+        int pl = place;
+        if (pl != wanted) {
+            wanted = pl;
+            wantedSince = clock;
+        }
+        if (pl != playing && clock - wantedSince > 5) {
+            playing = pl;
+            piece = null;
+            lastPiece = -1;
+            silenceUntil = clock + 1.5;
+        }
+        boolean night = this.night || playing == 1 || playing == 3; // toque mais espacado
         if (piece == null) {
             if (clock < silenceUntil) {
                 nextStep = clock + 0.25;
                 return;
             }
-            Piece[] pool = night ? NIGHT : DAY;
+            Piece[] pool = pool(playing, this.night);
             int k = rnd.nextInt(pool.length);
             if (pool.length > 1 && k == lastPiece) k = (k + 1) % pool.length;
             lastPiece = k;
@@ -448,6 +485,8 @@ public final class Audio {
         int root = c[0];
         int[] tones = CHORD[c[1]];
         // mao esquerda: baixo no tempo 1 e quinta no tempo 3
+        if (s == 0 && playing == 3) voice(TRI, midi(root - 12), 0.045f, 0.5f, 0, (float) (eighth * 8), 0.4f, 0, true);
+        if (s == 0 && playing == 1) voice(SINE, midi(root), 0.03f, 0.6f, 0, (float) (eighth * 7), 0.6f, 0, true);
         if (s == 0) piano(root - 12, 0.075f, 2.6f, 0);
         if (s == 4) piano(root - 12 + 7, 0.05f, 2f, 0);
         // arpejo suave (mais esparso a noite)
@@ -468,7 +507,7 @@ public final class Audio {
             if (target > 84) target = 81 - mel.nextInt(4);
             // nos tempos fortes, puxa para uma nota do acorde
             melNote = s % 4 == 0 ? nearestChordTone(target, root, tones) : nearestScale(target, pc.chords[0][0]);
-            piano(melNote - (night ? 12 : 0), 0.06f, s == 0 ? 2.4f : 1.6f, 0);
+            piano(melNote - (night ? 12 : 0) + (playing == 2 ? 12 : 0), playing == 2 ? 0.045f : 0.06f, s == 0 ? 2.4f : 1.6f, 0);
         }
         pieceStep++;
     }

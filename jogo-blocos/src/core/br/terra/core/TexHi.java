@@ -11,10 +11,38 @@ final class TexHi {
     private final int[] px = new int[S * S];
     private final Random rnd = new Random(4242);
 
+    /** 3.7: 0 primavera, 1 verao (cores normais), 2 outono, 3 inverno. */
+    public static volatile int season = 1;
+
+    /** Muda so os pixels verdes do gramado, das folhas e do capim. */
+    private void seasonTint() {
+        int se = season;
+        if (se == 1) return;
+        int[] tiles = {Tex.GRASS_TOP, Tex.GRASS_SIDE, Tex.LEAVES, Tex.TALL_GRASS, Tex.LEAF};
+        for (int t : tiles) {
+            boolean leaf = t == Tex.LEAVES || t == Tex.LEAF;
+            for (int y = 0; y < T; y++)
+                for (int x = 0; x < T; x++) {
+                    int c = get(t, x, y), r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                    if ((c >>> 24) == 0 || g <= r || g <= b) continue;
+                    float lum = g / 178f, v = vnoise(x, y, 8, 77);
+                    if (se == 0) {
+                        if (leaf && hash(x / 2, y / 2, 91) < 0.10f) c = shade(rgb(250, 176, 206), 0.8f + v * 0.3f);
+                        else c = mix(c, shade(rgb(132, 214, 84), lum), 0.35f);
+                    } else if (se == 2) {
+                        int a = v < 0.36f ? rgb(206, 84, 34) : v < 0.62f ? rgb(226, 138, 40) : rgb(214, 176, 58);
+                        c = leaf ? mix(c, shade(a, lum * 1.25f), 0.88f) : mix(c, shade(rgb(178, 160, 72), lum), 0.6f);
+                    } else c = leaf ? mix(c, shade(rgb(206, 220, 226), lum * 1.15f), 0.6f) : mix(c, shade(rgb(176, 196, 176), lum), 0.6f);
+                    set(t, x, y, c);
+                }
+        }
+    }
+
     static int[] build(int[] lo) {
         TexHi h = new TexHi();
         h.upscale(lo);
         h.draw();
+        h.seasonTint();
         return h.px;
     }
 

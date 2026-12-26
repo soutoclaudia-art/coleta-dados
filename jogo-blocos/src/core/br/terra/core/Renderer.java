@@ -122,6 +122,9 @@ public final class Renderer {
     public int radius = 4;
     /** Campo de visao vertical (graus). */
     public float fovY = 70;
+    /** 3.7: a visao abre um pouco ao correr e planar; modo foto esconde a mao e o contorno. */
+    public static boolean fovKick = true;
+    public boolean photo;
     /** 0..1: fracao dos chunks proximos ja prontos (tela de carregamento). */
     public float progress;
     public boolean glReady;
@@ -155,9 +158,40 @@ public final class Renderer {
         looksDirty = true;
     }
 
+    /** 3.7: muda quando o atlas muda; a interface 2D do Android refaz a copia dela (bonequinho, icones). */
+    public volatile int atlasVersion;
+    private volatile int[] atlasReady;
+    private volatile boolean atlasBusy;
+
+    /** Troca a estacao do ano: monta as texturas em segundo plano para nao travar o jogo. */
+    public void setSeason(final int s) {
+        if (TexHi.season == s || atlasBusy) return;
+        atlasBusy = true;
+        TexHi.season = s;
+        Thread t = new Thread("estacao") {
+            public void run() {
+                try {
+                    atlasReady = Tex.build();
+                } finally {
+                    atlasBusy = false;
+                    looksDirty = true;
+                }
+            }
+        };
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    public boolean seasonPending() { return atlasBusy || atlasReady != null; }
+
     private void refreshLooks() {
         if (!looksDirty || atlas == null) return;
         looksDirty = false;
+        int[] ready = atlasReady;
+        if (ready != null) {
+            atlasReady = null;
+            System.arraycopy(ready, 0, atlas, 0, Math.min(ready.length, atlas.length));
+        }
         if (atlasRebuild) {
             atlasRebuild = false;
             int[] a = Tex.build();
@@ -167,6 +201,7 @@ public final class Renderer {
             Skins.paint(atlas, 0, looks[0]);
             Skins.paint(atlas, 1, looks[1]);
         }
+        atlasVersion++;
         uploadAtlas();
     }
 
@@ -546,6 +581,7 @@ public final class Renderer {
         float fall = g.dead ? Math.min(1f, g.deathTime / 0.55f) : 0f;
         fall = fall * fall * (3 - 2 * fall);
         cy -= fall * 1.35;
+        if (g.p.downT > 0 && !g.thirdPerson) cy -= 1.0; // caido: visao rente ao chao
         if (g.thirdPerson && !g.playerDead(g.cur)) {
             double lx = g.lookX(), ly = g.lookY(), lz = g.lookZ(), dist = 4.0;
             for (double d = 0.3; d <= 4.0; d += 0.1) {
@@ -559,7 +595,7 @@ public final class Renderer {
             cy -= ly * dist;
             cz -= lz * dist;
         }
-        Mat4.perspective(proj, (float) Math.toRadians(fovY), w / (float) h, 0.08f, far + 16);
+        Mat4.perspective(proj, (float) Math.toRadians(fovY + (fovKick ? 9f * g.p.fovK : 0f)), w / (float) h, 0.08f, far + 16);
         Mat4.rotX(rx, -g.pitch);
         Mat4.rotY(ry, -g.p.yaw);
         Mat4.mul(view, rx, ry);
@@ -579,7 +615,7 @@ public final class Renderer {
             fogE = far * 0.85f;
         }
         curFogS = under ? 2 : fogS;
-        curFogE = under ? 14 : fogE;
+        curFogE = under ? 22 : fogE;
         gl.uniform1f(uFogStart, curFogS);
         gl.uniform1f(uFogEnd, curFogE);
         gl.uniform3f(uFogColor, skyR, skyG, skyB);
@@ -749,7 +785,8 @@ public final class Renderer {
         }
         // contorno do bloco mirado
         int lineStart = n;
-        if (g.hasHit) {
+        if (g.creative && !photo) n = selection(g, n, cx, cy, cz);
+        if (g.hasHit && !photo) {
             n = ensureDyn(n, 24 * 4 * Mesher.FLOATS);
             n = outline(g, n, cx, cy, cz);
         }
@@ -807,7 +844,7 @@ public final class Renderer {
         }
         gl.depthMask(true);
         gl.disable(GL.BLEND);
-        if (!g.thirdPerson && !g.playerDead(g.cur)) drawHand(g, far);
+        if (!g.thirdPerson && !g.playerDead(g.cur) && !photo && g.p.downT <= 0) drawHand(g, far);
     }
 
     private final float[] handM = new float[16], handVP = new float[16];
@@ -1245,25 +1282,32 @@ public final class Renderer {
                 break;
             }
             case Mob.ARCHER: {
-                int b = Tex.ARCHER_BODY, hood = Tex.ARCHER_HOOD, lg = Tex.ARCHER_LEGS;
-                n = mbox(n, ox, oy, oz, y, -0.25f, 0.75f, -0.13f, 0.25f, 1.45f, 0.13f, b, b, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.26f, 1.45f, -0.26f, 0.26f, 1.97f, 0.26f, hood, Tex.ARCHER_FACE, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.12f, 1.97f, -0.1f, 0.12f, 2.05f, 0.18f, hood, hood, light, lt);
-                // olhos acesos dentro do capuz
-                n = mbox(n, ox, oy, oz, y, -0.15f, 1.66f, -0.268f, -0.06f, 1.71f, -0.262f, Tex.GLOW_ORANGE, Tex.GLOW_ORANGE, 2f, lt);
-                n = mbox(n, ox, oy, oz, y, 0.06f, 1.66f, -0.268f, 0.15f, 1.71f, -0.262f, Tex.GLOW_ORANGE, Tex.GLOW_ORANGE, 2f, lt);
-                n = mbox(n, ox, oy, oz, y, -0.24f, 0f, -0.12f + leg, -0.01f, 0.75f, 0.12f + leg, lg, lg, light, lt);
-                n = mbox(n, ox, oy, oz, y, 0.01f, 0f, -0.12f - leg, 0.24f, 0.75f, 0.12f - leg, lg, lg, light, lt);
-                // bracos esticados segurando o arco
-                n = mbox(n, ox, oy, oz, y, -0.37f, 1.22f, -0.62f, -0.25f, 1.36f, 0f, b, b, light, lt);
-                n = mbox(n, ox, oy, oz, y, 0.25f, 1.22f, -0.62f, 0.37f, 1.36f, 0f, b, b, light, lt);
+                // Esqueleto arqueiro: ossos brancos finos, costelas abertas, olhos ambar e cachecol
+                int b = Tex.BONE, f = Tex.RIBS;
+                n = mbox(n, ox, oy, oz, y, -0.045f, 0.72f, -0.045f, 0.045f, 1.47f, 0.045f, b, b, light, lt); // coluna
+                for (int k = 0; k < 4; k++) {
+                    float yy = 0.98f + k * 0.115f, w = k == 0 ? 0.15f : 0.21f;
+                    n = mbox(n, ox, oy, oz, y, -w, yy, -0.13f, w, yy + 0.055f, 0.1f, b, b, light, lt);
+                }
+                n = mbox(n, ox, oy, oz, y, -0.18f, 0.7f, -0.09f, 0.18f, 0.82f, 0.09f, b, b, light, lt);     // bacia
+                n = mbox(n, ox, oy, oz, y, -0.3f, 1.4f, -0.06f, 0.3f, 1.48f, 0.06f, b, b, light, lt);       // ombros
+                n = mbox(n, ox, oy, oz, y, -0.25f, 1.5f, -0.25f, 0.25f, 1.98f, 0.25f, b, Tex.SKULL, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.15f, 1.7f, -0.258f, -0.07f, 1.77f, -0.252f, Tex.GLOW_ORANGE, Tex.GLOW_ORANGE, 2f, lt);
+                n = mbox(n, ox, oy, oz, y, 0.07f, 1.7f, -0.258f, 0.15f, 1.77f, -0.252f, Tex.GLOW_ORANGE, Tex.GLOW_ORANGE, 2f, lt);
+                n = mbox(n, ox, oy, oz, y, -0.2f, 1.44f, -0.17f, 0.2f, 1.54f, 0.17f, f, f, light, lt);      // cachecol
+                n = mbox(n, ox, oy, oz, y, 0.08f, 1.1f, 0.14f, 0.18f, 1.48f, 0.18f, f, f, light, lt);
+                for (int sd = -1; sd <= 1; sd += 2) {
+                    float c = sd * 0.11f, st = sd < 0 ? leg : -leg;
+                    n = mbox(n, ox, oy, oz, y, c - 0.045f, 0.05f, -0.045f + st, c + 0.045f, 0.72f, 0.045f + st, b, b, light, lt);
+                    n = mbox(n, ox, oy, oz, y, c - 0.065f, 0.34f, -0.065f + st, c + 0.065f, 0.44f, 0.065f + st, b, b, light, lt); // joelho
+                    n = mbox(n, ox, oy, oz, y, c - 0.07f, 0f, -0.16f + st, c + 0.07f, 0.06f, 0.06f + st, b, b, light, lt);
+                    float ax = sd * 0.29f;
+                    n = mbox(n, ox, oy, oz, y, ax - 0.045f, 1.27f, -0.62f, ax + 0.045f, 1.36f, 0f, b, b, light, lt);
+                    n = mbox(n, ox, oy, oz, y, ax - 0.06f, 1.255f, -0.34f, ax + 0.06f, 1.375f, -0.24f, b, b, light, lt); // cotovelo
+                }
                 n = mbox(n, ox, oy, oz, y, -0.04f, 0.95f, -0.7f, 0.04f, 1.65f, -0.62f, Tex.LOG_SIDE, Tex.LOG_SIDE, light, lt);
-                n = mbox(n, ox, oy, oz, y, -0.3f, 1.25f, -0.68f, -0.04f, 1.31f, -0.64f, Tex.LOG_SIDE, Tex.LOG_SIDE, light, lt);
-                n = mbox(n, ox, oy, oz, y, 0.04f, 1.25f, -0.68f, 0.3f, 1.31f, -0.64f, Tex.LOG_SIDE, Tex.LOG_SIDE, light, lt);
-                // aljava nas costas com flechas
-                n = mbox(n, ox, oy, oz, y, 0.04f, 0.95f, 0.13f, 0.2f, 1.5f, 0.25f, Tex.QUIVER, Tex.QUIVER, light, lt);
-                n = mbox(n, ox, oy, oz, y, 0.08f, 1.5f, 0.16f, 0.12f, 1.64f, 0.2f, Tex.C_WHITE, Tex.C_WHITE, light, lt);
-                n = mbox(n, ox, oy, oz, y, 0.13f, 1.5f, 0.18f, 0.17f, 1.6f, 0.22f, Tex.C_WHITE, Tex.C_WHITE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.3f, 1.25f, -0.68f, -0.04f, 1.31f, -0.64f, b, b, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.04f, 1.25f, -0.68f, 0.3f, 1.31f, -0.64f, b, b, light, lt);
                 break;
             }
             case Mob.BOOMER: {
@@ -1922,6 +1966,7 @@ public final class Renderer {
             dying = Math.min(1f, dt / 0.55f);
             dying = dying * dying * (3 - 2 * dying);
         }
+        else if (e.downT > 0) dying = 1;
         double ox = e.x - cx, oy = e.y - cy - (e.sneaking ? 0.18 : 0), oz = e.z - cz;
         float lt = lightAt(g, e.x, e.y + 1.2, e.z);
         float speed = (float) Math.sqrt(e.vx * e.vx + e.vz * e.vz);
@@ -1955,6 +2000,29 @@ public final class Renderer {
     private final int[] worn = new int[4];
 
     private final float[] obox = new float[64];
+
+    /** 3.7: caixa da area marcada nas ferramentas do Criativo. */
+    private int selection(Game g, int n, double cx, double cy, double cz) {
+        int[] a = g.selA != null ? g.selA : g.selB, b = g.selB != null ? g.selB : g.selA;
+        if (a == null) return n;
+        float e = 0.02f;
+        float x0 = (float) (Math.min(a[0], b[0]) - cx) - e, x1 = (float) (Math.max(a[0], b[0]) + 1 - cx) + e;
+        float y0 = (float) (Math.min(a[1], b[1]) - cy) - e, y1 = (float) (Math.max(a[1], b[1]) + 1 - cy) + e;
+        float z0 = (float) (Math.min(a[2], b[2]) - cz) - e, z1 = (float) (Math.max(a[2], b[2]) + 1 - cz) + e;
+        n = ensureDyn(n, 24 * Mesher.FLOATS);
+        float u = (Tex.C_YELLOW % Tex.PER_ROW + 0.5f) * Tex.INV, v = (Tex.C_YELLOW / Tex.PER_ROW + 0.5f) * Tex.INV;
+        for (int k = 0; k < 4; k++) {
+            float yy = (k & 1) == 0 ? y0 : y1, zz = (k & 2) == 0 ? z0 : z1, xx = (k & 1) == 0 ? x0 : x1;
+            n = Mesher.vtx(dyn, n, x0, yy, zz, u, v, 1.6f, 15 * 16);
+            n = Mesher.vtx(dyn, n, x1, yy, zz, u, v, 1.6f, 15 * 16);
+            n = Mesher.vtx(dyn, n, xx, y0, zz, u, v, 1.6f, 15 * 16);
+            n = Mesher.vtx(dyn, n, xx, y1, zz, u, v, 1.6f, 15 * 16);
+            float y2 = (k & 2) == 0 ? y0 : y1;
+            n = Mesher.vtx(dyn, n, xx, y2, z0, u, v, 1.6f, 15 * 16);
+            n = Mesher.vtx(dyn, n, xx, y2, z1, u, v, 1.6f, 15 * 16);
+        }
+        return n;
+    }
 
     private int outline(Game g, int n, double cx, double cy, double cz) {
         float e = 0.004f;

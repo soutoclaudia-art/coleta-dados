@@ -23,7 +23,7 @@ public final class Look {
     public static Look boy() {
         Look l = new Look();
         l.skin = 2; l.eyes = 0; l.face = 0; l.hair = 0; l.hairColor = 1;
-        l.top = 0; l.topColor = 4; l.bottom = 0; l.bottomColor = 5; l.shoes = 10;
+        l.top = 1; l.topColor = 1; l.bottom = 0; l.bottomColor = 3; l.shoes = 11;
         return l;
     }
 

@@ -13,7 +13,7 @@ public final class Mesher {
     public int waN;
 
     static final int M = 14, R = 16 + 2 * M, H = Chunk.H, RR = R * R;
-    private final byte[] ids = new byte[RR * H];
+    private final short[] ids = new short[RR * H];
     private final byte[] sky = new byte[RR * H];
     private final byte[] blk = new byte[RR * H];
     private final int[] full = new int[RR];
@@ -65,9 +65,9 @@ public final class Mesher {
                     for (int z = sz0; z < sz1; z++) {
                         int src = (y * 16 + z) * 16;
                         int dst = (y * R + z + bz0) * R + bx0;
-                        System.arraycopy(n.b, src + sx0, ids, dst + sx0, sx1 - sx0);
                         for (int x = sx0; x < sx1; x++) {
-                            int id = n.b[src + x] & 255;
+                            int id = n.at(src + x);
+                            ids[dst + x] = (short) id;
                             if (id != 0 && Blocks.EMIT[id] + (id == Blocks.FURNACE ? 1 : 0) > 0) {
                                 int e = Blocks.emit(id, n.m[src + x] & 255);
                                 if (e > 0) {
@@ -86,7 +86,7 @@ public final class Mesher {
                 boolean fullRun = true;
                 for (int y = y1; y >= 0; y--) {
                     int i = ri(x, y, z);
-                    int cost = Blocks.LIGHT_COST[ids[i] & 255];
+                    int cost = Blocks.LIGHT_COST[ids[i]];
                     if (cost >= 15) l = 0;
                     else if (cost > 0) l = Math.max(0, l - cost);
                     if (fullRun) {
@@ -144,7 +144,7 @@ public final class Mesher {
                 int nx = x + DIR[f][0], ny = y + DIR[f][1], nz = z + DIR[f][2];
                 if (nx < 0 || nz < 0 || nx >= R || nz >= R || ny < 0 || ny > yTopTmp) continue;
                 int n = ri(nx, ny, nz);
-                int cost = Blocks.LIGHT_COST[ids[n] & 255];
+                int cost = Blocks.LIGHT_COST[ids[n]];
                 if (cost >= 15) continue;
                 int nl = l - 1 - cost;
                 if (nl > L[n]) {
@@ -181,7 +181,7 @@ public final class Mesher {
     private int at(int x, int y, int z) {
         if (y < 0) return Blocks.BEDROCK;
         if (y >= H) return Blocks.AIR;
-        return ids[ri(x + M, y, z + M)] & 255;
+        return ids[ri(x + M, y, z + M)];
     }
 
     // ---------------------------------------------------------------- malha
@@ -203,15 +203,16 @@ public final class Mesher {
                 for (int x = 0; x < 16; x++) {
                     int b = c.get(x, y, z);
                     if (b == Blocks.AIR) continue;
-                    if (b == Blocks.WATER) {
-                        boolean waterAbove = at(x, y + 1, z) == Blocks.WATER;
+                    if (Blocks.wet(b)) {
+                        boolean waterAbove = Blocks.wet(at(x, y + 1, z));
                         float topH = waterAbove ? 1f : 0.88f;
                         float lt = lightAt(x, y, z);
                         for (int f = 0; f < 6; f++) {
                             int n = at(x + DIR[f][0], y + DIR[f][1], z + DIR[f][2]);
-                            if (n == Blocks.WATER || Blocks.OPAQUE[n]) continue;
+                            if (Blocks.wet(n) || Blocks.OPAQUE[n]) continue;
                             emitWater(f, x, y, z, topH, f == 0 && !waterAbove ? lightAt(x, y + 1, z) : lt);
                         }
+                        if (b != Blocks.WATER) cross(b, c.meta(x, y, z), x, y, z); // algas e corais ficam dentro da agua
                         continue;
                     }
                     if (b == Blocks.LAVA) {
@@ -488,7 +489,7 @@ public final class Mesher {
     public static final float EPS = 1f / 4096f;
 
     /** lt no formato ceu*16+bloco (inteiros). Gravado como ceu*4*64 + bloco*4 (quartos de nivel). */
-    private static int vtx(float[] a, int n, float x, float y, float z, float u, float v, float sh, float lt) {
+    static int vtx(float[] a, int n, float x, float y, float z, float u, float v, float sh, float lt) {
         float skyL = (float) Math.floor(lt / 16f + 0.001f);
         return vtxL(a, n, x, y, z, u, v, sh, skyL, lt - skyL * 16);
     }

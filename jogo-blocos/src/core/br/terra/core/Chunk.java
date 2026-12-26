@@ -6,6 +6,8 @@ public final class Chunk {
     public final int cx, cz;
     public final byte[] b = new byte[N];
     public final byte[] m = new byte[N];
+    /** 3.7: byte alto do id (blocos 256+); so existe nos chunks que usam. */
+    public byte[] hi;
     /** Luz (ceu<<4 | bloco) calculada no ultimo meshing; usada por criaturas e itens. */
     public final byte[] light = new byte[N];
     public boolean lit;
@@ -24,7 +26,9 @@ public final class Chunk {
 
     public static int idx(int x, int y, int z) { return (y * W + z) * W + x; }
 
-    public int get(int x, int y, int z) { return b[(y * W + z) * W + x] & 255; }
+    public int get(int x, int y, int z) { return at((y * W + z) * W + x); }
+
+    public int at(int i) { return hi == null ? b[i] & 255 : (b[i] & 255) | (hi[i] << 8); }
 
     public int meta(int x, int y, int z) { return m[(y * W + z) * W + x] & 255; }
 
@@ -33,6 +37,8 @@ public final class Chunk {
     public void set(int x, int y, int z, int id, int meta) {
         int i = (y * W + z) * W + x;
         b[i] = (byte) id;
+        if (id > 255 && hi == null) hi = new byte[N];
+        if (hi != null) hi[i] = (byte) (id >> 8);
         m[i] = (byte) meta;
         if (id != 0 && y > maxY) maxY = y;
     }
@@ -42,7 +48,7 @@ public final class Chunk {
         for (int y = H - 1; y >= 0; y--) {
             int base = y * W * W;
             for (int i = 0; i < W * W; i++) {
-                if (b[base + i] != 0) {
+                if (at(base + i) != 0) {
                     maxY = y;
                     return;
                 }
