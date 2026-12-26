@@ -67,6 +67,12 @@ public final class J2DPainter implements Painter {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
     }
 
+    public void tileRect(int t, float x, float y, float w, float h) {
+        if (w <= 0.5f || h <= 0.5f) return;
+        int sx = (t % Tex.PER_ROW) * Tex.TILE, sy = (t / Tex.PER_ROW) * Tex.TILE;
+        g.drawImage(atlas, Math.round(x), Math.round(y), Math.round(x + w), Math.round(y + h), sx, sy, sx + Tex.TILE, sy + Tex.TILE, null);
+    }
+
     public void tile(int t, float x, float y, float size) {
         int sx = (t % Tex.PER_ROW) * Tex.TILE, sy = (t / Tex.PER_ROW) * Tex.TILE;
         g.drawImage(atlas, Math.round(x), Math.round(y), Math.round(x + size), Math.round(y + size), sx, sy, sx + Tex.TILE, sy + Tex.TILE, null);

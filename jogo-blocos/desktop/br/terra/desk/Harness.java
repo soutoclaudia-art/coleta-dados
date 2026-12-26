@@ -1718,6 +1718,14 @@ public final class Harness {
         expect(ui.state == Ui.INV, "mochila abre");
         drawUi();
         shot("98_mochila_branca");
+        // armadura de ferro vestida: aparece no bonequinho da mochila
+        for (int k = 0; k < 4; k++) { g.inv.id[Inventory.ARMOR0 + k] = Items.armor(1, k); g.inv.count[Inventory.ARMOR0 + k] = 1; }
+        ui.invCursorTest(8);
+        for (int k = 0; k < 12; k++) drawUi();
+        shot("98b_bonequinho_olha_direita");
+        ui.invCursorTest(Inventory.ARMOR0);
+        for (int k = 0; k < 12; k++) drawUi();
+        shot("98c_bonequinho_olha_armadura");
         // jogar direto da mochila: R2 joga 1, L2 joga a pilha
         g.drops.clear();
         g.inv.id[40] = Items.DIAMOND; g.inv.count[40] = 5;
@@ -1757,6 +1765,17 @@ public final class Harness {
         run(2);
         shot("99b_zumbi_verde");
         g.mobs.clear();
+        // terceira pessoa: armadura vestida no boneco
+        ui.onKey(Ui.G_SELECT, true, true); ui.onKey(Ui.G_SELECT, false, true);
+        float yaw0 = g.p.yaw;
+        g.p.yaw = 0;
+        g.pitch = -0.2f;
+        run(3);
+        shot("99d_armadura_vestida");
+        g.p.yaw = yaw0;
+        ui.onKey(Ui.G_SELECT, true, true); ui.onKey(Ui.G_SELECT, false, true);
+        run(2);
+        shot("99e_manga_armadura");
         // piscina de lava na frente
         int lx = (int) Math.floor(g.p.x), ly = (int) Math.floor(g.p.y) - 1, lz = (int) Math.floor(g.p.z);
         for (int dx = -3; dx <= 3; dx++)

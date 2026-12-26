@@ -37,5 +37,7 @@ public final class SubPainter implements Painter {
 
     public void tile(int tile, float x, float y, float size) { base.tile(tile, ox + x, oy + y, size); }
 
+    public void tileRect(int tile, float x, float y, float w, float h) { base.tileRect(tile, ox + x, oy + y, w, h); }
+
     public void circle(float cx, float cy, float r, float stroke, int argb) { base.circle(ox + cx, oy + cy, r, stroke, argb); }
 }

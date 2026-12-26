@@ -72,6 +72,14 @@ final class CanvasPainter implements Painter {
         c.drawCircle(cx, cy, r, round);
     }
 
+    public void tileRect(int t, float x, float y, float w, float h) {
+        if (w <= 0.5f || h <= 0.5f) return;
+        int sx = (t % Tex.PER_ROW) * Tex.TILE, sy = (t / Tex.PER_ROW) * Tex.TILE;
+        src.set(sx, sy, sx + Tex.TILE, sy + Tex.TILE);
+        dst.set(x, y, x + w, y + h);
+        c.drawBitmap(atlas, src, dst, bmp);
+    }
+
     public void tile(int t, float x, float y, float size) {
         int sx = (t % Tex.PER_ROW) * Tex.TILE, sy = (t / Tex.PER_ROW) * Tex.TILE;
         src.set(sx, sy, sx + Tex.TILE, sy + Tex.TILE);

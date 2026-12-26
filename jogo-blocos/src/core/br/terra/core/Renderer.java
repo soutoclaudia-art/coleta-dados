@@ -818,6 +818,8 @@ public final class Renderer {
         float yaw = 0.25f + sw * 0.35f;
         // manga e mao
         if (looks[g.cur].top != 1) shirt = hand; // manga curta: so o braco aparece
+        int chestT = Skins.armorTile(g.inv.id[Inventory.ARMOR0 + 1]);
+        if (chestT >= 0) shirt = chestT; // peitoral vestido aparece na manga
         n = Mesher.box(dyn, n, hx, hy, hz, yaw, -0.07f, -0.3f, -0.07f, 0.07f, -0.06f, 0.07f, shirt, shirt, 1f, lt);
         n = Mesher.box(dyn, n, hx, hy, hz, yaw, -0.065f, -0.06f, -0.065f, 0.065f, 0.06f, 0.065f, hand, hand, 1f, lt);
         if (held > 0) {
@@ -1833,6 +1835,10 @@ public final class Renderer {
         if (j == g.cur && g.swingT < 0.3f) arm = (float) Math.sin(g.swingT / 0.3f * Math.PI) * 0.25f;
         int start = n;
         n = Skins.mesh(dyn, n, ox, oy, oz, e.yaw, looks[j], j, dying > 0 ? 0 : leg, dying > 0 ? 0 : arm, lt);
+        Inventory pin = g.ps[j].inv;
+        for (int k = 0; k < 4; k++) worn[k] = pin.id[Inventory.ARMOR0 + k];
+        n = ensureDyn(n, 14 * 6 * 4 * Mesher.FLOATS);
+        n = Skins.armor(dyn, n, ox, oy, oz, e.yaw, looks[j], worn, dying > 0 ? 0 : leg, dying > 0 ? 0 : arm, lt);
         if (dying > 0) {
             // tomba para o lado: gira em volta do eixo frente-tras, apoiado no pe
             double a = dying * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
@@ -1850,6 +1856,7 @@ public final class Renderer {
     }
 
     private final float[] walk = new float[2];
+    private final int[] worn = new int[4];
 
     private final float[] obox = new float[64];
 

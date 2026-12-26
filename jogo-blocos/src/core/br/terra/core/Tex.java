@@ -100,6 +100,8 @@ public final class Tex {
             BIRCH_SIDE = 482, DRY_TOP = 483, DRY_SIDE = 484, MUSH_STEM = 485, MUSH_CAP = 486,
             DAISY = 487, I_MUSHROOM = 488, GIRAFFE_FUR = 489, GIRAFFE_FACE = 490, ELEPHANT_SKIN = 491,
             ELEPHANT_FACE = 492, SHROOM_FACE = 493;
+    /** 3.5.6: chapas de armadura vestida (couro, ferro, diamante, cobre, ouro). */
+    public static final int ARMOR_WORN = 494;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1572,6 +1574,20 @@ public final class Tex {
         // 3.5.4: margarida (petalas brancas, miolo amarelo)
         flower(DAISY, rgb(246, 246, 240));
         disc(DAISY, 8, 5.5f, 1.2f, 1.2f, rgb(240, 200, 40), 0.05f);
+        // armadura vestida: chapa com borda escura, rebites e brilho em cima
+        int[] am = {rgb(140, 88, 52), rgb(200, 204, 210), rgb(92, 220, 214), rgb(214, 124, 72), rgb(246, 206, 64)};
+        for (int k = 0; k < am.length; k++) {
+            int t = ARMOR_WORN + k, c = am[k];
+            noise(t, c, k == 0 ? 0.1f : 0.05f);
+            for (int i = 0; i < 16; i++) {
+                set(t, i, 0, shade(c, 0.6f)); set(t, i, 15, shade(c, 0.6f));
+                set(t, 0, i, shade(c, 0.65f)); set(t, 15, i, shade(c, 0.65f));
+                set(t, i, 1, shade(c, 1.22f));
+            }
+            if (k != 0) { set(t, 3, 3, shade(c, 0.7f)); set(t, 12, 3, shade(c, 0.7f)); set(t, 3, 12, shade(c, 0.7f)); set(t, 12, 12, shade(c, 0.7f)); }
+            else for (int i = 2; i < 14; i += 3) set(t, i, 8, shade(c, 0.75f)); // costura do couro
+            line(t, 4, 6, 7, 3, 0.5f, shade(c, 1.3f));
+        }
         // cogumelo (item): chapeu vermelho com pintas e talo bege
         clear(I_MUSHROOM);
         rect(I_MUSHROOM, 7, 8, 9, 14, rgb(226, 216, 190), 0.04f);

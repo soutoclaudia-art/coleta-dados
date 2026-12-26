@@ -2295,6 +2295,68 @@ public final class Ui {
     private static final int INK = 0xFF1E1E1E, INK_DIM = 0xFF5F5F5F;
     private boolean lightUi;
 
+    private float dollLookX, dollLookY;
+
+    /** Bonequinho de frente (personagem criado + armadura vestida); a cabeca vira para (tx, ty). */
+    private void drawDoll(Painter p, float s, float cx, float baseY, float u, float tx, float ty) {
+        int j = game.cur;
+        Look l = looks[j];
+        int b = Skins.base(j);
+        Inventory inv = game.inv;
+        float w = l.girl ? 0.23f : 0.25f, aw = l.girl ? 0.13f : 0.14f;
+        // chao com sombra
+        p.rect(cx - 0.36f * u, baseY + 2 * s, 0.72f * u, 6 * s, 0x33000000);
+        // cabelo comprido atras da cabeca
+        if (l.hair == 1) part(p, cx, baseY, u, b + Skins.HAIR, -0.25f, 1.0f, 0.25f, 1.8f);
+        if (l.hair == 3) part(p, cx, baseY, u, b + Skins.HAIR, -0.28f, 1.42f, 0.28f, 1.98f);
+        if (l.hair == 4) part(p, cx, baseY, u, b + Skins.HAIR, -0.1f, 1.8f, 0.1f, 2.0f);
+        part(p, cx, baseY, u, b + Skins.LEG, -0.24f, 0f, -0.02f, 0.72f);
+        part(p, cx, baseY, u, b + Skins.LEG, 0.02f, 0f, 0.24f, 0.72f);
+        if (l.skirt()) part(p, cx, baseY, u, b + Skins.SKIRT, -w - 0.03f, l.top == 2 ? 0.36f : 0.42f, w + 0.03f, 0.8f);
+        part(p, cx, baseY, u, b + Skins.TORSO_F, -w, 0.72f, w, 1.38f);
+        part(p, cx, baseY, u, b + Skins.ARM, -w - aw, 0.74f, -w, 1.38f);
+        part(p, cx, baseY, u, b + Skins.ARM, w, 0.74f, w + aw, 1.38f);
+        // armadura vestida
+        int bt = Skins.armorTile(inv.id[Inventory.ARMOR0 + 3]), lg = Skins.armorTile(inv.id[Inventory.ARMOR0 + 2]);
+        int ch = Skins.armorTile(inv.id[Inventory.ARMOR0 + 1]), hm = Skins.armorTile(inv.id[Inventory.ARMOR0]);
+        if (lg >= 0) {
+            float y0 = bt >= 0 ? 0.25f : 0.12f;
+            part(p, cx, baseY, u, lg, -0.26f, y0, -0.01f, 0.76f);
+            part(p, cx, baseY, u, lg, 0.01f, y0, 0.26f, 0.76f);
+        }
+        if (bt >= 0) {
+            part(p, cx, baseY, u, bt, -0.27f, -0.01f, -0.0f, 0.24f);
+            part(p, cx, baseY, u, bt, 0.0f, -0.01f, 0.27f, 0.24f);
+        }
+        if (ch >= 0) {
+            part(p, cx, baseY, u, ch, -w - 0.035f, 0.7f, w + 0.035f, 1.4f);
+            part(p, cx, baseY, u, ch, -w - aw - 0.035f, 1.08f, -w, 1.42f);
+            part(p, cx, baseY, u, ch, w, 1.08f, w + aw + 0.035f, 1.42f);
+        }
+        // cabeca virando para onde o cursor esta (suave)
+        float hs = 0.46f * u, hx = cx - 0.23f * u, hy = baseY - 1.84f * u;
+        float dx = Math.max(-1f, Math.min(1f, (tx - (hx + hs / 2)) / (260 * s)));
+        float dy = Math.max(-1f, Math.min(1f, (ty - (hy + hs / 2)) / (260 * s)));
+        dollLookX += (dx - dollLookX) * 0.25f;
+        dollLookY += (dy - dollLookY) * 0.25f;
+        float off = dollLookX * hs * 0.24f, voff = dollLookY * hs * 0.16f, ao = Math.abs(off), av = Math.abs(voff);
+        float fx = off > 0 ? hx + ao : hx, fy = voff > 0 ? hy + av : hy;
+        p.tileRect(b + Skins.HEAD_S, off > 0 ? hx : hx + hs - ao, hy, ao, hs);           // lado da cabeca aparecendo
+        if (voff > 0) p.tileRect(b + Skins.HEAD_T, fx, hy, hs - ao, av);                 // olhando para baixo: topo aparece
+        else p.tileRect(b + Skins.SKINP, fx, hy + hs - av, hs - ao, av);                 // olhando para cima: queixo
+        p.tileRect(b + Skins.HEAD_F, fx, fy, hs - ao, hs - av);
+        if (hm >= 0) {
+            part(p, cx, baseY, u, hm, -0.26f, 1.72f, 0.26f, 1.88f);
+            part(p, cx, baseY, u, hm, -0.26f, 1.4f, -0.22f, 1.72f);
+            part(p, cx, baseY, u, hm, 0.22f, 1.4f, 0.26f, 1.72f);
+        }
+    }
+
+    /** Parte do bonequinho em metros (x para a direita, y para cima a partir do pe). */
+    private static void part(Painter p, float cx, float baseY, float u, int tile, float x0, float y0, float x1, float y1) {
+        p.tileRect(tile, cx + x0 * u, baseY - y1 * u, (x1 - x0) * u, (y1 - y0) * u);
+    }
+
     private void whitePanel(Painter p, float s, float x, float y, float w, float h) {
         p.rect(x - 4 * s, y - 4 * s, w + 8 * s, h + 8 * s, 0xFF8A8A8A); // contorno
         p.rect(x, y, w, h, 0xFFFFFFFF);
@@ -2651,7 +2713,7 @@ public final class Ui {
         Inventory inv = game.inv;
         float top = py + 84 * s;
         if (invTab == 0) {
-            float ss = 60 * s, gap = 8 * s, tw = 9 * ss + 8 * gap, sx = (W - tw) / 2;
+            float ss = 60 * s, gap = 8 * s, tw = 9 * ss + 8 * gap, sx = px + 196 * s;
             p.text("Barra rápida", sx, top + 16 * s, 20 * s, DIM, 0);
             for (int r = 0; r < Inventory.MAIN / 9; r++) {
                 float y = top + 24 * s + r * (ss + gap) + (r > 0 ? 28 * s : 0);
@@ -2668,11 +2730,26 @@ public final class Ui {
                 String[] pc = {"Cabeça", "Peito", "Pernas", "Pés", "Mão esq."};
                 for (int c = 0; c < 5; c++) {
                     int i = Inventory.ARMOR0 + c;
-                    float x = sx + 82 * s + c * (ss + gap + 66 * s);
+                    float x = sx + 64 * s + c * (ss + gap + 78 * s);
                     p.text(pc[c], x - 6 * s, y + ss * 0.6f, 17 * s, DIM, 2);
                     slot(p, s, x, y, ss, inv, i, !invOnTabs && i == invCursor, i == heldSlot);
                     hit(x, y, ss, ss, H_SLOT, i);
                 }
+            }
+            // bonequinho do jogador olhando para o espaco escolhido
+            {
+                float tx, ty;
+                if (invOnTabs) { tx = px + 140 * s; ty = py + 20 * s; }
+                else if (invCursor >= Inventory.ARMOR0) {
+                    int c = invCursor - Inventory.ARMOR0;
+                    tx = sx + 64 * s + c * (ss + gap + 78 * s) + ss / 2;
+                    ty = top + 24 * s + (Inventory.MAIN / 9) * (ss + gap) + 46 * s + ss / 2;
+                } else {
+                    int r = invCursor / 9, c = invCursor % 9;
+                    tx = sx + c * (ss + gap) + ss / 2;
+                    ty = top + 24 * s + r * (ss + gap) + (r > 0 ? 28 * s : 0) + ss / 2;
+                }
+                drawDoll(p, s, px + 100 * s, top + 360 * s, 150 * s, tx, ty);
             }
             if (!game.creative && !invOnTabs && invCursor == Inventory.OFFHAND)
                 p.text("Mão esquerda: segure o escudo aqui para se defender com L2 tendo espada ou ferramenta na mão", W / 2f,

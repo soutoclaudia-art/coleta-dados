@@ -233,6 +233,49 @@ public final class Skins {
     }
 
     /** Personagem inteiro. Frente = -Z local. leg/arm = balanco das pernas/bracos; lt = ceu*16+bloco. */
+    /** Tile da chapa de armadura vestida, ou -1 se o espaco esta vazio. */
+    public static int armorTile(int id) {
+        if (!Items.isArmor(id)) return -1;
+        int m;
+        if (Items.isCopperArmor(id)) m = 3;
+        else if (Items.isGoldArmor(id)) m = 4;
+        else m = (id - Items.ARMOR_BASE) / 4; // 0 couro, 1 ferro, 2 diamante
+        return Tex.ARMOR_WORN + m;
+    }
+
+    /** Armadura vestida por cima do boneco: um pouco maior que cada parte do corpo. ids: capacete, peito, calca, botas. */
+    public static int armor(float[] a, int n, double ox, double oy, double oz, float yaw, Look l, int[] ids,
+                            float leg, float arm, float lt) {
+        float w = l.girl ? 0.23f : 0.25f, aw = l.girl ? 0.13f : 0.14f, e = 0.035f;
+        int t;
+        if ((t = armorTile(ids[3])) >= 0) { // botas
+            int[] tt = tiles(t, t, t, t, t);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.24f - e, -0.01f, -0.1f + leg - e, -0.02f + e, 0.24f, 0.1f + leg + e, tt, 1f, lt);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, 0.02f - e, -0.01f, -0.1f - leg - e, 0.24f + e, 0.24f, 0.1f - leg + e, tt, 1f, lt);
+        }
+        if ((t = armorTile(ids[2])) >= 0) { // calca (acima das botas)
+            int[] tt = tiles(t, t, t, t, t);
+            float y0 = armorTile(ids[3]) >= 0 ? 0.25f : 0.12f;
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.24f - e * 0.6f, y0, -0.1f + leg - e * 0.6f, -0.02f + e * 0.6f, 0.76f, 0.1f + leg + e * 0.6f, tt, 1f, lt);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, 0.02f - e * 0.6f, y0, -0.1f - leg - e * 0.6f, 0.24f + e * 0.6f, 0.76f, 0.1f - leg + e * 0.6f, tt, 1f, lt);
+        }
+        if ((t = armorTile(ids[1])) >= 0) { // peitoral e ombreiras
+            int[] tt = tiles(t, t, t, t, t);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -w - e, 0.7f, -0.13f - e, w + e, 1.4f, 0.13f + e, tt, 1f, lt);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -w - aw - e, 1.08f, -0.09f - arm - e, -w, 1.42f, 0.09f - arm + e, tt, 1f, lt);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, w, 1.08f, -0.09f + arm - e, w + aw + e, 1.42f, 0.09f + arm + e, tt, 1f, lt);
+        }
+        if ((t = armorTile(ids[0])) >= 0) { // capacete: deixa o rosto aparecer
+            int[] tt = tiles(t, t, t, t, t);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.26f, 1.72f, -0.26f, 0.26f, 1.88f, 0.26f, tt, 1f, lt);   // topo
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.26f, 1.4f, -0.1f, -0.23f, 1.72f, 0.26f, tt, 1f, lt);     // lado esq
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, 0.23f, 1.4f, -0.1f, 0.26f, 1.72f, 0.26f, tt, 1f, lt);       // lado dir
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.26f, 1.4f, 0.23f, 0.26f, 1.72f, 0.26f, tt, 1f, lt);      // nuca
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.26f, 1.66f, -0.27f, 0.26f, 1.72f, -0.23f, tt, 1f, lt);  // aba da testa
+        }
+        return n;
+    }
+
     public static int mesh(float[] a, int n, double ox, double oy, double oz, float yaw, Look l, int player,
                            float leg, float arm, float lt) {
         int b = base(player);
