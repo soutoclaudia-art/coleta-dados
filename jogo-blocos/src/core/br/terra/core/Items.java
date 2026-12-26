@@ -26,6 +26,8 @@ public final class Items {
     public static final int ARMOR_BASE = 140;
     public static final int ARMOR_LAST = 151;
     public static final int LAST = 219;
+    /** 3.9: equipamento de mergulho e caranguejo (acima dos ids de bloco). */
+    public static final int MASK = 272, FLIPPERS = 273, CRAB_RAW = 274, CRAB_COOKED = 275, LAST_HI = 275;
 
     public static boolean isPotion(int id) { return (id >= POTION_HEAL && id <= POTION_SPEED) || (id >= POTION_STRENGTH && id <= POTION_FIRE); }
 
@@ -51,13 +53,13 @@ public final class Items {
 
     public static boolean valid(int id) {
         return isBlock(id) || (id >= STICK && id <= FISH_RAW) || (id >= FISH_COOKED && id <= LAST)
-                || isTool(id) || isArmor(id);
+                || isTool(id) || isArmor(id) || (id >= MASK && id <= LAST_HI);
     }
 
     public static boolean isBlock(int id) { return id > 0 && id < Blocks.COUNT && Blocks.NAME[id] != null; }
 
     public static boolean placeable(int id) {
-        return isBlock(id) && id != Blocks.WATER && id != Blocks.LAVA && id != Blocks.WHEAT && id != Blocks.FARMLAND
+        return isBlock(id) && id != Blocks.WATER && id != Blocks.FLOW && id != Blocks.LAVA && id != Blocks.WHEAT && id != Blocks.FARMLAND
                 && id != Blocks.SPAWNER && id != Blocks.CARROTS && id != Blocks.MELON_STEM && id != Blocks.FIRE
                 && id != Blocks.PISTON_HEAD && id != Blocks.PORTAL;
     }
@@ -84,6 +86,10 @@ public final class Items {
             return PIECE[k % 4] + " " + MAT[k / 4];
         }
         switch (id) {
+            case MASK: return "Máscara de mergulho";
+            case FLIPPERS: return "Nadadeiras";
+            case CRAB_RAW: return "Caranguejo cru";
+            case CRAB_COOKED: return "Caranguejo assado";
             case STICK: return "Graveto";
             case COAL: return "Carvão";
             case IRON_BAR: return "Barra de ferro";
@@ -182,6 +188,8 @@ public final class Items {
             if (id == Blocks.FLOWER_POT) return Tex.I_POT;
             if (id == Blocks.ANVIL) return Tex.I_ANVIL;
             if (id == Blocks.ARMOR_STAND) return Tex.I_STAND;
+            if (id == Blocks.CHAIR) return Tex.I_CHAIR;
+            if (id == Blocks.DINING) return Tex.I_DINING;
             if (Blocks.SHAPE[id] == Blocks.S_CROSS) return Blocks.TOP[id];
             if (Blocks.FRONT[id] >= 0) return Blocks.FRONT[id];
             return Blocks.SIDE[id];
@@ -193,6 +201,10 @@ public final class Items {
         if (id >= TOOL_BASE && id < ARMOR_BASE) return isTool(id) ? Tex.I_TOOLS + (id - TOOL_BASE) : Tex.I_STICK;
         if (id >= ARMOR_BASE && id <= ARMOR_LAST) return Tex.I_ARMOR + (id - ARMOR_BASE);
         switch (id) {
+            case MASK: return Tex.I_MASK;
+            case FLIPPERS: return Tex.I_FLIPPERS;
+            case CRAB_RAW: return Tex.I_CRAB_RAW;
+            case CRAB_COOKED: return Tex.I_CRAB_COOKED;
             case STICK: return Tex.I_STICK;
             case COAL: return Tex.I_COAL;
             case IRON_BAR: return Tex.I_IRON_BAR;
@@ -311,15 +323,18 @@ public final class Items {
         return 0;
     }
 
-    public static boolean isArmor(int id) { return (id >= ARMOR_BASE && id <= ARMOR_LAST) || isCopperArmor(id) || isGoldArmor(id); }
+    public static boolean isArmor(int id) { return (id >= ARMOR_BASE && id <= ARMOR_LAST) || isCopperArmor(id) || isGoldArmor(id) || id == MASK || id == FLIPPERS; }
 
     public static int armorPiece(int id) {
+        if (id == MASK) return 0;
+        if (id == FLIPPERS) return 3;
         if (isGoldArmor(id)) return id - GOLD_ARMOR;
         return isCopperArmor(id) ? id - COPPER_ARMOR : (id - ARMOR_BASE) % 4;
     }
 
     public static int armorPoints(int id) {
         if (!isArmor(id)) return 0;
+        if (id == MASK || id == FLIPPERS) return 1;
         if (isCopperArmor(id)) return new int[]{2, 5, 4, 1}[armorPiece(id)];
         if (isGoldArmor(id)) return new int[]{2, 5, 3, 1}[armorPiece(id)];
         int m = (id - ARMOR_BASE) / 4, p = armorPiece(id);
@@ -346,6 +361,8 @@ public final class Items {
             case SALMON_RAW: return 2;
             case SALMON_COOKED: return 7;
             case PUFFERFISH: return 1;
+            case CRAB_RAW: return 2;
+            case CRAB_COOKED: return 7;
         }
         return 0;
     }

@@ -8,7 +8,8 @@ public final class Mob extends Entity {
             TURTLE = 18, BEE = 19, FISH = 20, SQUID = 21, SPIDER = 22, FROST = 23, DROWNED = 24, MINECART = 25,
             WOLF = 26, POLAR = 27, PANDA = 28, PARROT = 29, DOLPHIN = 30, FROG = 31, ARMADILLO = 32, CAMEL = 33,
             DONKEY = 34, BAT = 35, CAVE_SPIDER = 36, IMP = 37, GOLEM = 38,
-            GIRAFFE = 39, ELEPHANT = 40, SHROOMLING = 41;
+            GIRAFFE = 39, ELEPHANT = 40, SHROOMLING = 41,
+            RAY = 42, JELLY = 43, CRAB = 44;
     /** 3.2: monstro com armadura (0 nenhuma, 1 cobre, 2 ferro): leva menos dano e larga itens melhores. */
     public int armor;
     /** Tatu enrolado (leva pouco dano). */
@@ -54,6 +55,9 @@ public final class Mob extends Entity {
     public float slamCd = 5, summonCd = 8;
     /** Alvo do cachorro. */
     public Mob target;
+    /** 3.9: animal de estimacao no modo buscar e o item que esta trazendo. */
+    public boolean fetch;
+    public Drop carry;
 
     public Mob(int type, double x, double y, double z) {
         this.type = type;
@@ -145,6 +149,15 @@ public final class Mob extends Entity {
             case DOLPHIN:
                 w = 0.9f; h = 0.6f; health = maxHealth = 10;
                 break;
+            case RAY:
+                w = 1.1f; h = 0.3f; health = maxHealth = 10;
+                break;
+            case JELLY:
+                w = 0.6f; h = 0.8f; health = maxHealth = 4;
+                break;
+            case CRAB:
+                w = 0.5f; h = 0.4f; health = maxHealth = 6;
+                break;
             case FROG:
                 w = 0.5f; h = 0.5f; health = maxHealth = 10;
                 break;
@@ -195,7 +208,10 @@ public final class Mob extends Entity {
     public boolean chestMount() { return type == LLAMA || type == DONKEY; }
 
     /** Vive na agua (peixe e lula): nada, nao anda. */
-    public boolean aquatic() { return type == FISH || type == SQUID || type == DOLPHIN; }
+    public boolean aquatic() { return type == FISH || type == SQUID || type == DOLPHIN || type == RAY || type == JELLY; }
+
+    /** Obedece comandos: seguir, ficar e buscar. */
+    public boolean pet() { return type == DOG || type == CAT || type == PARROT; }
 
     /** Montaria (cavalo e lhama). */
     public boolean mount() { return type == HORSE || type == LLAMA || type == DONKEY || type == CAMEL; }

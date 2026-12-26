@@ -32,6 +32,7 @@ final class AndroidGL implements GL {
     public int getUniformLocation(int p, String name) { return GLES20.glGetUniformLocation(p, name); }
     public void uniformMatrix4fv(int loc, float[] m) { GLES20.glUniformMatrix4fv(loc, 1, false, m, 0); }
     public void uniform3f(int loc, float a, float b, float c) { GLES20.glUniform3f(loc, a, b, c); }
+    public void uniform4f(int loc, float a, float b, float c, float d) { GLES20.glUniform4f(loc, a, b, c, d); }
     public void uniform2f(int loc, float a, float b) { GLES20.glUniform2f(loc, a, b); }
     public void uniform1f(int loc, float a) { GLES20.glUniform1f(loc, a); }
     public void uniform1i(int loc, int a) { GLES20.glUniform1i(loc, a); }

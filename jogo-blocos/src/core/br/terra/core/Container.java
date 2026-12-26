@@ -13,9 +13,12 @@ public final class Container {
         this.x = x;
         this.y = y;
         this.z = z;
-        int n = type == Blocks.CHEST ? 27 : type == Blocks.ITEM_FRAME ? 1 : type == Blocks.ARMOR_STAND ? 4 : 3;
+        int n = chest() ? 27 : type == Blocks.ITEM_FRAME ? 1 : type == Blocks.ARMOR_STAND ? 4 : 3;
         inv = new Inventory(n, n);
     }
+
+    /** Bau ou armario: 27 espacos. */
+    public boolean chest() { return type == Blocks.CHEST || type == Blocks.WARDROBE; }
 
     public static final float COOK_TIME = 5f;
 
@@ -33,6 +36,7 @@ public final class Container {
             case Blocks.SAND: return Blocks.GLASS;
             case Items.MEAT_RAW: return Items.MEAT_COOKED;
             case Items.FISH_RAW: return Items.FISH_COOKED;
+            case Items.CRAB_RAW: return Items.CRAB_COOKED;
             case Items.EGG: return Items.FRIED_EGG;
             case Items.SALMON_RAW: return Items.SALMON_COOKED;
             case Items.CLAY_BALL: return Items.BRICK_ITEM;

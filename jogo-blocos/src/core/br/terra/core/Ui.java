@@ -374,6 +374,7 @@ public final class Ui {
             for (int i = 1; i < Blocks.COUNT; i++)
                 if (Items.placeable(i) && i != Blocks.CHECKPOINT && i != Blocks.GOAL) tmp[n++] = i;
             for (int i = Items.STICK; i <= Items.LAST; i++) if (Items.valid(i)) tmp[n++] = i;
+            for (int i = Items.MASK; i <= Items.LAST_HI; i++) tmp[n++] = i;
             palette = new int[n];
             System.arraycopy(tmp, 0, palette, 0, n);
         }
@@ -439,6 +440,7 @@ public final class Ui {
                 else if (k.equals("distauto")) autoDist = v.equals("1");
                 else if (k.equals("vibracao")) rumbleOn = v.equals("1");
                 else if (k.equals("dicas")) tipsOn = v.equals("1");
+                else if (k.equals("sombras")) Mesher.shadows = Math.max(0, Math.min(2, Integer.parseInt(v)));
                 else if (k.equals("estacoes")) seasonsOn = v.equals("1");
                 else if (k.equals("visao")) Renderer.fovKick = v.equals("1");
                 else if (k.equals("placar")) hudIdx = Math.max(0, Math.min(HUD_SCALE.length - 1, Integer.parseInt(v)));
@@ -475,6 +477,7 @@ public final class Ui {
             w.write("distauto=" + (autoDist ? 1 : 0) + "\n");
             w.write("vibracao=" + (rumbleOn ? 1 : 0) + "\n");
             w.write("dicas=" + (tipsOn ? 1 : 0) + "\n");
+            w.write("sombras=" + Mesher.shadows + "\n");
             w.write("estacoes=" + (seasonsOn ? 1 : 0) + "\n");
             w.write("visao=" + (Renderer.fovKick ? 1 : 0) + "\n");
             w.write("placar=" + hudIdx + "\n");
@@ -1196,6 +1199,10 @@ public final class Ui {
             if (rumbleOn) buzz(180);
         } else if (s.startsWith("Dicas")) tipsOn = !tipsOn;
         else if (s.startsWith("Estações")) seasonsOn = !seasonsOn;
+        else if (s.startsWith("Sombras do sol")) {
+            Mesher.shadows = (Mesher.shadows + 1) % 3;
+            renderer.requestRemesh();
+        }
         else if (s.startsWith("Visão ao correr")) Renderer.fovKick = !Renderer.fovKick;
         else return false;
         saveSettings();
@@ -1428,6 +1435,7 @@ public final class Ui {
                     "Distância automática: " + (autoDist ? "ligada" : "desligada"),
                     "Vibração do controle: " + (rumbleOn ? "ligada" : "desligada"),
                     "Dicas de primeiros passos: " + (tipsOn ? "ligadas" : "desligadas"),
+                    "Sombras do sol: " + new String[]{"desligadas", "fixas", "seguem o sol (pesada)"}[Mesher.shadows],
                     "Estações do ano: " + (seasonsOn ? "ligadas" : "desligadas"),
                     "Visão ao correr: " + (Renderer.fovKick ? "abre um pouco" : "parada"), "Voltar"};
             case DEAD: return new String[]{"Renascer"};
@@ -2290,7 +2298,7 @@ public final class Ui {
         switch (b) {
             case Blocks.GRASS: return 0xFF5DA03A;
             case Blocks.SAND: return 0xFFE0D090;
-            case Blocks.WATER: return 0xFF3A6FD8;
+            case Blocks.WATER: case Blocks.FLOW: return 0xFF3A6FD8;
             case Blocks.LAVA: return 0xFFFF6A10;
             case Blocks.EMBERSTONE: case Blocks.EMBER_ORE: return 0xFF7A2620;
             case Blocks.ASH: return 0xFF5C5450;
@@ -2527,7 +2535,7 @@ public final class Ui {
             go(PLAY);
             return;
         }
-        int topCols = ct.type == Blocks.CHEST ? 9 : 3, topRows = ct.type == Blocks.CHEST ? 3 : 1;
+        int topCols = ct.chest() ? 9 : 3, topRows = ct.chest() ? 3 : 1;
         int cols = ctSection == 0 ? topCols : 9;
         int rows = ctSection == 0 ? topRows : Inventory.MAIN / 9;
         int col = ctCursor % cols, row = ctCursor / cols;
@@ -2544,7 +2552,7 @@ public final class Ui {
             if (row < rows - 1) row++;
             else if (ctSection == 0) {
                 ctSection = 1;
-                ctCursor = ct.type == Blocks.CHEST ? col : col * 3;
+                ctCursor = ct.chest() ? col : col * 3;
                 return;
             }
         } else if (nav == K_OK) {
@@ -2823,6 +2831,8 @@ public final class Ui {
             part(p, cx, baseY, u, hm, -0.26f, 1.4f, -0.22f, 1.72f);
             part(p, cx, baseY, u, hm, 0.22f, 1.4f, 0.26f, 1.72f);
         }
+        if (inv.id[Inventory.ARMOR0] == Items.MASK) p.tileRect(Tex.I_MASK, fx, hy + hs * 0.12f, hs - ao, hs * 0.62f);
+        if (inv.id[Inventory.ARMOR0 + 3] == Items.FLIPPERS) p.tileRect(Tex.I_FLIPPERS, cx - 0.32f * u, baseY - 0.3f * u, 0.64f * u, 0.36f * u);
     }
 
     /** Parte do bonequinho em metros (x para a direita, y para cima a partir do pe). */
@@ -3333,10 +3343,10 @@ public final class Ui {
         int W = p.width(), H = p.height();
         float pw = 940 * s, ph = 660 * s, px = (W - pw) / 2, py = (H - ph) / 2 - 10 * s;
         whitePanel(p, s, px, py, pw, ph);
-        float ss = (ct.type == Blocks.CHEST ? 48 : 52) * s, gap = 8 * s, tw = 9 * ss + 8 * gap, sx = (W - tw) / 2;
+        float ss = (ct.chest() ? 48 : 52) * s, gap = 8 * s, tw = 9 * ss + 8 * gap, sx = (W - tw) / 2;
         float y = py + 56 * s;
-        if (ct.type == Blocks.CHEST) {
-            p.text("Baú", W / 2f, py + 40 * s, 30 * s, TEXT, 1);
+        if (ct.chest()) {
+            p.text(ct.type == Blocks.WARDROBE ? "Armário" : "Baú", W / 2f, py + 40 * s, 30 * s, TEXT, 1);
             for (int r = 0; r < 3; r++)
                 for (int c = 0; c < 9; c++) {
                     int i = r * 9 + c;
@@ -3473,6 +3483,8 @@ public final class Ui {
                     "  Cavalo: dome com maçã, ponha sela e monte.",
                     "  Lhama: sela para montar; baú nela (agache).",
                     "  Gato: dome com peixe; estourões têm medo dele.",
+                    "  Bicho domado: usar troca seguir, ficar e buscar itens.",
+                    "  Armário: agache e use para trocar de roupa.",
                     "  Tesoura na colmeia dá mel: as abelhas picam!",
                     "  Com fome, a comida que você pega é comida na hora.",
                     "  Vara de pescar: L2 na água, L2 ao fisgar.",
@@ -3482,7 +3494,7 @@ public final class Ui {
                     "  Arqueiro atira de longe: proteja-se atrás de blocos.",
                     "  Aranhas sobem paredes; afogados vêm da água.",
                     "  Esqueleto de gelo (neve): flecha que deixa lento.",
-                    "  Templo no deserto e iglu na neve têm baú.",
+                    "  Templo, iglu e gruta submersa têm baú.",
             };
         }
         y += 60 * s;

@@ -27,7 +27,7 @@ public final class Audio {
             case Blocks.GOLD_BLOCK: case Blocks.DIAMOND_BLOCK: case Blocks.FURNACE: case Blocks.STAIRS_STONE:
             case Blocks.SLAB_STONE: case Blocks.CHECKPOINT: case Blocks.GOAL: return 1;
             case Blocks.SAND: case Blocks.GRAVEL: case Blocks.SNOW: return 2;
-            case Blocks.LOG: case Blocks.PLANKS: case Blocks.TABLE: case Blocks.CHEST: case Blocks.DOOR:
+            case Blocks.LOG: case Blocks.PLANKS: case Blocks.TABLE: case Blocks.CHEST: case Blocks.CHAIR: case Blocks.DINING: case Blocks.WARDROBE: case Blocks.DOOR:
             case Blocks.LADDER: case Blocks.STAIRS_WOOD: case Blocks.SLAB_WOOD: case Blocks.BED: return 3;
             case Blocks.GLASS: case Blocks.LAMP: return 4;
         }

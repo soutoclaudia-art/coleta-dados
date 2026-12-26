@@ -108,6 +108,10 @@ public final class Tex {
             AURORA_G = 519, AURORA_V = 520, GLIDER_A = 521, GLIDER_B = 522,
             SEAGRASS = 523, KELP = 524, CORAL0 = 525, CORAL_B0 = 528, ANEMONE = 531,
             BONE = 532, SKULL = 533, RIBS = 534;
+    /** 3.9 */
+    public static final int RAY_SKIN = 535, RAY_FACE = 536, JELLY = 537, JELLY_ARM = 538, CRAB = 539, CRAB_FACE = 540,
+            REEF0 = 541, REEF_COLORS = 5, WARD_FRONT = 546, WARD_SIDE = 547, I_MASK = 548, I_FLIPPERS = 549, I_CRAB_RAW = 550,
+            I_CRAB_COOKED = 551, I_CHAIR = 552, I_DINING = 553, WATER_FLOW = 554;
     public static final int[] WOOL_RGB = {0xFFF2F2EE, 0xFFC8343A, 0xFFE8862A, 0xFFF0D23A, 0xFF5AA83A, 0xFF3C64C8,
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
@@ -1547,11 +1551,87 @@ public final class Tex {
         generate35();
         generate36();
         generate37();
+        generate39();
     }
 
     private void fill(int t, int c) { rect(t, 0, 0, 15, 15, c, 0.02f); }
 
     /** 3.7: fundo do mar. */
+    private void crabIcon(int t, int c) {
+        clear(t);
+        disc(t, 8, 9, 4.6f, 3.2f, c, 0.06f);
+        for (int s = -1; s <= 1; s += 2) {
+            for (int k = 0; k < 3; k++) line(t, 8 + s * 4, 9 + k, 8 + s * 7, 10 + k * 2, 0.4f, shade(c, 0.8f));
+            line(t, 8 + s * 4, 7, 8 + s * 6, 5, 0.6f, c);
+            disc(t, 8 + s * 6, 3.8f, 1.6f, 1.6f, shade(c, 1.1f), 0);
+            set(t, 8 + s * 2, 6, rgb(20, 20, 24));
+        }
+        outline(t, shade(c, 0.4f));
+    }
+
+    private void generate39() {
+        noise(RAY_SKIN, rgb(70, 88, 122), 0.06f);
+        for (int k = 0; k < 12; k++) set(RAY_SKIN, rnd.nextInt(16), rnd.nextInt(16), rgb(170, 190, 214));
+        copy(RAY_SKIN, RAY_FACE);
+        rect(RAY_FACE, 2, 4, 4, 7, rgb(245, 240, 170), 0); rect(RAY_FACE, 11, 4, 13, 7, rgb(245, 240, 170), 0);
+        rect(RAY_FACE, 3, 5, 3, 7, rgb(20, 24, 36), 0); rect(RAY_FACE, 12, 5, 12, 7, rgb(20, 24, 36), 0);
+        noise(JELLY, rgb(238, 150, 206), 0.05f);
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) {
+            if (x % 4 == 0) set(JELLY, x, y, rgb(250, 188, 226));
+            if (y > 13) set(JELLY, x, y, rgb(255, 224, 242));
+        }
+        noise(JELLY_ARM, rgb(212, 128, 214), 0.08f);
+        noise(CRAB, rgb(214, 96, 52), 0.07f);
+        for (int k = 0; k < 9; k++) set(CRAB, rnd.nextInt(16), rnd.nextInt(16), rgb(246, 160, 96));
+        copy(CRAB, CRAB_FACE);
+        rect(CRAB_FACE, 5, 10, 10, 11, rgb(110, 40, 24), 0);
+        // peixes de recife: corpo de uma cor, faixas de outra
+        int[][] rf = {{rgb(244, 120, 128), rgb(84, 62, 150)}, {rgb(252, 220, 60), rgb(40, 60, 130)}, {rgb(60, 130, 240), rgb(250, 210, 70)},
+                {rgb(180, 80, 210), rgb(250, 170, 60)}, {rgb(70, 210, 170), rgb(230, 70, 110)}};
+        for (int i = 0; i < REEF_COLORS; i++) {
+            noise(REEF0 + i, rf[i][0], 0.04f);
+            for (int y = 0; y < 16; y++) for (int x = 3; x < 16; x += 6) { set(REEF0 + i, x, y, rf[i][1]); set(REEF0 + i, x + 1, y, rf[i][1]); }
+        }
+        // armario: duas portas com puxador
+        copy(PLANKS, WARD_SIDE);
+        for (int i = 0; i < 16; i++) for (int e = 0; e < 16; e += 15) {
+            set(WARD_SIDE, i, e, rgb(96, 64, 36)); set(WARD_SIDE, e, i, rgb(96, 64, 36));
+        }
+        copy(WARD_SIDE, WARD_FRONT);
+        rect(WARD_FRONT, 2, 2, 6, 13, rgb(150, 108, 64), 0.04f); rect(WARD_FRONT, 9, 2, 13, 13, rgb(150, 108, 64), 0.04f);
+        for (int y = 0; y < 16; y++) { set(WARD_FRONT, 7, y, rgb(80, 52, 30)); set(WARD_FRONT, 8, y, rgb(80, 52, 30)); }
+        rect(WARD_FRONT, 6, 7, 6, 9, rgb(236, 200, 90), 0); rect(WARD_FRONT, 9, 7, 9, 9, rgb(236, 200, 90), 0);
+        clear(I_MASK);
+        rect(I_MASK, 2, 4, 13, 11, rgb(240, 150, 40), 0.04f);
+        rect(I_MASK, 3, 5, 12, 9, rgb(130, 210, 236), 0.04f);
+        rect(I_MASK, 7, 9, 8, 11, rgb(240, 150, 40), 0);
+        line(I_MASK, 4, 8, 6, 5, 0.5f, rgb(230, 250, 255));
+        rect(I_MASK, 0, 6, 1, 8, rgb(40, 40, 48), 0); rect(I_MASK, 14, 6, 15, 8, rgb(40, 40, 48), 0);
+        outline(I_MASK, rgb(70, 40, 14));
+        clear(I_FLIPPERS);
+        for (int k = 0; k < 2; k++) {
+            int x = 1 + k * 7;
+            rect(I_FLIPPERS, x + 2, 1, x + 4, 6, rgb(40, 60, 70), 0);
+            for (int y = 7; y < 15; y++) for (int i = 0; i <= 5; i++) set(I_FLIPPERS, x + i, y, i % 2 == 0 ? rgb(30, 160, 150) : rgb(50, 200, 184));
+        }
+        outline(I_FLIPPERS, rgb(12, 50, 52));
+        crabIcon(I_CRAB_RAW, rgb(150, 110, 90));
+        crabIcon(I_CRAB_COOKED, rgb(226, 92, 44));
+        int wd = rgb(176, 130, 78), dk = rgb(128, 90, 50);
+        clear(I_CHAIR);
+        rect(I_CHAIR, 3, 1, 5, 14, wd, 0.05f); rect(I_CHAIR, 5, 8, 12, 9, wd, 0.05f); rect(I_CHAIR, 11, 10, 12, 14, dk, 0.05f);
+        outline(I_CHAIR, rgb(70, 46, 24));
+        clear(I_DINING);
+        rect(I_DINING, 1, 4, 14, 6, wd, 0.05f); rect(I_DINING, 2, 7, 3, 14, dk, 0.05f); rect(I_DINING, 12, 7, 13, 14, dk, 0.05f);
+        outline(I_DINING, rgb(70, 46, 24));
+        // agua corrente: riscos claros no sentido da queda
+        noise(WATER_FLOW, rgb(58, 116, 222), 0.05f);
+        for (int x = 0; x < 16; x++) {
+            int y0 = rnd.nextInt(16), l = 3 + rnd.nextInt(7);
+            for (int y = 0; y < l; y++) set(WATER_FLOW, x, (y0 + y) & 15, (x & 1) == 0 ? rgb(104, 164, 242) : rgb(150, 200, 252));
+        }
+    }
+
     private void generate37() {
         // esqueleto: osso branco, cranio com rachadura e cachecol gasto
         noise(BONE, rgb(240, 240, 234), 0.05f);

@@ -22,6 +22,51 @@ public final class Mesher {
     private final float[] bx = new float[64];
 
     private Chunk c;
+    private World wd;
+
+    // ---------------------------------------------------------------- 3.9: sombra do sol
+    /** 0 desligada, 1 sol fixo, 2 acompanha o sol (refaz as malhas ao longo do dia). */
+    public static int shadows = 1;
+    public static int sunPhase = 2;
+    /** Angulo do sol em cada fase do dia (nunca rente ao chao, para a sombra nao ficar infinita). */
+    private static final double[] PHASE = {0.75, 1.1, 1.2, 1.95, 2.4};
+    private static final double[] PHASE_END = {0.9, 1.35, 1.75, 2.2, 9};
+
+    /** Muda a direcao da sombra conforme a hora; a noite fica como estava. */
+    public static void setSun(double angle) {
+        int ph = 2;
+        if (shadows == 2) {
+            if (angle >= Math.PI) return;
+            ph = 0;
+            while (angle > PHASE_END[ph]) ph++;
+        }
+        sunPhase = ph;
+    }
+
+    private boolean sunOn() { return shadows > 0 && foam; }
+
+    /** Raio do ponto (coordenadas do chunk) ate o sol: algum bloco no caminho? */
+    private boolean shaded(double px, double py, double pz) {
+        double th = PHASE[c.sunPhase], dx = Math.cos(th), dy = Math.sin(th), dz = 0.3;
+        int x = (int) Math.floor(px), y = (int) Math.floor(py), z = (int) Math.floor(pz);
+        int sx = dx > 0 ? 1 : -1;
+        double ix = 1 / Math.abs(dx), iy = 1 / dy, iz = 1 / dz;
+        double tx = (dx > 0 ? x + 1 - px : px - x) * ix, ty = (y + 1 - py) * iy, tz = (z + 1 - pz) * iz;
+        for (int k = 0; k < 40; k++) {
+            if (tx < ty && tx < tz) { x += sx; tx += ix; }
+            else if (ty < tz) { y++; ty += iy; }
+            else { z++; tz += iz; }
+            if (y > yTopTmp || y >= H || x < -M || z < -M || x >= 16 + M || z >= 16 + M) return false;
+            int b = ids[ri(x + M, y, z + M)];
+            if (Blocks.OPAQUE[b] || b == Blocks.LEAVES) return true;
+        }
+        return false;
+    }
+
+    /** Luz do ceu mais fraca se a planta ou peca esta na sombra. */
+    private float sunLt(float lt, int x, int y, int z) {
+        return lt >= 12 * 16 && sunOn() && shaded(x + 0.5, y + 0.6, z + 0.5) ? lt - 2 * 16 : lt;
+    }
 
     // faces: 0 +Y, 1 -Y, 2 +X, 3 -X, 4 +Z, 5 -Z ; 4 cantos (x,y,z) em ordem anti-horaria vista de fora
     static final int[][] CORNERS = {
@@ -187,6 +232,8 @@ public final class Mesher {
     // ---------------------------------------------------------------- malha
     public void build(World w, Chunk chunk) {
         c = chunk;
+        wd = w;
+        c.sunPhase = sunPhase;
         opN = 0;
         waN = 0;
         int top = 0;
@@ -205,14 +252,20 @@ public final class Mesher {
                     if (b == Blocks.AIR) continue;
                     if (Blocks.wet(b)) {
                         boolean waterAbove = Blocks.wet(at(x, y + 1, z));
-                        float topH = waterAbove ? 1f : 0.88f;
+                        float topH = waterAbove ? 1f : flowH(b, c.meta(x, y, z));
                         float lt = lightAt(x, y, z);
+                        int wx = c.cx * 16 + x, wz = c.cz * 16 + z;
                         for (int f = 0; f < 6; f++) {
                             int n = at(x + DIR[f][0], y + DIR[f][1], z + DIR[f][2]);
-                            if (Blocks.wet(n) || Blocks.OPAQUE[n]) continue;
-                            emitWater(f, x, y, z, topH, f == 0 && !waterAbove ? lightAt(x, y + 1, z) : lt);
+                            if (Blocks.OPAQUE[n]) continue;
+                            if (Blocks.wet(n)) {
+                                // degrau entre niveis da corrente: fecha a lateral
+                                if (f < 2 || Blocks.wet(at(x + DIR[f][0], y + 1, z + DIR[f][2]))) continue;
+                                if (flowH(n, n == Blocks.FLOW ? wd.meta(wx + DIR[f][0], y, wz + DIR[f][2]) : 0) > topH - 0.02f) continue;
+                            }
+                            emitWater(b, f, x, y, z, topH, f == 0 && !waterAbove ? lightAt(x, y + 1, z) : lt);
                         }
-                        if (b != Blocks.WATER) cross(b, c.meta(x, y, z), x, y, z); // algas e corais ficam dentro da agua
+                        if (Blocks.seaPlant(b)) cross(b, c.meta(x, y, z), x, y, z); // algas e corais ficam dentro da agua
                         continue;
                     }
                     if (b == Blocks.LAVA) {
@@ -273,7 +326,7 @@ public final class Mesher {
         if (b == Blocks.WHEAT) tile = Tex.WHEAT0 + Math.min(3, (meta & 7) / 2);
         else if (b == Blocks.CARROTS) tile = Tex.CARROT0 + Math.min(3, (meta & 7) / 2);
         else if (b == Blocks.MELON_STEM) tile = (meta & 7) >= 7 ? Tex.STEM1 : Tex.STEM0;
-        float lt = lightAt(x, y, z);
+        float lt = sunLt(lightAt(x, y, z), x, y, z);
         float u0 = (tile % Tex.PER_ROW) * Tex.INV + EPS, v0 = (tile / Tex.PER_ROW) * Tex.INV + EPS;
         float u1 = u0 + 1 * Tex.INV - 2 * EPS, v1 = v0 + 1 * Tex.INV - 2 * EPS;
         float a = 0.15f, bb = 0.85f;
@@ -300,6 +353,8 @@ public final class Mesher {
         }
         int n = shape == Blocks.S_TORCH ? torchBox() : Shapes.boxes(b, meta, bx);
         float own = lightAt(x, y, z);
+        float dark = own - sunLt(own, x, y, z);
+        own -= dark;
         boolean emis = b == Blocks.TORCH || b == Blocks.LANTERN;
         if (b == Blocks.FLOWER_POT && meta > 0) potPlant(meta, x, y, z, own);
         for (int i = 0; i < n; i += 6) {
@@ -312,6 +367,7 @@ public final class Mesher {
                     int nx = x + DIR[f][0], ny = y + DIR[f][1], nz = z + DIR[f][2];
                     if (Blocks.OPAQUE[at(nx, ny, nz)]) continue;
                     lt = lightAt(nx, ny, nz);
+                    if (lt >= 12 * 16) lt -= dark;
                 }
                 int tile;
                 if (b == Blocks.DOOR) tile = (meta & 8) != 0 ? Tex.DOOR_TOP : Tex.DOOR_BOTTOM;
@@ -349,6 +405,9 @@ public final class Mesher {
         int ax1, ax2;
         if (f <= 1) { ax1 = 0; ax2 = 2; } else if (f <= 3) { ax1 = 1; ax2 = 2; } else { ax1 = 0; ax2 = 1; }
         int[] cs = CORNERS[f];
+        // so as faces viradas para o sol recebem sombra projetada (as outras ja sao mais escuras)
+        double sdx = Math.cos(PHASE[c.sunPhase]);
+        boolean sun = sunOn() && (f == 0 || f == 4 || (f == 2 && sdx > 0.1) || (f == 3 && sdx < -0.1));
         for (int i = 0; i < 4; i++) {
             int s1 = cs[i * 3 + ax1] == 1 ? 1 : -1, s2 = cs[i * 3 + ax2] == 1 ? 1 : -1;
             // deslocamento ao longo do 1o eixo (a*) e do 2o eixo (b*)
@@ -365,6 +424,14 @@ public final class Mesher {
             if (!oc) { sk += skyAt(nx + ax + bxx, ny + ay + by, nz + az + bz); bl += blkAt(nx + ax + bxx, ny + ay + by, nz + az + bz); cnt++; }
             vSh[i] = sh * AO[occ];
             vSky[i] = sk / (float) cnt;
+            if (sun && vSky[i] > 11) {
+                // ponto do canto puxado para dentro da face e para fora do bloco
+                double qx = x + 0.5 + (cs[i * 3] - 0.5) * 0.8, qy = y + 0.5 + (cs[i * 3 + 1] - 0.5) * 0.8, qz = z + 0.5 + (cs[i * 3 + 2] - 0.5) * 0.8;
+                if (f <= 1) qy = f == 0 ? y + 1.02 : y - 0.02;
+                else if (f <= 3) qx = f == 2 ? x + 1.02 : x - 0.02;
+                else qz = f == 4 ? z + 1.02 : z - 0.02;
+                if (shaded(qx, qy, qz)) vSky[i] -= 2.5f;
+            }
             vBl[i] = bl / (float) cnt;
         }
         // escolhe a diagonal que evita a "dobra" escura no meio do quad
@@ -455,14 +522,22 @@ public final class Mesher {
         }
     }
 
-    private void emitWater(int f, int x, int y, int z, float topH, float lt) {
+    /** Altura da superficie: agua parada 0,88; a corrente baixa com a distancia. */
+    private static float flowH(int b, int meta) {
+        if (b != Blocks.FLOW) return 0.88f;
+        return meta >= 8 ? 1f : 0.88f - 0.1f * meta;
+    }
+
+    private void emitWater(int b, int f, int x, int y, int z, float topH, float lt) {
         if (waN + 4 * FLOATS > wa.length) {
             float[] n = new float[wa.length * 2];
             System.arraycopy(wa, 0, n, 0, waN);
             wa = n;
         }
         int start = waN;
-        waN = quad(wa, waN, f, x, y, z, 0, 0, 0, 1, topH, 1, Tex.WATER, SHADE[f], lt);
+        waN = quad(wa, waN, f, x, y, z, 0, 0, 0, 1, topH, 1, b == Blocks.FLOW ? Tex.WATER_FLOW : Tex.WATER, SHADE[f], lt);
+        if (b == Blocks.FLOW && foam) addFlag(wa, start, waN, LAVA_FLAG); // na passada da agua: corrente
+        if (f == 0) for (int v = start; v < waN; v += FLOATS) wa[v + 5] = 1.02f; // topo: reflete o ceu
         if (f == 0 && topH < 1f && foam) {
             // espuma: cantos que encostam em terra ficam mais claros
             for (int v = start; v < waN; v += FLOATS) {

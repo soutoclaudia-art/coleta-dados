@@ -599,6 +599,23 @@ public final class Game {
         update(dt, oneCtl);
     }
 
+    private float flowTimer;
+    private final double[] cur2 = new double[2];
+
+    /** 3.9: a corrente empurra o corpo (jogador, criatura ou item). */
+    private void drift(Entity e, float dt, double force) {
+        int x = (int) Math.floor(e.x), y = (int) Math.floor(e.y + 0.2), z = (int) Math.floor(e.z);
+        if (world.get(x, y, z) != Blocks.FLOW) return;
+        boolean fall = world.current(x, y, z, cur2);
+        double dy = fall ? -force * 0.6 * dt : 0;
+        boolean ground = e.onGround, water = e.inWater, ladder = e.onLadder, hh = e.hitH;
+        double vx = e.vx, vy = e.vy, vz = e.vz;
+        e.move(world, cur2[0] * force * dt, dy, cur2[1] * force * dt);
+        e.onGround |= ground;
+        e.hitH = hh;
+        e.vx = vx; e.vy = vy; e.vz = vz;
+    }
+
     /** Um quadro do jogo: cada jogador com seus controles, depois o mundo. */
     public void update(float dt, Controls[] cs) {
         if (dt > 0.1f) dt = 0.1f;
@@ -619,6 +636,11 @@ public final class Game {
             updateDrops(dt);
             updateArrows(dt);
             cropTick(dt);
+        }
+        flowTimer += dt;
+        if (flowTimer > 0.2f) {
+            flowTimer = 0;
+            world.flowTick(96);
         }
         updateParticles(dt);
         dyingTick(dt);
@@ -722,6 +744,53 @@ public final class Game {
         return p.collides(world, x - hw, p.y - 0.55, z - hw, x + hw, p.y + 0.01, z + hw);
     }
 
+    /** Levanta da cadeira para um lado livre (ou para cima dela). */
+    private void standUp() {
+        if (!p.seated) return;
+        p.seated = false;
+        int m = world.meta(p.seatX, p.seatY, p.seatZ) & 3;
+        for (int k = 0; k < 5; k++) {
+            // primeiro para a frente da cadeira, depois os lados, por ultimo em cima do assento
+            double a = SEAT_YAW[m] + (k == 1 ? Math.PI / 2 : k == 2 ? -Math.PI / 2 : k == 3 ? Math.PI : 0);
+            double nx = p.seatX + 0.5 - (k == 4 ? 0 : Math.sin(a)), nz = p.seatZ + 0.5 - (k == 4 ? 0 : Math.cos(a));
+            double ny = p.seatY + (k == 4 ? 1.2 : 0.01);
+            if (k < 4 && !(p.boxFree(world, nx, ny, nz) && Blocks.SOLID[world.get((int) Math.floor(nx), p.seatY - 1, (int) Math.floor(nz))])) continue;
+            p.x = nx;
+            p.y = ny;
+            p.z = nz;
+            break;
+        }
+        p.vx = p.vy = p.vz = 0;
+        fallStartY = p.y;
+    }
+
+    /** Para onde olha quem senta (o encosto fica do lado para o qual a cadeira foi colocada). */
+    private static final float[] SEAT_YAW = {0, (float) Math.PI / 2, (float) Math.PI, -(float) Math.PI / 2};
+
+    private void sit(int x, int y, int z) {
+        for (int i = 0; i < players; i++) {
+            Entity o = playerEntity(i);
+            if (o.seated && o.seatX == x && o.seatY == y && o.seatZ == z) {
+                if (i != cur) say("Essa cadeira está ocupada");
+                return;
+            }
+        }
+        if (Blocks.SOLID[world.get(x, y + 1, z)]) {
+            say("Não há espaço para sentar");
+            return;
+        }
+        p.seated = true;
+        p.seatX = x;
+        p.seatY = y;
+        p.seatZ = z;
+        p.portalCd = 0.35f;
+        flying = false;
+        p.yaw = SEAT_YAW[world.meta(x, y, z) & 3];
+        pitch = 0;
+        sfx(Audio.STEP_SOFT);
+        say("Sentado! Ande ou pule para levantar");
+    }
+
     private void movePlayer(float dt, Controls c) {
         double sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
         double fx = -sy, fz = -cy;   // frente
@@ -747,6 +816,21 @@ public final class Game {
         else if (!p.gliding && p.vy < -2 && fallStartY - p.y > 2) {
             p.gliding = true;
             sfx(Audio.JUMP);
+        }
+        if (p.seated) {
+            boolean up = jump || c.down || len > 0.6 || dead || world.get(p.seatX, p.seatY, p.seatZ) != Blocks.CHAIR;
+            if (up && p.portalCd <= 0) standUp();
+            else {
+                if (p.portalCd > 0) p.portalCd -= dt;
+                p.x = p.seatX + 0.5;
+                p.y = p.seatY - 0.16;
+                p.z = p.seatZ + 0.5;
+                p.vx = p.vy = p.vz = 0;
+                p.onGround = true;
+                p.sneaking = p.sprinting = p.inWater = false;
+                fallStartY = p.y;
+                return;
+            }
         }
         if (boatControl(dt, c, jump)) return;
 
@@ -845,6 +929,7 @@ public final class Game {
             if (!supported(p.x + dmx, p.z + dmz)) dmz = 0;
         }
         p.move(world, dmx, p.vy * dt, dmz);
+        if (p.inWater && !p.sneaking) drift(p, dt, 2.0);
 
         // sair da agua: encostou na margem com a cabeca de fora, sobe sozinho
         if (p.exitT > 0) p.exitT -= dt;
@@ -1174,7 +1259,7 @@ public final class Game {
             case Blocks.SPAWNER: return 0;
             case Blocks.GLASS: return 0;
             case Blocks.CLAY: return Items.CLAY_BALL;
-            case Blocks.WATER: return 0;
+            case Blocks.WATER: case Blocks.FLOW: return 0;
             case Blocks.BEDROCK: return 0;
             case Blocks.GRAVEL: return rnd.nextFloat() < 0.12f ? Items.FLINT : Blocks.GRAVEL;
             case Blocks.TALL_GRASS: {
@@ -1275,10 +1360,10 @@ public final class Game {
         }
         // 3.5: quebrar a moldura apaga o veu do portal
         if (b == Blocks.RUNESTONE) for (int[] d : D6) clearPortal(x + d[0], y + d[1], z + d[2]);
-        // agua vizinha (acima ou ao lado) ocupa o buraco
-        if (Blocks.wet(world.get(x, y + 1, z)) || Blocks.wet(world.get(x + 1, y, z))
-                || Blocks.wet(world.get(x - 1, y, z)) || Blocks.wet(world.get(x, y, z + 1))
-                || Blocks.wet(world.get(x, y, z - 1)))
+        // planta do mar ou bloco cercado de agua: o buraco enche na hora; o resto fica com a corrente
+        int around = 0;
+        for (int[] d : D6) if (d[1] == 0 && Blocks.source(world.get(x + d[0], y, z + d[2]))) around++;
+        if (Blocks.source(b) || around >= 2 || (Blocks.source(world.get(x, y + 1, z)) && Blocks.SOLID[world.get(x, y - 1, z)]))
             world.set(x, y, z, Blocks.WATER);
         neighborsChanged(x, y, z, drops);
         if (Blocks.isRail(b)) refreshRailsAround(x, y, z);
@@ -1392,7 +1477,7 @@ public final class Game {
                     int now = world.get(x, y, z);
                     long k = key(x, y, z);
                     // baus, placas e a rocha-mae ficam como estao; ninguem fica preso dentro da parede
-                    if (now == b || now == Blocks.BEDROCK || now == Blocks.SIGN || now == Blocks.CHEST || containers.containsKey(k)) continue;
+                    if (now == b || now == Blocks.BEDROCK || now == Blocks.SIGN || now == Blocks.CHEST || now == Blocks.WARDROBE || containers.containsKey(k)) continue;
                     if (b != Blocks.AIR && Blocks.SOLID[b] && blockedAny(x, y, z)) continue;
                     if (Blocks.isMech(now)) mechs.remove(k);
                     crops.remove(k);
@@ -1836,7 +1921,8 @@ public final class Game {
             int slot = Inventory.ARMOR0 + Items.armorPiece(held);
             inv.swap(selected, slot);
             sfx(Audio.PLACE);
-            say(Items.name(held) + " equipado");
+            say(held == Items.MASK ? "Máscara: enxerga mais longe e tem mais ar embaixo d'água"
+                    : held == Items.FLIPPERS ? "Nadadeiras: nada bem mais rápido" : Items.name(held) + " equipado");
             return;
         }
         if (!hasHit) return;
@@ -1884,7 +1970,7 @@ public final class Game {
         boolean water = false, lava = false;
         for (int[] o : d) {
             int b = world.get(x + o[0], y + o[1], z + o[2]);
-            if (b == Blocks.WATER) water = true;
+            if (Blocks.wet(b)) water = true;
             if (b == Blocks.LAVA) lava = true;
         }
         if (!water || !lava) return;
@@ -2085,8 +2171,7 @@ public final class Game {
                     sfx(Audio.CAT);
                     return true;
                 }
-                m.sitting = !m.sitting;
-                say(m.sitting ? "O gato sentou" : "O gato vai te seguir");
+                petCommand(m, "O gato");
                 sfx(Audio.CAT);
                 return true;
             case Mob.PARROT:
@@ -2108,8 +2193,7 @@ public final class Game {
                     sfx(Audio.CHICKEN);
                     return true;
                 }
-                m.sitting = !m.sitting;
-                say(m.sitting ? "O papagaio ficou parado" : "O papagaio vai te seguir");
+                petCommand(m, "O papagaio");
                 return true;
             case Mob.BOAT:
                 ridePlayerBoat(m);
@@ -2176,8 +2260,7 @@ public final class Game {
                     hearts(m);
                     return true;
                 }
-                m.sitting = !m.sitting;
-                say(m.sitting ? "Senta!" : "Vem!");
+                petCommand(m, "O cachorro");
                 sfx(Audio.DOG);
                 return true;
         }
@@ -2216,6 +2299,14 @@ public final class Game {
     /** 3.6: folhas caindo, vaga-lumes, bolhas e respingos de chuva em volta do jogador. */
     private void ambientFx(float dt) {
         if (particles.size() > 200) return;
+        // 3.9: espuma e barulho no pe das cachoeiras (sorteia alguns pontos por quadro)
+        for (int k = 0; k < 40; k++) {
+            int x = (int) Math.floor(p.x) + rnd.nextInt(25) - 12, y = (int) Math.floor(p.y) + rnd.nextInt(13) - 8, z = (int) Math.floor(p.z) + rnd.nextInt(25) - 12;
+            if (world.get(x, y, z) != Blocks.FLOW || world.meta(x, y, z) < 8 || world.get(x, y - 1, z) == Blocks.FLOW || world.get(x, y - 1, z) == Blocks.AIR) continue;
+            splash(x + 0.5, y + 0.15, z + 0.5, 7);
+            if (rnd.nextFloat() < 0.4f) sfx(Audio.SWIM);
+            break;
+        }
         if (headInWater()) {
             if (rnd.nextFloat() < dt * 5)
                 fx(3, p.x + lookX() * 0.7 + (rnd.nextFloat() - 0.5) * 0.7, eyeY() - 0.35, p.z + lookZ() * 0.7 + (rnd.nextFloat() - 0.5) * 0.7,
@@ -2446,6 +2537,9 @@ public final class Game {
             case Blocks.S_GATE:
                 meta = f & 1;
                 break;
+            case Blocks.S_CHAIR:
+                meta = f;
+                break;
             case Blocks.S_ANVIL:
                 meta = (f & 1) ^ 1;
                 break;
@@ -2480,7 +2574,7 @@ public final class Game {
         world.set(x, y, z, held, meta);
         if (held == Blocks.PAINTING || held == Blocks.ITEM_FRAME || held == Blocks.ARMOR_STAND) unlock(ACH_DECOR);
         if (Blocks.isMech(held)) mechs.add(key(x, y, z));
-        if (held == Blocks.FURNACE || held == Blocks.CHEST || held == Blocks.ITEM_FRAME || held == Blocks.ARMOR_STAND)
+        if (held == Blocks.FURNACE || held == Blocks.CHEST || held == Blocks.WARDROBE || held == Blocks.ITEM_FRAME || held == Blocks.ARMOR_STAND)
             containers.put(key(x, y, z), new Container(held, x, y, z));
         if (held == Blocks.SAPLING) crops.add(key(x, y, z));
         if (Blocks.isRail(held)) refreshRailsAround(x, y, z);
@@ -2659,6 +2753,14 @@ public final class Game {
                 nearTable = true;
                 sfx(Audio.CLICK);
                 return true;
+            case Blocks.CHAIR:
+                sit(hit.x, hit.y, hit.z);
+                return true;
+            case Blocks.WARDROBE:
+                if (p.sneaking) {
+                    swapOutfit(containerAt(hit.x, hit.y, hit.z, b));
+                    return true;
+                }
             case Blocks.CHEST:
             case Blocks.FURNACE: {
                 Container ct = containerAt(hit.x, hit.y, hit.z, b);
@@ -2668,11 +2770,18 @@ public final class Game {
                     fillLoot(ct);
                     boolean sea = Blocks.wet(world.get(hit.x, hit.y + 1, hit.z));
                     if (sea) unlock(ACH_SEA);
-                    say(sea ? "Tesouro do naufrágio!" : "Tesouro da ruína!");
+                    boolean cave = hit.y <= WorldGen.GROTTO_WATER + 1 && world.gen.hasGrotto(hit.x >> 4, hit.z >> 4);
+                    if (cave) {
+                        ct.inv.add(rnd.nextBoolean() ? Items.MASK : Items.FLIPPERS, 1);
+                        ct.inv.add(Items.DIAMOND, 1 + rnd.nextInt(3));
+                        ct.inv.add(Items.GOLD_BAR, 2 + rnd.nextInt(4));
+                        unlock(ACH_SEA);
+                    }
+                    say(cave ? "Tesouro da gruta submersa!" : sea ? "Tesouro do naufrágio!" : "Tesouro da ruína!");
                 }
                 openContainer = ct;
-                openUi = b == Blocks.CHEST ? UI_CHEST : UI_FURNACE;
-                sfx(b == Blocks.CHEST ? Audio.CHEST : Audio.CLICK);
+                openUi = b != Blocks.FURNACE ? UI_CHEST : UI_FURNACE;
+                sfx(b != Blocks.FURNACE ? Audio.CHEST : Audio.CLICK);
                 return true;
             }
             case Blocks.BED:
@@ -2680,6 +2789,22 @@ public final class Game {
                 return true;
         }
         return false;
+    }
+
+    /** Agachado no armario: troca a roupa vestida pela que esta guardada (4 primeiros espacos). */
+    private void swapOutfit(Container ct) {
+        int moved = 0;
+        for (int k = 0; k < 4; k++) {
+            int a = Inventory.ARMOR0 + k, in = ct.inv.id[k];
+            if (in != 0 && (!Items.isArmor(in) || Items.armorPiece(in) != k)) continue; // espaco ocupado por outra coisa
+            int id = inv.id[a], n = inv.count[a], d = inv.dmg[a];
+            if (id == 0 && in == 0) continue;
+            inv.id[a] = in; inv.count[a] = ct.inv.count[k]; inv.dmg[a] = ct.inv.dmg[k];
+            ct.inv.id[k] = id; ct.inv.count[k] = n; ct.inv.dmg[k] = d;
+            moved++;
+        }
+        sfx(moved > 0 ? Audio.DOOR : Audio.CLICK);
+        say(moved > 0 ? "Roupa trocada!" : "Vista ou guarde uma armadura para trocar de roupa aqui");
     }
 
     /** Conteudo sorteado do bau de ruina. */
@@ -2798,6 +2923,7 @@ public final class Game {
         }
     }
 
+    public void fallStartTest() { fallStartY = p.y; }
     public void breakNowTest() { breakBlock(!creative); }
 
     public void throwBallTest(int item) { throwBall(item); }
@@ -3021,6 +3147,7 @@ public final class Game {
             } else d.vy -= 20 * dt;
             if (d.vy < -20) d.vy = -20;
             d.move(world, d.vx * dt, d.vy * dt, d.vz * dt);
+            if (d.inWater) drift(d, dt, 2.4);
             if (d.onGround) {
                 d.vx *= Math.max(0, 1 - dt * 8);
                 d.vz *= Math.max(0, 1 - dt * 8);
@@ -3845,7 +3972,7 @@ public final class Game {
 
     private boolean pushable(int b) {
         if (b == Blocks.BEDROCK || b == Blocks.PISTON_HEAD || b == Blocks.PISTON || b == Blocks.SPAWNER) return false;
-        if (Blocks.isDoor(b) || b == Blocks.CHEST || b == Blocks.FURNACE || b == Blocks.BED || b == Blocks.SIGN) return false;
+        if (Blocks.isDoor(b) || b == Blocks.CHEST || b == Blocks.WARDROBE || b == Blocks.FURNACE || b == Blocks.BED || b == Blocks.SIGN) return false;
         if (Blocks.isMech(b) || b == Blocks.BREWING_STAND || b == Blocks.ENCHANT_TABLE || b == Blocks.BEEHIVE) return false;
         return Blocks.HARD[b] >= 0;
     }
@@ -3912,11 +4039,11 @@ public final class Game {
             int x = kx(k), y = ky(k), z = kz(k);
             if (!world.loaded(x, z) || world.get(x, y, z) != Blocks.COLLECTOR) continue;
             Container ct = containers.get(key(x, y - 1, z));
-            if (ct == null || ct.type != Blocks.CHEST) {
+            if (ct == null || !ct.chest()) {
                 ct = null;
                 for (int q = 2; q < 6 && ct == null; q++) {
                     Container c2 = containers.get(key(x + D6[q][0], y, z + D6[q][2]));
-                    if (c2 != null && c2.type == Blocks.CHEST) ct = c2;
+                    if (c2 != null && c2.chest()) ct = c2;
                 }
             }
             if (ct == null) continue;
@@ -4157,7 +4284,7 @@ public final class Game {
                         if (d > power - rnd.nextFloat() * 0.6f) continue;
                         int bx = cx + dx, by = cy + dy, bz = cz + dz;
                         int b = world.get(bx, by, bz);
-                        if (b == Blocks.AIR || Blocks.wet(b) || b == Blocks.CHEST || b == Blocks.FURNACE
+                        if (b == Blocks.AIR || Blocks.wet(b) || b == Blocks.CHEST || b == Blocks.WARDROBE || b == Blocks.FURNACE
                                 || Blocks.HARD[b] < 0 || by <= 0) continue;
                         int meta = world.meta(bx, by, bz);
                         world.set(bx, by, bz, Blocks.AIR);
@@ -4356,8 +4483,11 @@ public final class Game {
     public float maxAir() {
         int e = 0;
         for (int k = 0; k < 4; k++) e += inv.ench(Inventory.ARMOR0 + k, 2);
-        return 15 + 5 * e;
+        return 15 + 5 * e + (wears(Items.MASK) ? 10 : 0);
     }
+
+    /** O jogador ligado esta vestindo este equipamento de mergulho? */
+    public boolean wears(int item) { return inv.id[Inventory.ARMOR0 + Items.armorPiece(item)] == item; }
 
     /**
      * 3.8: nado livre. Descer, ou nadar olhando para baixo, mergulha; dai em diante o corpo fica na
@@ -4370,6 +4500,7 @@ public final class Game {
         else if (!head && p.diving) p.diving = false; // chegou a superficie: volta a boiar
         if (!p.diving) return false;
         double sp = p.sprinting ? 4.8 : 3.2;
+        if (wears(Items.FLIPPERS)) sp *= 1.45;
         if (p.speedBoost > 0) sp *= 1.4;
         double up = 0;
         if (Math.abs(c.moveF) > 0.1f) up = Math.sin(pitch) * c.moveF * sp;
@@ -4666,6 +4797,13 @@ public final class Game {
                     m.homeX = p.x;
                     m.homeY = p.y + 1.4;
                     m.homeZ = p.z;
+                    float fs = fetchTick(m, dist);
+                    if (fs > 0) {
+                        m.homeX = fetchX;
+                        m.homeY = fetchY - 0.8;
+                        m.homeZ = fetchZ;
+                        if ((m.x - fetchX) * (m.x - fetchX) + (m.z - fetchZ) * (m.z - fetchZ) > 0.5) m.aiTimer = 0;
+                    }
                 }
                 if (m.homeY == 0) { m.homeX = m.x; m.homeY = m.y; m.homeZ = m.z; }
                 if (pet && m.sitting) {
@@ -4674,12 +4812,12 @@ public final class Game {
                     swimVy = m.onGround ? 0 : -2;
                 } else {
                     double hx = m.homeX - m.x, hz = m.homeZ - m.z, far = hx * hx + hz * hz;
-                    if (m.aiTimer <= 0 || (pet && far > 9)) {
+                    if (m.aiTimer <= 0 || (pet && (far > 9 || m.fetch && far > 0.5))) {
                         m.aiTimer = m.type == Mob.BAT ? 0.4f + rnd.nextFloat() * 0.8f : 1 + rnd.nextFloat() * 2;
                         m.walking = rnd.nextFloat() < 0.85f || pet;
-                        m.yaw = far > (pet ? 9 : 64) ? (float) Math.atan2(-hx, -hz) : rnd.nextFloat() * 6.28f;
+                        m.yaw = far > (pet ? (m.fetch ? 0.5 : 9) : 64) ? (float) Math.atan2(-hx, -hz) : rnd.nextFloat() * 6.28f;
                     }
-                    speed = pet && far > 9 ? 5.5f : m.type == Mob.BAT ? 2.8f : 2.0f;
+                    speed = pet && (far > 9 || m.fetch && far > 0.5) ? (far > 4 ? 5.5f : 2.5f) : m.type == Mob.BAT ? 2.8f : 2.0f;
                     float wob = m.type == Mob.BAT ? 1.4f : 0.6f;
                     swimVy = Math.max(-2.5, Math.min(2.5, (m.homeY + (m.type == Mob.BAT ? 0 : 1.0) - m.y) * 1.2))
                             + Math.sin(time * (m.type == Mob.BAT ? 7 : 3) + m.x) * wob;
@@ -4775,7 +4913,15 @@ public final class Game {
                     swimVy = Math.max(-1.5, Math.min(1.5, (m.homeY + 1.2 - m.y) * 1.2)) + Math.sin(time * 3 + m.x) * 0.6;
                 }
             } else if (m.aquatic() && m.inWater) {
-                if (m.aiTimer <= 0) {
+                if (m.target != null && (m.target.health <= 0 || !mobs.contains(m.target))) m.target = null;
+                if (m.target != null) {
+                    // cardume: acompanha o peixe da frente, cada um na sua altura
+                    double lx = m.target.x - m.x, lz = m.target.z - m.z, ld = lx * lx + lz * lz;
+                    m.yaw = ld > 1.5 ? (float) Math.atan2(-lx, -lz) : m.target.yaw;
+                    m.walking = true;
+                    m.fleeTime = Math.max(m.fleeTime, m.target.fleeTime);
+                    m.homeY = (float) Math.max(-1.5, Math.min(1.5, m.target.y + Math.sin(m.maxHealth * 7 + m.growTime) * 0.7 - m.y));
+                } else if (m.aiTimer <= 0) {
                     m.aiTimer = 1.5f + rnd.nextFloat() * 3;
                     m.walking = rnd.nextFloat() < 0.85f;
                     m.yaw = rnd.nextFloat() * 6.28f;
@@ -4786,7 +4932,9 @@ public final class Game {
                     m.yaw = (float) Math.atan2(-dx, -dz) + (float) Math.PI;
                     m.walking = true;
                 }
-                speed = (m.type == Mob.FISH ? 2.2f : m.type == Mob.DOLPHIN ? 3.6f : 1.3f) * (m.fleeTime > 0 ? 2 : 1);
+                speed = (m.type == Mob.FISH ? 2.2f : m.type == Mob.DOLPHIN ? 3.6f : m.type == Mob.RAY ? 1.8f : m.type == Mob.JELLY ? 0.35f : 1.3f)
+                        * (m.fleeTime > 0 ? 2 : 1) * (m.target != null ? 1.12f : 1);
+                if (m.type == Mob.FISH && m.color >= 3 && p.inWater && dist < 2.2 && Math.abs(dy) < 3 && m.target == null) m.fleeTime = 1.2f; // o cardume foge
                 if (m.type == Mob.DOLPHIN && p.inWater && dist < 10 && !dead) {
                     // o golfinho nada junto e da impulso
                     m.fleeTime = 0;
@@ -4807,6 +4955,16 @@ public final class Game {
                 }
                 boolean waterUp = Blocks.wet(world.get((int) Math.floor(m.x), (int) Math.floor(m.y + m.h + 0.3), (int) Math.floor(m.z)));
                 swimVy = waterUp ? m.homeY : Math.min(m.homeY, -0.4);
+                if (m.type == Mob.RAY) swimVy = waterUp ? m.homeY * 0.5 - 0.25 : -0.6; // rente ao fundo
+                if (m.type == Mob.JELLY) {
+                    swimVy = waterUp ? Math.sin(time * 1.3 + m.homeX) * 0.55 : -0.5;
+                    if (!creative && !dead && p.inWater && dist < 0.9 && dy < 0.9 && dy > -1.9 && m.attackCd <= 0) {
+                        m.attackCd = 2;
+                        damage(1);
+                        p.slowTime = Math.max(p.slowTime, 2);
+                        say("Ai! A água-viva queima");
+                    }
+                }
                 if (m.type == Mob.DOLPHIN && !waterUp && rnd.nextFloat() < 0.012f) {
                     m.vy = 7.5; // salto para fora d'agua
                     swimVy = Double.NaN;
@@ -4877,6 +5035,7 @@ public final class Game {
                 m.attackCd = 10;
                 say("A cabra te deu uma cabeçada!");
             }
+            if (m.type == Mob.CRAB && m.inWater) swimVy = -2; // anda no fundo
             // galinha bota penas de vez em quando
             if (m.type == Mob.CHICKEN && !m.baby) {
                 m.eggTimer -= dt;
@@ -4900,6 +5059,7 @@ public final class Game {
             }
             boolean wasGround = m.onGround;
             m.move(world, m.vx * dt, m.vy * dt, m.vz * dt);
+            if (m.inWater && !m.aquatic()) drift(m, dt, 1.2);
             if (m.hitH && (wasGround || m.inWater) && Double.isNaN(swimVy)) m.vy = m.type == Mob.GOAT || m.type == Mob.HORSE ? 9.5 : 8;
             if ((m.type == Mob.SPIDER || m.type == Mob.CAVE_SPIDER) && m.hitH && chasing) m.vy = 4.5; // a aranha sobe paredes
             if (m.type == Mob.RABBIT && m.walking && m.onGround) m.vy = 5.5; // coelho anda pulando
@@ -4912,6 +5072,7 @@ public final class Game {
                     bind(m.rider);
                     dismount(m);
                 }
+                dropCarry(m, false);
                 if (m.saddled) spawnDrop(Items.SADDLE, 1, 0, m.x, m.y + 0.6, m.z);
                 if (m.box != null) {
                     spawnDrop(Blocks.CHEST, 1, 0, m.x, m.y + 0.6, m.z);
@@ -5002,6 +5163,14 @@ public final class Game {
                         case Mob.CAVE_SPIDER:
                             spawnDrop(Items.STRING, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.4, m.z);
                             addXp(5);
+                            break;
+                        case Mob.CRAB:
+                            spawnDrop(Items.CRAB_RAW, 1, 0, m.x, m.y + 0.2, m.z);
+                            addXp(1);
+                            break;
+                        case Mob.RAY:
+                            spawnDrop(Items.FISH_RAW, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.2, m.z);
+                            addXp(2);
                             break;
                         case Mob.FISH:
                             spawnDrop(Items.FISH_RAW, 1, 0, m.x, m.y + 0.2, m.z);
@@ -5108,7 +5277,7 @@ public final class Game {
         if (spawnTimer < 2.5f) return;
         spawnTimer = 0;
         if (players > 1) bind(rnd.nextInt(players));
-        int animals = 0, hostiles = 0, wildDogs = 0, wild = 0, water = 0, bees = 0, bats = 0, parrots = 0;
+        int animals = 0, hostiles = 0, wildDogs = 0, wild = 0, water = 0, bees = 0, bats = 0, parrots = 0, crabs = 0;
         for (int i = 0; i < mobs.size(); i++) {
             Mob o = mobs.get(i);
             if (o.animal() && !o.tamed) animals++;
@@ -5116,6 +5285,7 @@ public final class Game {
             else if (o.type == Mob.DOG && !o.tamed) wildDogs++;
             else if ((o.type == Mob.CAT || o.type == Mob.FOX || o.type == Mob.WOLF) && !o.tamed) wild++;
             else if (o.aquatic()) water++;
+            else if (o.type == Mob.CRAB) crabs++;
             else if (o.type == Mob.BEE) bees++;
             else if (o.type == Mob.BAT) bats++;
             else if (o.type == Mob.PARROT && !o.tamed) parrots++;
@@ -5148,9 +5318,12 @@ public final class Game {
         if (bees < 4 && day > 0.6f && bio == WorldGen.PLAINS) trySpawnBee();
         if (parrots < 2 && day > 0.6f && bio == WorldGen.PLAINS && rnd.nextFloat() < 0.1f) trySpawnFlier(Mob.PARROT);
         if (bats < 3 && rnd.nextFloat() < 0.3f) trySpawnCave(Mob.BAT);
-        if (water < 6) {
+        if (crabs < 3 && day > 0.4f && bio != WorldGen.SNOWY) trySpawnCrab();
+        if (water < 14) {
             float r = rnd.nextFloat();
-            trySpawnWater(r < 0.6f ? Mob.FISH : r < 0.85f ? Mob.SQUID : Mob.DOLPHIN);
+            int before = mobs.size();
+            trySpawnWater(r < 0.62f ? Mob.FISH : r < 0.72f ? Mob.SQUID : r < 0.8f ? Mob.DOLPHIN : r < 0.9f ? Mob.RAY : Mob.JELLY);
+            if (r < 0.4f && mobs.size() > before && bio != WorldGen.SNOWY) shoal(mobs.get(before));
         }
         villageTick();
         spawnerTick();
@@ -5207,10 +5380,77 @@ public final class Game {
     }
 
     /** Gato domado: segue o dono, ou fica sentado. */
+    /** 3.9: cada toque troca a ordem: seguir, ficar, buscar itens. */
+    private void petCommand(Mob m, String who) {
+        if (!m.sitting && !m.fetch) m.sitting = true;
+        else if (m.sitting) { m.sitting = false; m.fetch = true; }
+        else m.fetch = false;
+        m.target = null;
+        if (!m.fetch) dropCarry(m, false);
+        say(m.sitting ? who + " vai ficar aqui" : m.fetch ? who + " vai buscar itens caídos para você" : who + " vai te seguir");
+    }
+
+    /** Entrega (ou larga) o que o animal trazia. */
+    private void dropCarry(Mob m, boolean give) {
+        Drop d = m.carry;
+        if (d == null) return;
+        m.carry = null;
+        int left = give && !creative ? inv.add(d.item, d.count, d.wear) : d.count;
+        if (left <= 0) {
+            sfx(Audio.PICKUP);
+            return;
+        }
+        Drop o = new Drop(d.item, left, d.wear, m.x, m.y + 0.3, m.z);
+        o.pickupDelay = give ? 2f : 0.5f; // mochila cheia: nao fica pegando e largando sem parar
+        drops.add(o);
+    }
+
+    private double fetchX, fetchZ, fetchY;
+
+    /** Modo buscar: 0 = nada a fazer; senao a velocidade, com o alvo em fetchX/Y/Z. */
+    private float fetchTick(Mob m, double dist) {
+        if (!m.fetch) return 0;
+        if (m.carry != null) {
+            if (dist < 1.7) {
+                boolean had = m.carry.count > 0;
+                String n = m.carry.count + " " + Items.name(m.carry.item);
+                dropCarry(m, true);
+                if (had) say("Trouxe " + n + "!");
+                return 0;
+            }
+            fetchX = p.x; fetchY = p.y; fetchZ = p.z;
+            return 5.2f;
+        }
+        Drop best = null;
+        double bd = 18 * 18;
+        for (int i = 0; i < drops.size(); i++) {
+            Drop d = drops.get(i);
+            if (d.pickupDelay > 0 || d.inLava) continue;
+            double a = d.x - m.x, b = d.z - m.z, q = a * a + b * b + (d.y - m.y) * (d.y - m.y) * 4;
+            double px = d.x - p.x, pz = d.z - p.z;
+            if (px * px + pz * pz < 9 || px * px + pz * pz > 24 * 24) continue; // perto demais o jogador mesmo pega
+            if (q < bd) { bd = q; best = d; }
+        }
+        if (best == null) return 0;
+        if (bd < 1.6) {
+            m.carry = best;
+            drops.remove(best);
+            sfx(Audio.PICKUP);
+        }
+        fetchX = best.x; fetchY = best.y; fetchZ = best.z;
+        return 4.8f;
+    }
+
     private float catTick(Mob m, double dist, double dx, double dz) {
         if (m.sitting) {
             m.walking = false;
             return 0;
+        }
+        float fs = fetchTick(m, dist);
+        if (fs > 0) {
+            m.yaw = (float) Math.atan2(m.x - fetchX, m.z - fetchZ);
+            m.walking = true;
+            return fs;
         }
         if (dist > 3) {
             m.yaw = (float) Math.atan2(dx, dz) + (float) Math.PI;
@@ -5274,6 +5514,32 @@ public final class Game {
     }
 
     /** Peixes, lulas e afogados surgem dentro da agua. */
+    /** Cardume de peixes coloridos em volta do lider. */
+    public void shoal(Mob lead) {
+        lead.color = 3 + rnd.nextInt(Tex.REEF_COLORS);
+        int n = 4 + rnd.nextInt(3);
+        for (int k = 0; k < n; k++) {
+            Mob f = new Mob(Mob.FISH, lead.x + (rnd.nextFloat() - 0.5) * 2.4, lead.y + (rnd.nextFloat() - 0.5) * 1.2, lead.z + (rnd.nextFloat() - 0.5) * 2.4);
+            if (!Blocks.wet(world.get((int) Math.floor(f.x), (int) Math.floor(f.y + 0.3), (int) Math.floor(f.z))) || !f.boxFree(world, f.x, f.y, f.z)) continue;
+            f.color = lead.color;
+            f.target = lead;
+            f.growTime = k * 1.3f; // altura propria dentro do cardume
+            mobs.add(f);
+        }
+    }
+
+    private void trySpawnCrab() {
+        for (int k = 0; k < 6; k++) {
+            double a = rnd.nextDouble() * Math.PI * 2, d = 10 + rnd.nextDouble() * 14;
+            int x = (int) Math.floor(p.x + Math.cos(a) * d), z = (int) Math.floor(p.z + Math.sin(a) * d), top = world.top(x, z);
+            if (top < WorldGen.SEA || top > WorldGen.SEA + 1 || world.get(x, top, z) != Blocks.SAND) continue;
+            Mob m = new Mob(Mob.CRAB, x + 0.5, top + 1, z + 0.5);
+            m.yaw = rnd.nextFloat() * 6.28f;
+            mobs.add(m);
+            return;
+        }
+    }
+
     private void trySpawnWater(int type) {
         double a = rnd.nextDouble() * Math.PI * 2;
         double d = 10 + rnd.nextDouble() * 18;
@@ -5892,6 +6158,12 @@ public final class Game {
             }
             return 5f;
         }
+        float fs = fetchTick(m, dist);
+        if (fs > 0) {
+            m.yaw = (float) Math.atan2(m.x - fetchX, m.z - fetchZ);
+            m.walking = true;
+            return fs;
+        }
         // segue o dono
         if (dist > 3) {
             m.yaw = (float) Math.atan2(dx, dz) + (float) Math.PI;
@@ -6201,6 +6473,15 @@ public final class Game {
     }
 
     public void save() {
+        // o que um animal estava trazendo vai para a mochila do dono (itens no chao nao sao salvos)
+        int wasP = cur;
+        for (int i = 0; i < mobs.size(); i++) {
+            Mob m = mobs.get(i);
+            if (m.carry == null) continue;
+            bind(m.owner >= 0 && m.owner < players ? m.owner : 0);
+            dropCarry(m, true);
+        }
+        bind(wasP);
         world.saveAll();
         if (dir == null) return;
         File f = new File(dir, "mundo.dat"), tmp = new File(dir, "mundo.dat.tmp");
@@ -6238,7 +6519,7 @@ public final class Game {
 
     private void writePlayer(DataOutputStream out) throws IOException {
         out.writeDouble(p.x);
-        out.writeDouble(p.y);
+        out.writeDouble(p.seated ? p.seatY + 1.2 : p.y);
         out.writeDouble(p.z);
         out.writeFloat(p.yaw);
         out.writeFloat(pitch);
@@ -6419,7 +6700,7 @@ public final class Game {
                 // versao 3: montarias e gatos
                 out.writeBoolean(m.tamed);
                 out.writeBoolean(m.saddled);
-                out.writeInt(m.color);
+                out.writeInt(m.color | (m.fetch ? 0x100 : 0));
                 out.writeBoolean(m.box != null);
                 if (m.box != null) m.box.inv.write(out);
             }
@@ -6486,7 +6767,8 @@ public final class Game {
                     Mob m = new Mob(type, x, y + 0.05, z);
                     m.tamed = tame;
                     m.saddled = saddle;
-                    m.color = col;
+                    m.color = col & 0xFF;
+                    m.fetch = (col & 0x100) != 0;
                     m.owner = owner;
                     m.sitting = sit;
                     if (chestInv != null) {

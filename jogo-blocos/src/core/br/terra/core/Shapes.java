@@ -17,6 +17,14 @@ public final class Shapes {
         return n + 6;
     }
 
+    /** Quatro pes de movel: a..b a partir de cada canto. */
+    private static int feet(float[] o, int n, float a, float b, float h) {
+        n = put(o, n, a, 0, a, b, h, b);
+        n = put(o, n, 1 - b, 0, a, 1 - a, h, b);
+        n = put(o, n, a, 0, 1 - b, b, h, 1 - a);
+        return put(o, n, 1 - b, 0, 1 - b, 1 - a, h, 1 - a);
+    }
+
     /** Placa da porta para a direcao f (lado onde a placa encosta). */
     private static int doorPlate(float[] o, int n, int f) {
         switch (f & 3) {
@@ -97,6 +105,19 @@ public final class Shapes {
                 n = sw(o, n, ax, 0.125f, 0.75f, 0.4375f, 0.875f, 0.9375f, 0.5625f);
                 return sw(o, n, ax, 0.4375f, 0.5625f, 0.4375f, 0.5625f, 0.75f, 0.5625f);
             }
+            case Blocks.S_CHAIR: {
+                // assento, encosto (atras de quem senta) e quatro pes
+                int n = put(o, 0, 0.125f, 0.4375f, 0.125f, 0.875f, 0.5625f, 0.875f);
+                switch (meta & 3) {
+                    case 0: n = put(o, n, 0.125f, 0.5625f, 0.75f, 0.875f, 1.1875f, 0.875f); break;
+                    case 1: n = put(o, n, 0.75f, 0.5625f, 0.125f, 0.875f, 1.1875f, 0.875f); break;
+                    case 2: n = put(o, n, 0.125f, 0.5625f, 0.125f, 0.875f, 1.1875f, 0.25f); break;
+                    default: n = put(o, n, 0.125f, 0.5625f, 0.125f, 0.25f, 1.1875f, 0.875f);
+                }
+                return feet(o, n, 0.125f, 0.25f, 0.4375f);
+            }
+            case Blocks.S_DINING:
+                return feet(o, put(o, 0, 0, 0.8125f, 0, 1, 0.9375f, 1), 0.0625f, 0.1875f, 0.8125f);
             case Blocks.S_CARPET:
                 return put(o, 0, 0, 0, 0, 1, 0.0625f, 1);
             case Blocks.S_LANTERN: {

@@ -182,6 +182,12 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.PAINTING, 1, Items.STICK, 6, Blocks.WOOL, 1));
         l.add(new Recipe(true, Blocks.ITEM_FRAME, 1, Items.STICK, 6, Items.LEATHER, 1));
         l.add(new Recipe(true, Blocks.ARMOR_STAND, 1, Items.STICK, 6, Blocks.SLAB_STONE, 1));
+        // 3.9
+        l.add(new Recipe(true, Items.MASK, 1, Blocks.GLASS, 2, Items.LEATHER, 2));
+        l.add(new Recipe(true, Items.FLIPPERS, 1, Items.LEATHER, 4, Blocks.KELP, 2));
+        l.add(new Recipe(true, Blocks.CHAIR, 2, Blocks.PLANKS, 4, Items.STICK, 2));
+        l.add(new Recipe(true, Blocks.DINING, 1, Blocks.PLANKS, 3, Items.STICK, 4));
+        l.add(new Recipe(true, Blocks.WARDROBE, 1, Blocks.PLANKS, 10, Items.STICK, 2));
         // 3.7
         for (int i = 0; i < 3; i++) l.add(new Recipe(false, Blocks.CORAL_BLOCK + i, 1, Blocks.CORAL + i, 4));
         return l.toArray(new Recipe[0]);

@@ -235,7 +235,7 @@ public final class Skins {
     /** Personagem inteiro. Frente = -Z local. leg/arm = balanco das pernas/bracos; lt = ceu*16+bloco. */
     /** Tile da chapa de armadura vestida, ou -1 se o espaco esta vazio. */
     public static int armorTile(int id) {
-        if (!Items.isArmor(id)) return -1;
+        if (!Items.isArmor(id) || id == Items.MASK || id == Items.FLIPPERS) return -1;
         int m;
         if (Items.isCopperArmor(id)) m = 3;
         else if (Items.isGoldArmor(id)) m = 4;
@@ -248,6 +248,17 @@ public final class Skins {
                             float leg, float arm, float lt) {
         float w = l.girl ? 0.23f : 0.25f, aw = l.girl ? 0.13f : 0.14f, e = 0.035f;
         int t;
+        if (ids[0] == Items.MASK) {
+            int[] k = tiles(Tex.C_BLACK, Tex.C_BLACK, Tex.C_BLACK, Tex.C_BLACK, Tex.C_BLACK), v = tiles(Tex.ICE, Tex.ICE, Tex.ICE, Tex.ICE, Tex.ICE);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.25f, 1.56f, -0.25f, 0.25f, 1.62f, 0.25f, k, 1f, lt); // tira
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.2f, 1.5f, -0.3f, 0.2f, 1.7f, -0.23f, tiles(Tex.C_YELLOW, Tex.C_YELLOW, Tex.C_YELLOW, Tex.C_YELLOW, Tex.C_YELLOW), 1f, lt);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.17f, 1.53f, -0.32f, 0.17f, 1.67f, -0.29f, v, 1f, lt);
+        }
+        if (ids[3] == Items.FLIPPERS) {
+            int[] k = tiles(Tex.DROWNED_SKIN, Tex.DROWNED_SKIN, Tex.DROWNED_SKIN, Tex.DROWNED_SKIN, Tex.DROWNED_SKIN);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.28f, 0f, -0.42f + leg, 0.0f, 0.07f, 0.12f + leg, k, 1f, lt);
+            n = Mesher.box6(a, n, ox, oy, oz, yaw, 0.0f, 0f, -0.42f - leg, 0.28f, 0.07f, 0.12f - leg, k, 1f, lt);
+        }
         if ((t = armorTile(ids[3])) >= 0) { // botas
             int[] tt = tiles(t, t, t, t, t);
             n = Mesher.box6(a, n, ox, oy, oz, yaw, -0.24f - e, -0.01f, -0.1f + leg - e, -0.02f + e, 0.24f, 0.1f + leg + e, tt, 1f, lt);

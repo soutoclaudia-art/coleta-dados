@@ -31,13 +31,16 @@ public final class Blocks {
     public static final int COUNT = 272;
     /** 3.7: fundo do mar (ids acima de 255, gravados com um byte a mais no chunk). */
     public static final int SEAGRASS = 256, KELP = 257, CORAL = 258, CORAL_BLOCK = 261, ANEMONE = 264;
+    /** 3.9: agua corrente (meta = distancia 1..5 da fonte; 8 = caindo) e moveis. */
+    public static final int FLOW = 265, CHAIR = 266, DINING = 267, WARDROBE = 268;
     private static final String[] CORAL_NAME = {"rosa", "amarelo", "azul"};
 
     public static final int TOOL_NONE = 0, TOOL_PICK = 1, TOOL_AXE = 2, TOOL_SWORD = 3, TOOL_SHOVEL = 4;
     public static final int S_CUBE = 0, S_CROSS = 1, S_TORCH = 2, S_SLAB = 3, S_STAIRS = 4, S_DOOR = 5,
             S_LADDER = 6, S_BED = 7, S_FARMLAND = 8, S_SIGN = 9, S_ENCHANT = 10,
             S_RAIL = 11, S_BREW = 12, S_FENCE = 13, S_GATE = 14, S_CARPET = 15, S_LANTERN = 16, S_POT = 17,
-            S_ANVIL = 18, S_BELL = 19, S_LEVER = 20, S_BUTTON = 21, S_PLATE = 22, S_WIRE = 23, S_HEAD = 24, S_FRAME = 25, S_STAND = 26;
+            S_ANVIL = 18, S_BELL = 19, S_LEVER = 20, S_BUTTON = 21, S_PLATE = 22, S_WIRE = 23, S_HEAD = 24, S_FRAME = 25, S_STAND = 26,
+            S_CHAIR = 27, S_DINING = 28;
 
     public static final String[] NAME = new String[COUNT];
     public static final int[] TOP = new int[COUNT], SIDE = new int[COUNT], BOTTOM = new int[COUNT], FRONT = new int[COUNT];
@@ -280,6 +283,16 @@ public final class Blocks {
         }
         def(ANEMONE, "Anêmona luminosa", Tex.ANEMONE, 0f, TOOL_NONE, 0);
         EMIT[ANEMONE] = 11;
+        // 3.9
+        def(FLOW, "Água corrente", Tex.WATER_FLOW, -1f, TOOL_NONE, -1);
+        OPAQUE[FLOW] = SOLID[FLOW] = false;
+        LIGHT_COST[FLOW] = 0;
+        def(CHAIR, "Cadeira", Tex.PLANKS, 1.2f, TOOL_AXE, 0);
+        shape(CHAIR, S_CHAIR, true);
+        def(DINING, "Mesa de jantar", Tex.PLANKS, 1.5f, TOOL_AXE, 0);
+        shape(DINING, S_DINING, true);
+        def(WARDROBE, "Armário", Tex.PLANKS, Tex.WARD_SIDE, Tex.PLANKS, 2.5f, TOOL_AXE, 0);
+        FRONT[WARDROBE] = Tex.WARD_FRONT;
         for (int i = SEAGRASS; i <= ANEMONE; i++)
             if (seaPlant(i)) {
                 shape(i, S_CROSS, false);
@@ -288,9 +301,12 @@ public final class Blocks {
     }
 
     /** Agua ou planta que vive dentro dela. */
-    public static boolean wet(int b) { return b == WATER || (b >= SEAGRASS && b < CORAL_BLOCK) || b == ANEMONE; }
+    public static boolean wet(int b) { return b == WATER || b == FLOW || (b >= SEAGRASS && b < CORAL_BLOCK) || b == ANEMONE; }
 
-    public static boolean seaPlant(int b) { return b != WATER && wet(b); }
+    public static boolean seaPlant(int b) { return b != WATER && b != FLOW && wet(b); }
+
+    /** Agua parada (fonte): alimenta a corrente. */
+    public static boolean source(int b) { return wet(b) && b != FLOW; }
 
     public static boolean isDoor(int b) { return b == DOOR || b == IRON_DOOR; }
 
@@ -335,11 +351,11 @@ public final class Blocks {
         return b == TABLE || b == FURNACE || b == CHEST || b == BED || isDoor(b) || b == ENCHANT_TABLE || b == SIGN
                 || b == LEVER || b == BUTTON
                 || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL
-                || b == PAINTING || b == ITEM_FRAME || b == ARMOR_STAND;
+                || b == PAINTING || b == ITEM_FRAME || b == ARMOR_STAND || b == CHAIR || b == WARDROBE;
     }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */
-    public static boolean replaceable(int b) { return b == AIR || b == WATER || b == LAVA || b == TALL_GRASS; }
+    public static boolean replaceable(int b) { return b == AIR || b == WATER || b == FLOW || b == LAVA || b == TALL_GRASS; }
 
     private Blocks() {}
 }

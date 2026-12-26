@@ -24,6 +24,9 @@ public final class Renderer {
             "uniform float uShim;\n" +
             "uniform float uCaust;\n" +
             "uniform vec2 uCloud;\n" +
+            "uniform float uRefl;\n" +
+            "varying vec3 vPos;\n" +
+            "varying vec2 vWat;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec2 aUv;\n" +
             "attribute float aShade;\n" +
@@ -45,6 +48,8 @@ public final class Renderer {
             "    p.z += cos(ph * 0.8) * 0.05 * sway;\n" +
             "  }\n" +
             "  float shim = 1.0;\n" +
+            "  vWat = vec2(uRefl > 0.0 && aShade > 1.01 && aShade < 1.5 ? 1.0 : 0.0, 0.0);\n" +
+            "  if (uWave > 0.5 && lava > 0.5) { lava = 0.0; vWat.y = 1.0; }\n" +
             "  if (uWave > 0.5) {\n" +
             "    vec3 w = p + uCam;\n" +
             "    if (abs(fract(w.y) - 0.88) < 0.03) p.y += (sin(w.x * 1.3 + uTime * 1.7) + sin(w.z * 1.1 + uTime * 1.3)) * 0.035 - 0.07;\n" +
@@ -57,6 +62,7 @@ public final class Renderer {
             "    vUv = aUv;\n" +
             "  }\n" +
             "  gl_Position = uVP * vec4(p, 1.0);\n" +
+            "  vPos = p;\n" +
             "  vUv = aUv;\n" +
             "  float s4 = floor(L / 64.0 + 0.001);\n" +
             "  float sky = s4 * 0.25;\n" +
@@ -89,14 +95,45 @@ public final class Renderer {
             "uniform sampler2D uTex;\n" +
             "uniform vec3 uFogColor;\n" +
             "uniform float uAlpha;\n" +
+            // copia propria: um uniform repetido nos dois shaders exige a mesma precisao em ambos
+            "uniform vec4 uWat;\n" +
+            "uniform vec3 uSunDir;\n" +
+            "uniform vec3 uSunCol;\n" +
+            "varying vec3 vPos;\n" +
+            "varying vec2 vWat;\n" +
             "varying vec2 vUv;\n" +
             "varying vec3 vLight;\n" +
             "varying float vFog;\n" +
             "void main() {\n" +
             "  vec4 t = texture2D(uTex, vUv);\n" +
             "  if (t.a < 0.5) discard;\n" +
-            "  vec3 c = mix(t.rgb * vLight, uFogColor, vFog);\n" +
-            "  gl_FragColor = vec4(c, uAlpha);\n" +
+            "  vec3 lit = t.rgb * vLight;\n" +
+            "  float a = uAlpha;\n" +
+            "  if (vWat.y > 0.5) {\n" +
+            // corrente: riscos claros descendo (ou correndo) com o tempo
+            "    vec3 w = vPos + uWat.xyz;\n" +
+            "    float s = sin((w.x + w.z) * 9.0 + sin(w.y * 2.0) * 1.5) * sin(w.y * 3.0 + uWat.w * 9.0 + (w.x - w.z) * 2.0);\n" +
+            "    lit *= 1.0 + 0.22 * s;\n" +
+            "    a = min(1.0, uAlpha + 0.12);\n" +
+            "  }\n" +
+            "  if (vWat.x > 0.5) {\n" +
+            // reflexo do ceu e do sol (ou da lua) na superficie, com ondinhas
+            "    vec2 q = vPos.xz + uWat.xz;\n" +
+            "    vec3 nn = normalize(vec3(0.05 * sin(q.x * 2.1 + uWat.w * 1.6) + 0.04 * sin(q.y * 3.7 - uWat.w * 2.1), 1.0,\n" +
+            "        0.05 * sin(q.y * 1.8 + uWat.w * 1.3) + 0.04 * sin(q.x * 3.1 + q.y * 2.0 + uWat.w * 1.9)));\n" +
+            "    vec3 v = normalize(vPos);\n" +
+            "    float f = 1.0 - max(dot(-v, nn), 0.0);\n" +
+            "    f = (0.06 + 0.7 * f * f * f * f) * min(1.0, vLight.b * 1.6);\n" +
+            "    vec3 r = reflect(v, nn);\n" +
+            "    float sp = max(dot(r, uSunDir), 0.0);\n" +
+            "    sp = sp * sp; sp = sp * sp; sp = sp * sp; sp = sp * sp;\n" +
+            "    float hot = sp * sp; hot = hot * hot * hot;\n" +
+            "    vec3 sun = uSunCol * (sp * 0.35 + hot);\n" +
+            "    lit = mix(lit, uFogColor * (1.0 - 0.25 * max(r.y, 0.0)) + 0.04, f) + sun;\n" +
+            "    a = clamp(a + f * 0.5 + sun.r * 0.6, 0.0, 1.0);\n" +
+            "  }\n" +
+            "  vec3 c = mix(lit, uFogColor, vFog);\n" +
+            "  gl_FragColor = vec4(c, a);\n" +
             "}\n";
 
     private static final int STRIDE = Mesher.FLOATS * 4;
@@ -105,7 +142,7 @@ public final class Renderer {
     private final GL gl;
     private int uMinLight;
     private int prog, uVP, uOffset, uDay, uFogStart, uFogEnd, uFogColor, uAlpha, uTex, uTime, uWave, uCam;
-    private int uWind, uFlick, uTint, uShim, uCloud, uCaust;
+    private int uWind, uFlick, uTint, uShim, uCloud, uCaust, uRefl, uSunDir, uSunCol, uWat;
     /** Brilho do por/nascer do sol (0..1), calculado a cada quadro. */
     public float glow;
     private float flick = 1f, flickTarget = 1f;
@@ -250,6 +287,7 @@ public final class Renderer {
         gl.uniform1f(uWind, 0f);
         gl.uniform1f(uShim, 0f);
         gl.uniform1f(uCaust, 0f);
+        gl.uniform1f(uRefl, 0f);
         gl.uniform1f(uFlick, 1f);
         gl.uniform3f(uTint, 1f, 1f, 1f);
         gl.uniform2f(uCloud, 0f, 0f);
@@ -293,6 +331,10 @@ public final class Renderer {
         uTint = gl.getUniformLocation(prog, "uTint");
         uShim = gl.getUniformLocation(prog, "uShim");
         uCaust = gl.getUniformLocation(prog, "uCaust");
+        uRefl = gl.getUniformLocation(prog, "uRefl");
+        uWat = gl.getUniformLocation(prog, "uWat");
+        uSunDir = gl.getUniformLocation(prog, "uSunDir");
+        uSunCol = gl.getUniformLocation(prog, "uSunCol");
         uCloud = gl.getUniformLocation(prog, "uCloud");
 
         tex = gl.genTexture();
@@ -446,6 +488,15 @@ public final class Renderer {
             }
             if (near && !c.meshDirty) ready++;
         }
+        // sombra que acompanha o sol: refaz um chunk de cada vez, so quando nao ha outro trabalho
+        if (!didWork && Mesher.shadows == 2 && fancy && frameNo % 8 == 0)
+            for (int i = 0; i < onGpu.size(); i++) {
+                Chunk c = onGpu.get(i);
+                if (c.sunPhase != Mesher.sunPhase && !c.meshDirty) {
+                    c.meshDirty = true;
+                    break;
+                }
+            }
         progress = need == 0 ? 1 : ready / (float) need;
 
         if (++frameNo % 90 == 0) {
@@ -522,6 +573,7 @@ public final class Renderer {
             gl.clear(GL.COLOR_BUFFER_BIT | GL.DEPTH_BUFFER_BIT);
             return;
         }
+        Mesher.setSun(sunAngle(g));
         manageChunks(g, (loading ? 45_000_000L : 5_000_000L) / Math.max(1, views));
 
         float day = g.daylight();
@@ -625,7 +677,9 @@ public final class Renderer {
             fogE = far * 0.85f;
         }
         curFogS = under ? 2 : fogS;
-        curFogE = under ? Math.min(far, 30) : fogE;
+        boolean mask = under && g.wears(Items.MASK);
+        curFogE = under ? Math.min(far, mask ? 62 : 30) : fogE;
+        if (mask) gl.uniform1f(uMinLight, g.p.nightVision > 0 ? 0.7f : 0.22f);
         gl.uniform1f(uFogStart, curFogS);
         gl.uniform1f(uFogEnd, curFogE);
         gl.uniform3f(uFogColor, skyR, skyG, skyB);
@@ -634,8 +688,10 @@ public final class Renderer {
         gl.uniform1f(uTime, clock);
         gl.uniform1f(uWave, 0f);
         gl.uniform3f(uCam, (float) cx, (float) cy, (float) cz);
+        gl.uniform4f(uWat, (float) cx, (float) cy, (float) cz, clock);
         gl.uniform1f(uWind, fancy ? 1f : 0f);
         gl.uniform1f(uShim, fancy ? 0.13f : 0.09f);
+        gl.uniform1f(uRefl, 0f);
         gl.uniform1f(uCaust, under && fancy ? 0.34f * day : 0f);
         if (fancy) {
             if (Math.abs(flick - flickTarget) < 0.01f) flickTarget = 0.88f + (float) Math.random() * 0.12f;
@@ -683,11 +739,19 @@ public final class Renderer {
         for (int i = 0; i < g.mobs.size(); i++) {
             n = ensureDyn(n, per * 26);
             n = mobMesh(g, g.mobs.get(i), n, cx, cy, cz);
+            Mob pm = g.mobs.get(i);
+            if (pm.carry != null) {
+                // item na boca (ou nas patas do papagaio)
+                n = ensureDyn(n, 8 * Mesher.FLOATS);
+                double fr = pm.type == Mob.PARROT ? 0 : pm.w * 0.5 + 0.35;
+                n = Mesher.sprite(dyn, n, pm.x - Math.sin(pm.yaw) * fr - cx, pm.y + (pm.type == Mob.PARROT ? -0.25 : 0.4) - cy,
+                        pm.z - Math.cos(pm.yaw) * fr - cz, pm.yaw, 0.34f, Items.icon(pm.carry.item), lightAt(g, pm.x, pm.y + 0.6, pm.z));
+            }
         }
         // tampa do bau aberto: levanta girando na dobradica de tras
         for (int j = 0; j < g.players; j++) {
             Container ct = g.playerContainer(j);
-            boolean open = ct != null && g.world.get(ct.x, ct.y, ct.z) == Blocks.CHEST;
+            boolean open = ct != null && ct.type == Blocks.CHEST && g.world.get(ct.x, ct.y, ct.z) == Blocks.CHEST;
             lidT[j] = open ? Math.min(1f, lidT[j] + 0.12f) : 0f;
             if (!open) continue;
             n = ensureDyn(n, per * 3);
@@ -831,6 +895,16 @@ public final class Renderer {
         }
         gl.uniform1f(uAlpha, fancy ? 0.62f : 0.72f);
         gl.uniform1f(uWave, fancy ? 1f : 0f);
+        if (fancy && !under && !abyss) {
+            double th = sunAngle(g);
+            boolean moon = Math.sin(th) < -0.05;
+            double sgn = moon ? -1 : 1, sl = Math.sqrt(1 + 0.22 * 0.22);
+            float k = (moon ? 0.35f : 0.9f) * (1f - g.rainLevel);
+            gl.uniform3f(uSunDir, (float) (Math.cos(th) * sgn / sl), (float) (Math.sin(th) * sgn / sl), (float) (0.22 * sgn / sl));
+            if (moon) gl.uniform3f(uSunCol, 0.7f * k, 0.8f * k, k);
+            else gl.uniform3f(uSunCol, k, k * (0.95f - 0.5f * glow), k * (0.8f - 0.72f * glow));
+            gl.uniform1f(uRefl, 1f);
+        }
         for (int i = 0; i < onGpu.size(); i++) {
             Chunk c = onGpu.get(i);
             if (c.wquads == 0) continue;
@@ -842,6 +916,7 @@ public final class Renderer {
             drawQuads(c.wvbo, c.wquads);
         }
         gl.uniform1f(uWave, 0f);
+        gl.uniform1f(uRefl, 0f);
         if (g.rainLevel > 0.02f && !under && !g.inAbyss()) {
             int rn = rainMesh(g, 0, cx, cy, cz);
             if (rn > 0) {
@@ -1247,6 +1322,12 @@ public final class Renderer {
         return Mesher.box(dyn, n, ox, oy, oz, yaw, x0 * ms, y0 * ms, z0 * ms, x1 * ms, y1 * ms, z1 * ms, tile, front, bright, lt);
     }
 
+    /** Garante um minimo de luz propria (formato ceu*16 + bloco). */
+    private static float glowLt(float lt, int min) {
+        float sky = (float) Math.floor(lt / 16f + 0.001f) * 16;
+        return sky + Math.max(lt - sky, min);
+    }
+
     /** Quatro pernas de bloco: meia-largura do corpo hw, grossura t, frente z0, tras z1, altura hgt. */
     private int legs4(int n, double ox, double oy, double oz, float y, float hw, float t, float z0, float z1, float hgt,
                       int tile, float leg, float light, float lt) {
@@ -1578,12 +1659,49 @@ public final class Renderer {
                 break;
             }
             case Mob.FISH: {
-                int f = Tex.FISH_COD + Math.max(0, Math.min(2, m.color));
+                int f = m.color >= 3 ? Tex.REEF0 + Math.min(Tex.REEF_COLORS - 1, m.color - 3) : Tex.FISH_COD + Math.max(0, m.color);
                 float tw = (float) Math.sin(clock * 10 + m.x) * 0.05f;
+                if (m.color >= 3) lt = glowLt(lt, 10); // cores vivas mesmo no fundo
                 n = mbox(n, ox, oy, oz, y, -0.07f, 0.06f, -0.26f, 0.07f, 0.3f, 0.2f, f, f, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.02f + tw, 0.02f, 0.2f, 0.02f + tw, 0.34f, 0.34f, f, f, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.02f, 0.3f, -0.1f, 0.02f, 0.38f, 0.1f, f, f, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.075f, 0.18f, -0.22f, 0.075f, 0.23f, -0.18f, Tex.C_BLACK, Tex.C_BLACK, light, lt);
+                break;
+            }
+            case Mob.RAY: {
+                int s = Tex.RAY_SKIN;
+                float fl = (float) Math.sin(clock * 3 + m.x) * 0.1f;
+                n = mbox(n, ox, oy, oz, y, -0.24f, 0.08f, -0.42f, 0.24f, 0.24f, 0.34f, s, Tex.RAY_FACE, light, lt);
+                for (int k = -1; k <= 1; k += 2) {
+                    n = mbox(n, ox, oy, oz, y, k < 0 ? -0.52f : 0.24f, 0.11f + fl * 0.5f, -0.3f, k < 0 ? -0.24f : 0.52f, 0.2f + fl * 0.5f, 0.28f, s, s, light, lt);
+                    n = mbox(n, ox, oy, oz, y, k < 0 ? -0.78f : 0.52f, 0.12f + fl, -0.14f, k < 0 ? -0.52f : 0.78f, 0.18f + fl, 0.2f, s, s, light, lt);
+                }
+                n = mbox(n, ox, oy, oz, y, -0.03f, 0.13f, 0.34f, 0.03f, 0.18f, 1.0f, s, s, light * 0.8f, lt);
+                break;
+            }
+            case Mob.JELLY: {
+                lt = glowLt(lt, 13);
+                float pu = (float) Math.sin(clock * 2.4f + m.homeX) * 0.04f;
+                n = mbox(n, ox, oy, oz, y, -0.26f - pu, 0.42f, -0.26f - pu, 0.26f + pu, 0.66f, 0.26f + pu, Tex.JELLY, Tex.JELLY, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.17f, 0.66f, -0.17f, 0.17f, 0.78f, 0.17f, Tex.JELLY, Tex.JELLY, light, lt);
+                for (int k = 0; k < 4; k++) {
+                    float jx = (k & 1) == 0 ? -0.14f : 0.14f, jz = k < 2 ? -0.14f : 0.14f, sw = (float) Math.sin(clock * 2 + k * 1.7f) * 0.05f;
+                    n = mbox(n, ox, oy, oz, y, jx - 0.03f + sw, -0.1f - (k % 3) * 0.08f, jz - 0.03f, jx + 0.03f + sw, 0.42f, jz + 0.03f, Tex.JELLY_ARM, Tex.JELLY_ARM, light, lt);
+                }
+                break;
+            }
+            case Mob.CRAB: {
+                float cy2 = y + (float) Math.PI / 2; // anda de lado
+                int s = Tex.CRAB;
+                n = mbox(n, ox, oy, oz, cy2, -0.22f, 0.12f, -0.15f, 0.22f, 0.3f, 0.15f, s, Tex.CRAB_FACE, light, lt);
+                for (int k = -1; k <= 1; k += 2) {
+                    for (int j = 0; j < 3; j++) {
+                        float st = m.walking ? (float) Math.sin(clock * 14 + j * 2 + k) * 0.04f : 0;
+                        n = mbox(n, ox, oy, oz, cy2, k < 0 ? -0.34f : 0.22f, Math.max(0, st), -0.12f + j * 0.1f, k < 0 ? -0.22f : 0.34f, 0.16f, -0.07f + j * 0.1f, s, s, light * 0.85f, lt);
+                    }
+                    n = mbox(n, ox, oy, oz, cy2, k * 0.28f - 0.08f, 0.16f, -0.36f, k * 0.28f + 0.08f, 0.32f, -0.15f, s, s, light, lt);
+                    n = mbox(n, ox, oy, oz, cy2, k * 0.09f - 0.03f, 0.3f, -0.15f, k * 0.09f + 0.03f, 0.4f, -0.09f, Tex.C_BLACK, Tex.C_BLACK, light, lt);
+                }
                 break;
             }
             case Mob.SQUID: {
@@ -1992,6 +2110,18 @@ public final class Renderer {
         for (int k = 0; k < 4; k++) worn[k] = pin.id[Inventory.ARMOR0 + k];
         n = ensureDyn(n, 14 * 6 * 4 * Mesher.FLOATS);
         n = Skins.armor(dyn, n, ox, oy, oz, e.yaw, looks[j], worn, dying > 0 ? 0 : leg, dying > 0 ? 0 : arm, lt);
+        if (e.seated && dying <= 0) {
+            // sentado: tudo abaixo do quadril dobra para a frente
+            double fxv = -Math.sin(e.yaw), fzv = -Math.cos(e.yaw), hip = 0.73;
+            for (int k = start; k < n; k += Mesher.FLOATS) {
+                double px = dyn[k] - ox, py = dyn[k + 1] - oy, pz = dyn[k + 2] - oz;
+                if (py >= hip) continue;
+                double f = px * fxv + pz * fzv, nf = hip - py, ny = hip + f - 0.02;
+                dyn[k] = (float) (ox + px + (nf - f) * fxv);
+                dyn[k + 1] = (float) (oy + ny);
+                dyn[k + 2] = (float) (oz + pz + (nf - f) * fzv);
+            }
+        }
         if (e.swimK > 0.02f && dying <= 0) {
             // nadando: o corpo deita para a frente, na direcao em que vai
             double a = e.swimK * (Math.PI / 2 - e.swimPitch), ca = Math.cos(a), sa = Math.sin(a);

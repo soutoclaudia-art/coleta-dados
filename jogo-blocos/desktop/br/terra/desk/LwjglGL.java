@@ -28,6 +28,7 @@ public final class LwjglGL implements GL {
     public int getUniformLocation(int p, String name) { return glGetUniformLocation(p, name); }
     public void uniformMatrix4fv(int loc, float[] m) { glUniformMatrix4fv(loc, false, m); }
     public void uniform3f(int loc, float a, float b, float c) { glUniform3f(loc, a, b, c); }
+    public void uniform4f(int loc, float a, float b, float c, float d) { glUniform4f(loc, a, b, c, d); }
     public void uniform2f(int loc, float a, float b) { glUniform2f(loc, a, b); }
     public void uniform1f(int loc, float a) { glUniform1f(loc, a); }
     public void uniform1i(int loc, int a) { glUniform1i(loc, a); }

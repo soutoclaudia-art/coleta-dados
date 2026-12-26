@@ -27,6 +27,9 @@ public class Entity {
     /** 3.8 nado: mergulhando por vontade propria (fica embaixo ate subir), saida da agua e corpo deitado (0..1). */
     public boolean diving;
     public float exitT, swimK, swimPitch;
+    /** 3.9: sentado na cadeira deste bloco. */
+    public boolean seated;
+    public int seatX, seatY, seatZ;
     /** Abertura suave da visao ao correr/planar e pedido de vibracao (ms). */
     public float fovK;
     public int rumble;

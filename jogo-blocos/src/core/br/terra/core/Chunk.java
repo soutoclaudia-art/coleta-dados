@@ -14,6 +14,8 @@ public final class Chunk {
     public int maxY;
     public boolean modified;
     public boolean meshDirty = true;
+    /** 3.9: posicao do sol usada na sombra da malha atual. */
+    public int sunPhase;
 
     // dados de GPU (geridos pelo Renderer, apenas na thread do OpenGL)
     public int vbo, quads, wvbo, wquads;

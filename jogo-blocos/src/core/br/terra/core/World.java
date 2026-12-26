@@ -79,6 +79,7 @@ public final class World {
         int old = c.get(lx, y, lz), oldMeta = c.meta(lx, y, lz);
         if (undo != null) undo.add(new int[]{x, y, z, old, oldMeta});
         c.set(lx, y, lz, id, meta);
+        if (old != id || oldMeta != meta) wake(x, y, z, Blocks.wet(old) || Blocks.wet(id));
         c.modified = true;
         c.meshDirty = true;
         boolean lightChange = Blocks.LIGHT_COST[old] != Blocks.LIGHT_COST[id]
@@ -98,6 +99,93 @@ public final class World {
             if (lz == 0) dirty(c.cx, c.cz - 1);
             if (lz == 15) dirty(c.cx, c.cz + 1);
         }
+    }
+
+    // ---------------------------------------------------------------- 3.9: agua corrente
+    private java.util.LinkedHashSet<Long> flowQ = new java.util.LinkedHashSet<Long>();
+    /** Distancia maxima que a agua corre no plano a partir da fonte. */
+    public static final int FLOW_MAX = 5;
+    private static final int[][] SIDE4 = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+    private static long pack(int x, int y, int z) { return ((long) x << 38) | ((z & 0x3FFFFFFL) << 12) | y; }
+
+    /** Um bloco mudou: a agua em volta (se houver) recalcula para onde corre. */
+    private void wake(int x, int y, int z, boolean any) {
+        for (int i = 0; i < 4 && !any; i++) any = Blocks.wet(get(x + SIDE4[i][0], y, z + SIDE4[i][1]));
+        if (!any && !Blocks.wet(get(x, y + 1, z))) return;
+        flowQ.add(pack(x, y, z));
+        if (y > 0) flowQ.add(pack(x, y - 1, z));
+        for (int[] s : SIDE4) flowQ.add(pack(x + s[0], y, z + s[1]));
+    }
+
+    public int flowPending() { return flowQ.size(); }
+
+    /** Avanca a corrente uma etapa (no maximo max celulas; o resto fica para a proxima). */
+    public void flowTick(int max) {
+        if (flowQ.isEmpty()) return;
+        java.util.LinkedHashSet<Long> now = flowQ;
+        flowQ = new java.util.LinkedHashSet<Long>();
+        ArrayList<int[]> keep = undo;
+        undo = null; // a agua nao entra no "desfazer"
+        int n = 0;
+        for (Long k : now) {
+            if (n++ >= max) { flowQ.add(k); continue; }
+            flowAt((int) (k >> 38), (int) (k & 0xFFF), (int) ((k << 26) >> 38));
+        }
+        undo = keep;
+    }
+
+    private static boolean canFill(int b) { return b == Blocks.AIR || b == Blocks.FLOW || b == Blocks.TALL_GRASS || b == Blocks.FIRE; }
+
+    private void flowAt(int x, int y, int z) {
+        if (y < 1 || y >= Chunk.H || !loaded(x, z)) return;
+        int b = get(x, y, z);
+        if (!canFill(b)) return;
+        int under = get(x, y - 1, z), best = 99, sources = 0;
+        boolean fall = Blocks.wet(get(x, y + 1, z));
+        for (int[] s : SIDE4) {
+            int nx = x + s[0], nz = z + s[1], nb = get(nx, y, nz);
+            if (Blocks.source(nb)) { best = 0; sources++; }
+            else if (nb == Blocks.FLOW && !canFill(get(nx, y - 1, nz)) && !Blocks.source(get(nx, y - 1, nz))) {
+                // so espalha para os lados quem ja esta apoiado; o resto cai
+                int m = meta(nx, y, nz);
+                best = Math.min(best, m >= 8 ? 0 : m);
+            }
+        }
+        boolean floor = !canFill(under);
+        int id = Blocks.AIR, meta = 0;
+        // buraco dentro de um lago volta a ser agua parada
+        if (floor && (sources >= 2 || Blocks.source(get(x, y + 1, z)))) id = Blocks.WATER;
+        else if (fall) { id = Blocks.FLOW; meta = 8; }
+        else if (best < FLOW_MAX) { id = Blocks.FLOW; meta = best + 1; }
+        if (id == Blocks.AIR && b != Blocks.FLOW) return;
+        if (id != b || meta != meta(x, y, z)) set(x, y, z, id, meta);
+        if (id == Blocks.AIR) return;
+        // agua corrente apaga a lava encostada
+        for (int[] s : SIDE4) if (get(x + s[0], y, z + s[1]) == Blocks.LAVA) set(x + s[0], y, z + s[1], Blocks.COBBLE);
+        if (under == Blocks.LAVA) set(x, y - 1, z, Blocks.COBBLE);
+    }
+
+    /** Direcao da corrente na celula: out = {x, z}; devolve true se a agua esta caindo. */
+    public boolean current(int x, int y, int z, double[] out) {
+        out[0] = out[1] = 0;
+        if (get(x, y, z) != Blocks.FLOW) return false;
+        int me = meta(x, y, z);
+        if (me >= 8 && canFill(get(x, y - 1, z))) return true;
+        if (me >= 8) me = 0;
+        for (int[] s : SIDE4) {
+            int nb = get(x + s[0], y, z + s[1]), d = 0;
+            if (Blocks.source(nb)) d = -me;
+            else if (nb == Blocks.FLOW) {
+                int m = meta(x + s[0], y, z + s[1]);
+                d = m >= 8 && canFill(get(x + s[0], y - 1, z + s[1])) ? 4 : (m >= 8 ? 0 : m) - me;
+            }
+            out[0] += s[0] * d;
+            out[1] += s[1] * d;
+        }
+        double l = Math.sqrt(out[0] * out[0] + out[1] * out[1]);
+        if (l > 0) { out[0] /= l; out[1] /= l; }
+        return false;
     }
 
     /** 3.7: quando ligado, guarda o que havia antes de cada mudanca (desfazer do Criativo). */
@@ -242,7 +330,7 @@ public final class World {
         double t = 0;
         while (t <= max) {
             int b = get(x, y, z);
-            if (b != Blocks.AIR && b != Blocks.WATER && y >= 0) {
+            if (b != Blocks.AIR && b != Blocks.WATER && b != Blocks.FLOW && y >= 0) {
                 if (Blocks.SHAPE[b] == Blocks.S_CUBE) {
                     out.x = x; out.y = y; out.z = z;
                     out.nx = nx; out.ny = ny; out.nz = nz;

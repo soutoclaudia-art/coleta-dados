@@ -286,6 +286,8 @@ public final class WorldGen {
             }
         seabed(c, hm);
         wreck(c, hm);
+        grotto(c, hm);
+        waterfall(c, hm);
         ruin(c, hm);
         temple(c, hm);
         igloo(c, hm);
@@ -473,6 +475,107 @@ public final class WorldGen {
                 } else if (r < 0.14) c.set(lx, h + 1, lz, Blocks.SEAGRASS);
                 else if (r > 0.995) c.set(lx, h + 1, lz, Blocks.ANEMONE);
             }
+    }
+
+    /** 3.9: gruta submersa: sala redonda embaixo do fundo do mar, com bolsao de ar e tesouro. */
+    public boolean hasGrotto(int cx, int cz) {
+        if (parkour != null || isAbyss(cx * 16) || Noise.hash2(seed ^ 0x6707L, cx, cz) >= 0.16 || hasWreck(cx, cz)) return false;
+        for (int z = 0; z < 16; z += 5)
+            for (int x = 0; x < 16; x += 5) {
+                int h = height(cx * 16 + x, cz * 16 + z);
+                if (h < 14 || h > SEA - 3) return false;
+            }
+        return true;
+    }
+
+    /** Altura do chao do bolsao de ar (nivel da agua dentro da gruta). */
+    public static final int GROTTO_WATER = 8;
+
+    private void grotto(Chunk c, int[] hm) {
+        if (!hasGrotto(c.cx, c.cz)) return;
+        for (int lz = 0; lz < 16; lz++)
+            for (int lx = 0; lx <= 12; lx++)
+                for (int y = 2; y <= 12; y++) {
+                    double dx = (lx - 6) / 5.4, dz = (lz - 8) / 5.4, dy = (y - 7) / 4.6;
+                    double r = dx * dx + dy * dy + dz * dz;
+                    if (r > 1.75) continue;
+                    int top = hm[(lz + 2) * 20 + lx + 2];
+                    if (r > 1) {
+                        // casca de pedra: separa a gruta do mar e de outras cavernas
+                        if (y < top - 1 && c.get(lx, y, lz) != Blocks.BEDROCK) c.set(lx, y, lz, Blocks.STONE);
+                    } else c.set(lx, y, lz, y <= GROTTO_WATER ? Blocks.WATER : Blocks.AIR);
+                }
+        // poco de entrada do fundo do mar ate embaixo da agua da sala
+        for (int lz = 6; lz <= 9; lz++)
+            for (int lx = 12; lx <= 15; lx++) {
+                boolean in = (lx == 13 || lx == 14) && (lz == 7 || lz == 8);
+                int top = hm[(lz + 2) * 20 + lx + 2];
+                for (int y = 4; y <= (in ? SEA : top - 1); y++)
+                    if (c.get(lx, y, lz) != Blocks.BEDROCK) c.set(lx, y, lz, in && y >= 5 ? Blocks.WATER : Blocks.STONE);
+            }
+        for (int lx = 10; lx <= 13; lx++)
+            for (int lz = 7; lz <= 8; lz++)
+                for (int y = 5; y <= 6; y++) c.set(lx, y, lz, Blocks.WATER);
+        // ilha com o bau e luz dentro do bolsao de ar
+        for (int lz = 7; lz <= 10; lz++)
+            for (int lx = 2; lx <= 4; lx++)
+                for (int y = 3; y <= GROTTO_WATER; y++) c.set(lx, y, lz, y == GROTTO_WATER ? Blocks.MOSSY_COBBLE : Blocks.STONE);
+        c.set(3, GROTTO_WATER + 1, 8, Blocks.CHEST, LOOT_META | 1);
+        c.set(3, GROTTO_WATER + 1, 9, Blocks.GLOW_SHROOM);
+        c.set(1, GROTTO_WATER + 2, 8, Blocks.GLOW_CRYSTAL);
+        c.set(6, 12, 8, Blocks.GLOW_CRYSTAL);
+        c.set(8, 3, 6, Blocks.GLOW_CRYSTAL);
+        c.set(4, GROTTO_WATER + 1, 7, Blocks.GLOW_SHROOM);
+        // anemonas marcam a boca do poco (e dao ar)
+        int[][] a = {{12, 7}, {15, 8}, {13, 9}, {14, 6}};
+        for (int[] p : a) {
+            int h = hm[(p[1] + 2) * 20 + p[0] + 2];
+            if (h + 1 < SEA && Blocks.OPAQUE[c.get(p[0], h, p[1])]) c.set(p[0], h + 1, p[1], Blocks.ANEMONE);
+        }
+    }
+
+    /** 3.9: rochedo com nascente no alto, queda d'agua e pocinho embaixo. */
+    private void waterfall(Chunk c, int[] hm) {
+        if (parkour != null || Noise.hash2(seed ^ 0xCA5CL, c.cx, c.cz) >= 0.035) return;
+        int bi = biome(c.cx * 16 + 8, c.cz * 16 + 8);
+        if (bi == DESERT || bi == SNOWY || isAbyss(c.cx * 16)) return;
+        int lo = 99, hi = 0, pool = 99;
+        for (int lz = 2; lz <= 14; lz++)
+            for (int lx = 1; lx <= 14; lx++) {
+                int h = hm[(lz + 2) * 20 + lx + 2];
+                lo = Math.min(lo, h);
+                hi = Math.max(hi, h);
+                if (lx >= 7 && lx <= 13 && lz >= 5 && lz <= 11) pool = Math.min(pool, h);
+            }
+        if (lo <= SEA + 1 || hi - lo > 3 || hi > Chunk.H - 18) return;
+        int top = hi + 7;
+        // limpa o que cresceu na area e ergue o rochedo
+        for (int lz = 2; lz <= 14; lz++)
+            for (int lx = 1; lx <= 14; lx++) {
+                int h = hm[(lz + 2) * 20 + lx + 2];
+                double d = Math.sqrt((lx - 5) * (lx - 5) * 1.1 + (lz - 8) * (lz - 8) * 0.7);
+                int up = lx > 7 ? h : (int) Math.min(top, Math.round(top + 3 - d * 2.1 + Noise.hash2(seed ^ 77, c.cx * 16 + lx, c.cz * 16 + lz) * 1.6));
+                if (d > 7 && lx <= 7) continue;
+                for (int y = h + 1; y < Math.min(Chunk.H, top + 8); y++) {
+                    int b = c.get(lx, y, lz);
+                    if (y <= up) c.set(lx, y, lz, y == up && y < top - 1 ? Blocks.GRASS : (lx + y + lz) % 4 == 0 ? Blocks.MOSSY_COBBLE : Blocks.STONE);
+                    else if (b != Blocks.AIR && y <= top + 1) c.set(lx, y, lz, Blocks.AIR);
+                }
+            }
+        // borda que segura a nascente
+        for (int lz = 7; lz <= 9; lz++)
+            for (int lx = 5; lx <= 7; lx++)
+                for (int y = lo; y <= top; y++) c.set(lx, y, lz, Blocks.STONE);
+        c.set(6, top, 8, Blocks.WATER);
+        c.set(7, top, 8, Blocks.WATER);
+        // pocinho cavado no ponto mais baixo, com margem inteira
+        for (int lz = 7; lz <= 9; lz++)
+            for (int lx = 8; lx <= 11; lx++) {
+                c.set(lx, pool, lz, Blocks.WATER);
+                c.set(lx, pool - 1, lz, Blocks.GRAVEL);
+                for (int y = pool + 1; y <= hi; y++) c.set(lx, y, lz, Blocks.AIR);
+            }
+        for (int y = pool + 1; y <= top; y++) c.set(8, y, 8, Blocks.FLOW, 8);
     }
 
     public boolean hasWreck(int cx, int cz) {
