@@ -769,7 +769,7 @@ public final class Game {
         }
         if (c.sprintHold) p.sprinting = true;
         boolean hungry = !creative && !parkour && food <= 6;
-        if (c.moveF < 0.4f || p.inWater || hungry || flying) p.sprinting = false;
+        if (c.moveF < 0.4f || (p.inWater && !p.diving) || hungry || flying) p.sprinting = false;
         // agachar: Bola no chao (fora de escada e agua)
         p.sneaking = c.down && p.onGround && !p.onLadder && !p.inWater && !flying;
         if (p.sneaking) p.sprinting = false;
@@ -805,17 +805,22 @@ public final class Game {
         p.vz = mz * speed + kz;
         kx *= Math.max(0, 1 - dt * 6);
         kz *= Math.max(0, 1 - dt * 6);
+        if (!p.inWater || p.inLava || p.onLadder) p.diving = false;
         if (p.onLadder) {
             if (jump || (c.moveF > 0.3 && p.hitH)) p.vy = 3.2;
             else if (c.down) p.vy = -3.2;
             else p.vy = Math.max(p.vy - 26 * dt, -1.6);
             fallStartY = p.y;
+        } else if (p.inWater && !p.inLava && diveStep(dt, c, jump, mx, mz)) {
+            fallStartY = p.y;
         } else if (p.inWater) {
             p.vy -= 6 * dt;
             boolean submerged = Blocks.wet(world.get((int) Math.floor(p.x), (int) Math.floor(p.y + 1.2), (int) Math.floor(p.z)));
             if (jump || submerged) p.vy += (jump ? 16 : 10) * dt;
+            // atrito da agua: sem ele o corpo ficava quicando na superficie
+            if (!p.inLava && !jump && p.exitT <= 0) p.vy *= Math.max(0, 1 - 2.5 * dt);
             if (p.vy < -2.5) p.vy = -2.5;
-            if (p.vy > 3.5) p.vy = 3.5;
+            if (p.vy > 3.5 && p.exitT <= 0) p.vy = 3.5;
         } else {
             p.vy -= 26 * dt;
             if (p.vy < -40) p.vy = -40;
@@ -841,6 +846,24 @@ public final class Game {
         }
         p.move(world, dmx, p.vy * dt, dmz);
 
+        // sair da agua: encostou na margem com a cabeca de fora, sobe sozinho
+        if (p.exitT > 0) p.exitT -= dt;
+        if (p.inWater && !p.inLava && p.hitH && len > 0.1 && p.exitT <= 0 && !headInWater() && !c.down) {
+            double tx = oldX + mx * 0.4, tz = oldZ + mz * 0.4;
+            for (int k = 1; k <= 2; k++) {
+                double ty = Math.floor(p.y) + k + 0.01;
+                if (ty - p.y < 1.75 && p.boxFree(world, tx, ty, tz) && p.boxFree(world, p.x, ty, p.z)) {
+                    p.vy = 5.2 + (ty - p.y) * 2.2;
+                    p.exitT = 0.45f;
+                    break;
+                }
+            }
+        }
+        float sk = p.diving && (len > 0.1 || Math.abs(p.vy) > 1) ? 1f : 0f;
+        p.swimK += (sk - p.swimK) * Math.min(1, dt * 6);
+        double sh = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
+        p.swimPitch += ((float) Math.atan2(p.vy, Math.max(0.4, sh)) - p.swimPitch) * Math.min(1, dt * 6);
+
         // pulo automatico para degraus de 1 bloco
         if (p.hitH && wasGround && len > 0.1 && !p.inWater && !p.onLadder) {
             double tx = oldX + mx * 0.35, tz = oldZ + mz * 0.35;
@@ -861,7 +884,12 @@ public final class Game {
                 }
             }
         }
-        if (p.inWater && !wasInWater && p.vy < -2) sfx(Audio.SPLASH);
+        if (p.inWater && !wasInWater && p.vy < -2) {
+            sfx(Audio.SPLASH);
+            if (!p.inLava) splash(p.x, Math.floor(p.y + 1.3) + 0.1, p.z, p.vy < -8 ? 26 : 14);
+        }
+        if (p.diving && p.sprinting && rnd.nextFloat() < dt * 22)
+            fx(3, p.x - mx * 0.5, p.y + 0.5 + rnd.nextFloat() * 0.6, p.z - mz * 0.5, 0.6f, 2, 0.07f, Tex.BUBBLE);
         if (p.inWater && len > 0.1) {
             swimTimer += dt;
             if (swimTimer > 1.1f) {
@@ -2192,6 +2220,12 @@ public final class Game {
             if (rnd.nextFloat() < dt * 5)
                 fx(3, p.x + lookX() * 0.7 + (rnd.nextFloat() - 0.5) * 0.7, eyeY() - 0.35, p.z + lookZ() * 0.7 + (rnd.nextFloat() - 0.5) * 0.7,
                         1.3f, 4, 0.06f + rnd.nextFloat() * 0.06f, Tex.BUBBLE);
+            // colunas de bolhas nas anemonas: mostram de longe onde da para respirar
+            for (int i = 0; i < 60; i++) {
+                int x = (int) Math.floor(p.x) + rnd.nextInt(17) - 8, y = (int) Math.floor(p.y) + rnd.nextInt(9) - 5, z = (int) Math.floor(p.z) + rnd.nextInt(17) - 8;
+                if (y > 0 && world.get(x, y, z) == Blocks.ANEMONE)
+                    fx(3, x + 0.2 + rnd.nextFloat() * 0.6, y + 0.9, z + 0.2 + rnd.nextFloat() * 0.6, 1.4f, 5, 0.1f, Tex.BUBBLE);
+            }
             return;
         }
         if (inAbyss()) return;
@@ -4325,9 +4359,62 @@ public final class Game {
         return 15 + 5 * e;
     }
 
+    /**
+     * 3.8: nado livre. Descer, ou nadar olhando para baixo, mergulha; dai em diante o corpo fica na
+     * profundidade em que esta e segue o olhar, ate subir a superficie. Devolve false se so esta boiando.
+     */
+    private boolean diveStep(float dt, Controls c, boolean jump, double mx, double mz) {
+        boolean head = headInWater();
+        boolean fwd = c.moveF > 0.3f;
+        if (c.down || (fwd && pitch < -0.35f)) p.diving = true;
+        else if (!head && p.diving) p.diving = false; // chegou a superficie: volta a boiar
+        if (!p.diving) return false;
+        double sp = p.sprinting ? 4.8 : 3.2;
+        if (p.speedBoost > 0) sp *= 1.4;
+        double up = 0;
+        if (Math.abs(c.moveF) > 0.1f) up = Math.sin(pitch) * c.moveF * sp;
+        if (jump) up = 3.2;
+        if (c.down) up = -3.2;
+        // fora d'agua a cabeca nao sobe mais: evita quicar na superficie
+        if (!head && up > 0 && !jump) up = 0;
+        double flat = fwd && !jump && !c.down ? Math.max(0.35, Math.cos(pitch)) : 1;
+        p.vx = mx * sp * flat + kx;
+        p.vz = mz * sp * flat + kz;
+        p.vy += (up - p.vy) * Math.min(1, dt * 7);
+        return true;
+    }
+
+    /** Ha anemona soltando bolhas ao alcance: da para respirar ali. */
+    public boolean nearAirPlant() {
+        int x = (int) Math.floor(p.x), y = (int) Math.floor(p.y), z = (int) Math.floor(p.z);
+        for (int dy = -2; dy <= 2; dy++)
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (world.get(x + dx, y + dy, z + dz) == Blocks.ANEMONE) return true;
+        return false;
+    }
+
+    private void splash(double x, double y, double z, int n) {
+        for (int i = 0; i < n && particlesOn && particles.size() < 300; i++) {
+            Particle q = new Particle();
+            double a = rnd.nextFloat() * Math.PI * 2;
+            q.x = x + Math.cos(a) * 0.35;
+            q.y = y;
+            q.z = z + Math.sin(a) * 0.35;
+            q.vx = (float) Math.cos(a) * (0.8f + rnd.nextFloat() * 1.6f);
+            q.vz = (float) Math.sin(a) * (0.8f + rnd.nextFloat() * 1.6f);
+            q.vy = 2.5f + rnd.nextFloat() * 3f;
+            q.life = 0.5f + rnd.nextFloat() * 0.4f;
+            q.size = 0.07f + rnd.nextFloat() * 0.06f;
+            q.tile = Tex.WATER;
+            q.su = q.sv = 0.3f;
+            particles.add(q);
+        }
+    }
+
     private void survival(float dt) {
         // folego: 15 s de ar; depois perde 1 coracao por segundo
-        if (headInWater() && p.waterBreath <= 0) {
+        if (headInWater() && p.waterBreath <= 0 && !nearAirPlant()) {
             p.air -= dt;
             if (p.air <= 0) {
                 p.air = 0;

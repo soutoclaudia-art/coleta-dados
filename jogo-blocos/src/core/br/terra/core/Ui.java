@@ -1048,13 +1048,13 @@ public final class Ui {
             p.text("Andar", jx, jy - 96 * s, 20 * s, 0xCCFFFFFF, 1);
         }
         // botoes redondos (direita)
-        roundButton(p, s, W - 115 * s, H - 125 * s, 62 * s, "Pular", tJump, B_JUMP);
+        roundButton(p, s, W - 115 * s, H - 125 * s, 62 * s, g.p.diving ? "Subir" : "Pular", tJump, B_JUMP);
         if (!g.parkour) {
             roundButton(p, s, W - 268 * s, H - 80 * s, 48 * s, "Usar", false, B_USE);
             roundButton(p, s, W - 115 * s, H - 285 * s, 48 * s, "Quebrar", tBreak, B_BREAK);
         }
         if (g.flying || g.p.onLadder || g.p.inWater)
-            roundButton(p, s, W - 268 * s, H - 225 * s, 44 * s, "Descer", tDown, B_DOWN);
+            roundButton(p, s, W - 268 * s, H - 225 * s, 44 * s, g.p.inWater && !g.flying ? "Mergulhar" : "Descer", tDown, B_DOWN);
         // botoes de cima
         float bh = 56 * s, by = 20 * s, x = W - 20 * s;
         x -= 90 * s;
@@ -1352,6 +1352,22 @@ public final class Ui {
             p.text(gamepadMode ? "Segure a Bola para levantar o amigo" : "Segure OK para levantar o amigo", W / 2f, H * 0.36f + 38 * s, 26 * s, ACCENT, 1);
             reviveBar(p, s, g.ps[1 - g.cur].e.reviveT);
         }
+        // na agua: como mergulhar e subir (some depois de alguns mergulhos)
+        boolean wet = g.p.inWater && !g.p.inLava && !g.flying && state == PLAY && g.p.downT <= 0;
+        if (!wet) swimHint = Math.max(0, swimHint - 0.002f);
+        else if (swimHint < 1) {
+            swimHint += 0.0012f;
+            String m = touchMode ? "Botão Mergulhar para descer  ·  Subir para voltar"
+                    : gamepadMode ? "Bola: mergulhar  ·  X: subir  ·  analógico: nada para onde olha  ·  L3: nadar rápido"
+                    : "OK e olhe para baixo, depois ande: mergulha  ·  segure ▶❚❚: subir";
+            float mw = p.textWidth(m, 18 * s) + 28 * s;
+            p.rect((W - mw) / 2, H * 0.72f - 22 * s, mw, 32 * s, 0xA0102030);
+            p.text(m, W / 2f, H * 0.72f, 18 * s, TEXT, 1);
+        }
+        if (g.headInWater() && g.p.waterBreath <= 0 && !g.creative && state == PLAY) {
+            if (g.p.air < 5) p.text(touchMode ? "Pouco ar! Segure Subir" : gamepadMode ? "Pouco ar! Segure X para subir" : "Pouco ar! Suba", W / 2f, H * 0.3f, 26 * s, 0xFFFFD0D0, 1);
+            else if (g.p.air < g.maxAir() - 1 && g.nearAirPlant()) p.text("Respirando nas bolhas da anêmona", W / 2f, H * 0.3f, 20 * s, TEXT, 1);
+        }
         String t = state == PLAY && g.p.downT <= 0 ? tip() : null;
         tipShown = t != null;
         if (t != null) {
@@ -1363,6 +1379,7 @@ public final class Ui {
     }
 
     private boolean tipShown;
+    private float swimHint;
 
     private void reviveBar(Painter p, float s, float t) {
         if (t <= 0) return;
@@ -2388,7 +2405,7 @@ public final class Ui {
                         col[j * 21 + i] = ty < 0 ? 0xFF101418 : mapColor(g.world.get(wx, ty, wz));
                     }
             }
-            float cs = 6 * s, size = 21 * cs, mx = W - size - 20 * s, my = 34 * s;
+            float cs = 6 * s, size = 21 * cs, mx = W - size - 20 * s, my = (touchMode ? 106 : 34) * s;
             p.rect(mx - 4 * s, my - 4 * s, size + 8 * s, size + 8 * s, 0xC0302418);
             for (int j = 0; j < 21; j++)
                 for (int i = 0; i < 21; i++) p.rect(mx + i * cs, my + j * cs, cs, cs, col[j * 21 + i]);
@@ -2430,7 +2447,7 @@ public final class Ui {
                         mapCol[j * 33 + i] = ty < 0 ? 0xFF101418 : mapColor(g.world.get(wx, ty, wz));
                     }
             }
-            float cs = 7 * s, size = 33 * cs, mx = W - size - 24 * s, my = 24 * s;
+            float cs = 7 * s, size = 33 * cs, mx = W - size - 24 * s, my = (touchMode ? 90 : 24) * s;
             p.rect(mx - 6 * s, my - 6 * s, size + 12 * s, size + 12 * s, 0xFFC8B080);
             for (int j = 0; j < 33; j++)
                 for (int i = 0; i < 33; i++) p.rect(mx + i * cs, my + j * cs, cs, cs, mapCol[j * 33 + i]);
@@ -2608,6 +2625,7 @@ public final class Ui {
             audio.night = game != null && game.isNight();
             if (game != null) {
                 audio.echo = game.caveEcho();
+                audio.muffled = game.headInWater();
                 audio.place = game.musicPlace();
                 for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
                 audio.echo = 0; // sons de menu nao ecoam
@@ -2657,6 +2675,7 @@ public final class Ui {
             audio.night = game.isNight();
             audio.raining = game.rainLevel > 0.5f && game.biomeHere() != WorldGen.DESERT && !game.inAbyss();
             audio.echo = game.caveEcho();
+            audio.muffled = game.headInWater() && game.ps[1 - game.cur].e.diving;
             audio.place = game.musicPlace();
             for (int i = 0; i < game.sfxN; i++) audio.play(game.sfx[i]);
             audio.echo = 0; // sons de menu nao ecoam
@@ -3392,7 +3411,7 @@ public final class Ui {
                     "  Analógico esquerdo  andar  (L3: correr)",
                     "  Analógico direito  olhar",
                     "  X  pular  (voando: subir)",
-                    "  Bola  agachar (não cai da beirada) / descer",
+                    "  Bola  agachar (não cai da beirada) / descer / mergulhar",
                     "  R2  quebrar / atacar (cada aperto = golpe)",
                     "  L2  usar: colocar, comer, abrir baú, porta,",
                     "      cama, arco, vara de pescar",

@@ -24,6 +24,9 @@ public class Entity {
     /** 3.6: planando com a asa-delta. */
     /** 3.7 dupla: segundos que faltam caido (0 = de pe) e progresso de quem esta levantando. */
     public float downT, reviveT;
+    /** 3.8 nado: mergulhando por vontade propria (fica embaixo ate subir), saida da agua e corpo deitado (0..1). */
+    public boolean diving;
+    public float exitT, swimK, swimPitch;
     /** Abertura suave da visao ao correr/planar e pedido de vibracao (ms). */
     public float fovK;
     public int rumble;

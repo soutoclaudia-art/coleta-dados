@@ -1,7 +1,7 @@
 # Terra de Blocos
 
 Jogo de blocos em 3D (construir, minerar, sobreviver) para Fire TV Stick 4K e Mi TV Stick 4K.
-Versão 3.7. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
+Versão 3.8. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
 
 - **Criativo:** blocos infinitos, voo, sem dano, paleta com todos os blocos e itens.
 - **Sobrevivência:** vida, fome, armadura, Capivaras de dia e Sombras à noite e em cavernas escuras.
@@ -95,6 +95,12 @@ ponto de renascer próprios; o mundo é o mesmo. A pausa de qualquer um para o j
 dois. "Remover jogador 2" fica na pausa. O jogador 2 é salvo com o mundo e volta de onde
 parou quando apertar X de novo. Cada jogador precisa de um controle de videogame (o controle
 remoto da TV só serve para o jogador 1). Com dois jogadores a distância de visão cai um nível.
+
+## Novidades da 3.8
+
+- **Mergulho de verdade:** Bola (ou olhar para baixo e nadar) mergulha e o jogador fica embaixo até subir com X. L3 nada rápido.
+- Anêmonas soltam bolhas de ar para respirar; sair da água pela margem é automático.
+- Luz ondulando no fundo, água que escurece com a profundidade, respingos, som abafado e corpo deitado ao nadar.
 
 ## Novidades da 3.7
 

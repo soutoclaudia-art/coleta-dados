@@ -117,6 +117,9 @@ public final class Audio {
 
     /** 0..1: quanto eco o lugar tem (cavernas). */
     public volatile float echo;
+    /** 3.8: cabeca embaixo d'agua: sons e musica abafados. */
+    public volatile boolean muffled;
+    private float muffK, muffLp, muffLp2;
     private boolean recording;
     private final int[] made = new int[24];
     private int madeN;
@@ -588,6 +591,10 @@ public final class Audio {
                 if (t[i] >= dur[i]) on[i] = false;
             }
             // limitador suave
+            muffK += ((muffled ? 1f : 0f) - muffK) * 0.0004f;
+            muffLp += (mix - muffLp) * 0.09f;
+            muffLp2 += (muffLp - muffLp2) * 0.09f;
+            if (muffK > 0.001f) mix += (muffLp2 * 1.25f - mix) * muffK;
             float y = mix * 0.9f;
             y = y / (1 + Math.abs(y) * 0.6f);
             int sv = (int) (y * 30000);

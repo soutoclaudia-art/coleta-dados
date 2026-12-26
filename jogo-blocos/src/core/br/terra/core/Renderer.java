@@ -22,6 +22,7 @@ public final class Renderer {
             "uniform float uFlick;\n" +
             "uniform vec3 uTint;\n" +
             "uniform float uShim;\n" +
+            "uniform float uCaust;\n" +
             "uniform vec2 uCloud;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec2 aUv;\n" +
@@ -70,6 +71,11 @@ public final class Renderer {
             "  float bb = pow(0.86, 15.0 - bl) * uFlick;\n" +
             "  vec3 l = max(vec3(bs) * uTint, vec3(bb) * vec3(1.0, 0.86, 0.66));\n" +
             "  l = max(l, vec3(uMinLight));\n" +
+            "  if (uCaust > 0.0) {\n" +
+            "    vec3 w = p + uCam;\n" +
+            "    float q = sin(w.x * 1.7 + uTime * 1.1 + sin(w.z * 1.3 - uTime * 0.7)) * sin(w.z * 1.9 - uTime * 0.9 + sin(w.x * 1.1 + uTime * 0.6));\n" +
+            "    shim *= 1.0 + uCaust * q * clamp(sky / 12.0, 0.0, 1.0);\n" +
+            "  }\n" +
             "  vLight = (aShade > 1.5 ? vec3(1.0) : l * aShade) * shim;\n" +
             "  float d = length(p.xz);\n" +
             "  vFog = clamp((d - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);\n" +
@@ -99,7 +105,7 @@ public final class Renderer {
     private final GL gl;
     private int uMinLight;
     private int prog, uVP, uOffset, uDay, uFogStart, uFogEnd, uFogColor, uAlpha, uTex, uTime, uWave, uCam;
-    private int uWind, uFlick, uTint, uShim, uCloud;
+    private int uWind, uFlick, uTint, uShim, uCloud, uCaust;
     /** Brilho do por/nascer do sol (0..1), calculado a cada quadro. */
     public float glow;
     private float flick = 1f, flickTarget = 1f;
@@ -243,6 +249,7 @@ public final class Renderer {
         gl.uniform3f(uCam, 0, 0, 0);
         gl.uniform1f(uWind, 0f);
         gl.uniform1f(uShim, 0f);
+        gl.uniform1f(uCaust, 0f);
         gl.uniform1f(uFlick, 1f);
         gl.uniform3f(uTint, 1f, 1f, 1f);
         gl.uniform2f(uCloud, 0f, 0f);
@@ -285,6 +292,7 @@ public final class Renderer {
         uFlick = gl.getUniformLocation(prog, "uFlick");
         uTint = gl.getUniformLocation(prog, "uTint");
         uShim = gl.getUniformLocation(prog, "uShim");
+        uCaust = gl.getUniformLocation(prog, "uCaust");
         uCloud = gl.getUniformLocation(prog, "uCloud");
 
         tex = gl.genTexture();
@@ -535,9 +543,11 @@ public final class Renderer {
             skyB += (0.30f - skyB) * k;
         }
         if (under) {
-            skyR = 0.10f * day;
-            skyG = 0.25f * day;
-            skyB = 0.55f * day;
+            // claro perto da superficie, escuro no fundo
+            float deep = (float) Math.max(0, Math.min(1, (WorldGen.SEA + 1 - g.eyeY()) / 16.0));
+            skyR = lerp(0.14f, 0.04f, deep) * day;
+            skyG = lerp(0.42f, 0.17f, deep) * day;
+            skyB = lerp(0.72f, 0.42f, deep) * day;
         }
         // 3.5: Abismo de Brasa: ceu vermelho escuro, sem sol, chuva nem nuvens
         boolean abyss = g.inAbyss();
@@ -615,7 +625,7 @@ public final class Renderer {
             fogE = far * 0.85f;
         }
         curFogS = under ? 2 : fogS;
-        curFogE = under ? 22 : fogE;
+        curFogE = under ? Math.min(far, 30) : fogE;
         gl.uniform1f(uFogStart, curFogS);
         gl.uniform1f(uFogEnd, curFogE);
         gl.uniform3f(uFogColor, skyR, skyG, skyB);
@@ -626,6 +636,7 @@ public final class Renderer {
         gl.uniform3f(uCam, (float) cx, (float) cy, (float) cz);
         gl.uniform1f(uWind, fancy ? 1f : 0f);
         gl.uniform1f(uShim, fancy ? 0.13f : 0.09f);
+        gl.uniform1f(uCaust, under && fancy ? 0.34f * day : 0f);
         if (fancy) {
             if (Math.abs(flick - flickTarget) < 0.01f) flickTarget = 0.88f + (float) Math.random() * 0.12f;
             flick += (flickTarget - flick) * 0.25f;
@@ -1972,6 +1983,7 @@ public final class Renderer {
         float speed = (float) Math.sqrt(e.vx * e.vx + e.vz * e.vz);
         walk[j] += speed * 0.05f;
         float leg = speed > 0.3f ? (float) Math.sin(walk[j] * 2.2f) * 0.12f : 0;
+        if (e.swimK > 0.3f) leg = (float) Math.sin(clock * (e.sprinting ? 13 : 8)) * 0.14f; // batida de pernas
         float arm = leg * 0.8f;
         if (j == g.cur && g.swingT < 0.3f) arm = (float) Math.sin(g.swingT / 0.3f * Math.PI) * 0.25f;
         int start = n;
@@ -1980,6 +1992,18 @@ public final class Renderer {
         for (int k = 0; k < 4; k++) worn[k] = pin.id[Inventory.ARMOR0 + k];
         n = ensureDyn(n, 14 * 6 * 4 * Mesher.FLOATS);
         n = Skins.armor(dyn, n, ox, oy, oz, e.yaw, looks[j], worn, dying > 0 ? 0 : leg, dying > 0 ? 0 : arm, lt);
+        if (e.swimK > 0.02f && dying <= 0) {
+            // nadando: o corpo deita para a frente, na direcao em que vai
+            double a = e.swimK * (Math.PI / 2 - e.swimPitch), ca = Math.cos(a), sa = Math.sin(a);
+            double fxv = -Math.sin(e.yaw), fzv = -Math.cos(e.yaw), hip = 0.9;
+            for (int k = start; k < n; k += Mesher.FLOATS) {
+                double px = dyn[k] - ox, py = dyn[k + 1] - oy - hip, pz = dyn[k + 2] - oz;
+                double f = px * fxv + pz * fzv, nf = f * ca + py * sa, ny = -f * sa + py * ca;
+                dyn[k] = (float) (ox + px + (nf - f) * fxv);
+                dyn[k + 1] = (float) (oy + hip + ny);
+                dyn[k + 2] = (float) (oz + pz + (nf - f) * fzv);
+            }
+        }
         if (dying > 0) {
             // tomba para o lado: gira em volta do eixo frente-tras, apoiado no pe
             double a = dying * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
