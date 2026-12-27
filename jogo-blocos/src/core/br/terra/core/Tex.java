@@ -116,6 +116,10 @@ public final class Tex {
             0xFF8A44B8, 0xFF2A2A30};
     /** Ferramentas: I_TOOLS + tipo*4 + (nivel-1). */
     public static final int I_TOOLS = 96;
+    /** 4.0. I_ITEMS40 + (id - Items.FIRST_40) e o icone de cada item novo. */
+    public static final int POTATO0 = 555, CORN0 = 559, PSTEM0 = 563, PSTEM1 = 564, PUMPKIN_SIDE = 565, PUMPKIN_TOP = 566,
+            PUMPKIN_LIT = 567, MUSIC_SIDE = 568, MUSIC_TOP = 569, TRAPDOOR = 570, I_WALL = 571, NOTE = 572, ROPE = 573,
+            I_ITEMS40 = 574;
     /** Armaduras: I_ARMOR + material*4 + peca. */
     public static final int I_ARMOR = 112;
 
@@ -1552,6 +1556,7 @@ public final class Tex {
         generate36();
         generate37();
         generate39();
+        generate40();
     }
 
     private void fill(int t, int c) { rect(t, 0, 0, 15, 15, c, 0.02f); }
@@ -1568,6 +1573,162 @@ public final class Tex {
         }
         outline(t, shade(c, 0.4f));
     }
+
+    private void generate40() {
+        int leaf = rgb(74, 150, 58), dark = rgb(48, 108, 42);
+        // batata: moita baixa que abre flores claras quando madura
+        for (int st = 0; st < 4; st++) {
+            int t = POTATO0 + st;
+            clear(t);
+            for (int k = 0; k < 3 + st * 2; k++) {
+                int x = 2 + (k * 5 + st) % 12, h = 3 + st * 2 + k % 2;
+                line(t, x, 15, x + (k % 3) - 1, 15 - h, 0, k % 2 == 0 ? leaf : dark);
+                disc(t, x + (k % 3) - 0.5f, 15 - h, 1.8f, 1.4f, k % 2 == 0 ? leaf : shade(leaf, 0.86f), 0.06f);
+            }
+            if (st == 3) {
+                int[][] fl = {{3, 6}, {8, 4}, {12, 7}};
+                for (int[] q : fl) { rect(t, q[0], q[1], q[0] + 1, q[1] + 1, rgb(236, 226, 250), 0.02f); set(t, q[0], q[1], rgb(250, 210, 80)); }
+                for (int x = 3; x < 14; x += 4) rect(t, x, 14, x + 1, 15, rgb(204, 164, 96), 0.05f);
+            }
+        }
+        // milho: hastes altas com folhas arqueadas; maduro mostra as espigas
+        for (int st = 0; st < 4; st++) {
+            int t = CORN0 + st, h = 4 + st * 4;
+            clear(t);
+            for (int x = 3; x <= 12; x += 9) {
+                line(t, x, 15, x, 16 - h, 0, rgb(96, 158, 60));
+                for (int k = 2; k < h; k += 4) {
+                    line(t, x, 15 - k, x + 3, 12 - k, 0, leaf);
+                    line(t, x, 14 - k, x - 3, 11 - k, 0, dark);
+                }
+            }
+            if (st == 3) for (int x = 4; x <= 11; x += 6) {
+                rect(t, x, 6, x + 1, 10, rgb(246, 204, 66), 0.08f);
+                set(t, x, 5, rgb(170, 110, 60)); set(t, x + 1, 5, rgb(170, 110, 60));
+            }
+        }
+        copy(STEM0, PSTEM0);
+        copy(STEM1, PSTEM1);
+        rect(PSTEM1, 7, 6, 9, 7, rgb(250, 176, 50), 0.05f);
+        // abobora
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            float g = 0.82f + 0.2f * (float) Math.abs(Math.sin((x + 0.5f) * Math.PI / 4));
+            set(PUMPKIN_SIDE, x, y, shade(rgb(232, 134, 38), g * (y > 13 ? 0.85f : 1f)));
+            float d = (float) Math.sqrt((x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f));
+            float a = (float) Math.atan2(y - 7.5f, x - 7.5f);
+            set(PUMPKIN_TOP, x, y, d < 1.8f ? rgb(92, 116, 46) : shade(rgb(226, 128, 36), 0.86f + 0.14f * (float) Math.abs(Math.cos(a * 4))));
+        }
+        // iluminada: janelinhas em losango e uma fileira de furinhos
+        copy(PUMPKIN_SIDE, PUMPKIN_LIT);
+        int glow = rgb(255, 236, 130), rim = rgb(150, 72, 16);
+        for (int k = 0; k < 2; k++) {
+            int cx = 4 + k * 8;
+            for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+                int d = Math.abs(x) + Math.abs(y);
+                if (d <= 3 && cx + x < 16) set(PUMPKIN_LIT, cx + x, 6 + y, d == 3 ? rim : glow);
+            }
+        }
+        for (int x = 1; x < 16; x += 3) set(PUMPKIN_LIT, x, 12, glow);
+        // caixa de musica: madeira escura, grade de som em arcos e manivela
+        noise(MUSIC_SIDE, rgb(112, 62, 48), 0.05f);
+        for (int i = 0; i < 16; i++) {
+            set(MUSIC_SIDE, i, 0, rgb(206, 152, 70)); set(MUSIC_SIDE, i, 15, rgb(206, 152, 70));
+        }
+        for (int y = 3; y < 13; y++) for (int x = 2; x < 14; x++) {
+            float d = (float) Math.sqrt((x - 7.5f) * (x - 7.5f) + (y - 12.5f) * (y - 12.5f));
+            if (d < 9) set(MUSIC_SIDE, x, y, ((int) d) % 2 == 0 ? rgb(40, 26, 28) : rgb(206, 152, 70));
+        }
+        noise(MUSIC_TOP, rgb(124, 70, 54), 0.05f);
+        disc(MUSIC_TOP, 8, 8, 5.5f, 5.5f, rgb(36, 32, 40), 0.05f);
+        disc(MUSIC_TOP, 8, 8, 1.8f, 1.8f, rgb(206, 152, 70), 0.02f);
+        line(MUSIC_TOP, 13, 2, 9, 7, 0, rgb(222, 222, 230));
+        // alcapao: tabuas com reforcos e duas frestas
+        copy(PLANKS, TRAPDOOR);
+        for (int i = 0; i < 16; i++) for (int e = 0; e < 16; e += 15) {
+            set(TRAPDOOR, i, e, rgb(110, 76, 42)); set(TRAPDOOR, e, i, rgb(110, 76, 42));
+        }
+        for (int k = 4; k < 12; k += 5) rect(TRAPDOOR, 3, k, 12, k + 1, rgb(70, 46, 26), 0.04f);
+        rect(TRAPDOOR, 1, 2, 2, 3, rgb(170, 170, 180), 0.03f); rect(TRAPDOOR, 1, 12, 2, 13, rgb(170, 170, 180), 0.03f);
+        clear(I_WALL);
+        int st = rgb(132, 132, 138);
+        rect(I_WALL, 6, 1, 9, 14, st, 0.1f); rect(I_WALL, 0, 4, 5, 14, shade(st, 0.85f), 0.1f); rect(I_WALL, 10, 4, 15, 14, shade(st, 0.85f), 0.1f);
+        for (int x = 0; x < 16; x++) if (x < 6 || x > 9) set(I_WALL, x, 9, rgb(84, 84, 90));
+        clear(NOTE);
+        rect(NOTE, 6, 2, 7, 12, rgb(255, 214, 90), 0); disc(NOTE, 5.5f, 12, 2.6f, 2f, rgb(255, 214, 90), 0);
+        rect(NOTE, 8, 2, 11, 4, rgb(255, 214, 90), 0);
+        noise(ROPE, rgb(184, 142, 84), 0.1f);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) if ((x + y) % 4 == 0) set(ROPE, x, y, rgb(136, 98, 52));
+
+        // ---- icones dos itens
+        int i0 = I_ITEMS40 - Items.FIRST_40, ink = rgb(44, 30, 20);
+        for (int k = 0; k < 2; k++) {
+            int t = i0 + Items.POTATO + k;
+            clear(t);
+            disc(t, 8, 8.5f, 5.6f, 4.2f, k == 0 ? rgb(206, 166, 98) : rgb(176, 116, 58), 0.06f);
+            if (k == 0) { set(t, 5, 7, rgb(150, 112, 60)); set(t, 9, 10, rgb(150, 112, 60)); set(t, 11, 7, rgb(150, 112, 60)); }
+            else rect(t, 6, 7, 10, 8, rgb(252, 226, 140), 0.04f);
+            outline(t, ink);
+            t = i0 + Items.CORN_COB + k;
+            clear(t);
+            for (int q = 0; q < 9; q++) for (int w = 0; w < 4; w++)
+                set(t, 11 - q + w / 2, 2 + q + w - w / 2, shade(k == 0 ? rgb(250, 208, 70) : rgb(214, 140, 44), (q + w) % 2 == 0 ? 1f : 0.82f));
+            line(t, 3, 13, 7, 8, 1, leaf); line(t, 3, 13, 9, 12, 1, dark);
+            outline(t, ink);
+        }
+        int t = i0 + Items.PUMPKIN_SEEDS;
+        clear(t);
+        int[][] sd = {{4, 5}, {9, 3}, {7, 8}, {12, 8}, {4, 11}, {10, 12}};
+        for (int[] q : sd) disc(t, q[0], q[1], 1.6f, 1.3f, rgb(244, 232, 196), 0.03f);
+        outline(t, rgb(120, 100, 66));
+        t = i0 + Items.PUMPKIN_SOUP;
+        clear(t);
+        disc(t, 8, 9, 6.4f, 5, rgb(136, 88, 50), 0.05f);
+        clearRow(t, 0, 6);
+        disc(t, 8, 7, 6.4f, 1.9f, rgb(240, 150, 44), 0.04f); set(t, 6, 7, leaf); set(t, 10, 6, leaf);
+        outline(t, ink);
+        t = i0 + Items.CORN_CAKE;
+        clear(t);
+        rect(t, 2, 6, 13, 12, rgb(246, 204, 96), 0.05f); rect(t, 2, 5, 13, 6, rgb(196, 124, 50), 0.05f); rect(t, 2, 9, 13, 9, rgb(255, 240, 190), 0);
+        outline(t, ink);
+        t = i0 + Items.LASSO;
+        clear(t);
+        for (int a = 0; a < 40; a++) {
+            double q = a * Math.PI / 20;
+            set(t, (int) Math.round(6.5 + 4.6 * Math.cos(q)), (int) Math.round(5.5 + 3.6 * Math.sin(q)), a % 4 < 2 ? rgb(214, 172, 106) : rgb(166, 122, 66));
+        }
+        line(t, 10, 8, 13, 14, 1, rgb(190, 148, 86));
+        outline(t, rgb(70, 46, 24));
+        for (int k = 0; k < 2; k++) {
+            t = i0 + Items.SPEAR + k;
+            clear(t);
+            line(t, 2, 13, 10, 5, 0, rgb(140, 96, 52));
+            int m = k == 0 ? rgb(214, 218, 226) : rgb(110, 226, 224);
+            for (int q = 0; q < 4; q++) line(t, 10 + q, 5 - q, 13, 2 + 0 * q, 1, shade(m, 0.86f + q * 0.05f));
+            set(t, 14, 1, shade(m, 1.1f)); set(t, 9, 6, rgb(190, 60, 50)); set(t, 8, 7, rgb(190, 60, 50));
+            outline(t, rgb(36, 34, 44));
+        }
+        int[] lab = {rgb(250, 200, 90), rgb(110, 170, 230), rgb(236, 110, 90), rgb(232, 90, 40), rgb(190, 230, 250)};
+        for (int k = 0; k < Items.DISCS; k++) {
+            t = i0 + Items.DISC + k;
+            clear(t);
+            disc(t, 8, 8, 6.6f, 6.6f, rgb(46, 44, 54), 0.04f);
+            disc(t, 8, 8, 4.8f, 4.8f, rgb(62, 60, 72), 0.04f);
+            disc(t, 8, 8, 3.1f, 3.1f, lab[k], 0.03f);
+            set(t, 7, 7, ink); set(t, 8, 8, ink); set(t, 4, 5, rgb(150, 150, 170)); set(t, 5, 4, rgb(150, 150, 170));
+        }
+        int[] fc = {rgb(226, 58, 50), rgb(60, 110, 226), rgb(246, 206, 60), rgb(70, 180, 76), rgb(238, 238, 242)};
+        for (int k = 0; k < Items.FIREWORKS; k++) {
+            t = i0 + Items.FIREWORK + k;
+            clear(t);
+            rect(t, 6, 5, 9, 11, fc[k], 0.03f); rect(t, 6, 7, 9, 8, rgb(250, 246, 230), 0);
+            rect(t, 7, 2, 8, 2, shade(fc[k], 0.75f), 0); rect(t, 6, 3, 9, 4, shade(fc[k], 0.75f), 0);
+            rect(t, 10, 6, 10, 15, rgb(150, 106, 60), 0);
+            set(t, 7, 12, rgb(255, 170, 50)); set(t, 8, 13, rgb(255, 220, 90));
+            outline(t, ink);
+        }
+    }
+
+    private void clearRow(int t, int y0, int y1) { for (int y = y0; y <= y1; y++) for (int x = 0; x < 16; x++) set(t, x, y, 0); }
 
     private void generate39() {
         noise(RAY_SKIN, rgb(70, 88, 122), 0.06f);

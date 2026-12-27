@@ -1,7 +1,7 @@
 # Terra de Blocos
 
 Jogo de blocos em 3D (construir, minerar, sobreviver) para Fire TV Stick 4K e Mi TV Stick 4K.
-Versão 3.9. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
+Versão 4.0. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
 
 - **Criativo:** blocos infinitos, voo, sem dano, paleta com todos os blocos e itens.
 - **Sobrevivência:** vida, fome, armadura, Capivaras de dia e Sombras à noite e em cavernas escuras.
@@ -30,6 +30,14 @@ recife, água-viva, arraia e caranguejo; grutas submersas com bolsão de ar e ba
 (até 5 blocos da fonte, cai em cachoeira, empurra, seca sem a fonte) e rochedos com nascente;
 sombras do sol (desligadas, fixas ou seguindo o sol); reflexo do céu na água (gráficos completos);
 cadeira, mesa de jantar e armário; animais domados com ordens seguir, ficar e buscar itens.
+
+Novidades da 4.0:
+- Desempenho: faces iguais e vizinhas viram uma só; resolução de 540, 720 ou 1080 linhas; medidor de fluidez.
+- Volume da música e dos sons em passos de 25%.
+- Levar mundos para outro aparelho pelo Wi-Fi de casa, com código de 4 números (porta 47820, só com a tela aberta).
+- Batata, milho e abóbora, com receitas novas; alçapão, muro de pedra, laço e lanças.
+- Copiar, girar e colar construções (Criativo).
+- Quatro histórias dos moradores; três minijogos para dois; caixa de música com cinco discos; fogos; expressões.
 
 Mecânicas: cavernas, minérios (carvão, ferro, ouro, diamante), tochas com iluminação real,
 bancada de trabalho, fornalha (funde e cozinha), baú, cama (dorme à noite e marca onde você

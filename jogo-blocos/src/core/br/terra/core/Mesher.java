@@ -12,6 +12,95 @@ public final class Mesher {
     public float[] wa = new float[4096];
     public int waN;
 
+    // ---------------------------------------------------------------- 4.0: faces iguais e vizinhas viram uma so
+    /** Malha das faces unidas; usa a textura em tira (uma linha por bloco), que repete na horizontal. */
+    public float[] st = new float[16384];
+    public int stN;
+    private static final int MAX_RUN = 8;
+    /** Blocos da tira e a linha de cada textura (-1 = fica na malha comum). */
+    static final int[] STRIP = new int[32];
+    static final int[] ROW = new int[1024];
+    static int stripN;
+
+    static {
+        java.util.Arrays.fill(ROW, -1);
+        int[] ids = {Blocks.GRASS, Blocks.DIRT, Blocks.STONE, Blocks.SAND, Blocks.COBBLE, Blocks.PLANKS, Blocks.GRAVEL, Blocks.SNOW,
+                Blocks.SNOW_GRASS, Blocks.LOG, Blocks.STONE_BRICK, Blocks.BRICK, Blocks.SANDSTONE, Blocks.CLAY, Blocks.BEDROCK, Blocks.BASALT};
+        for (int b : ids)
+            for (int t : new int[]{Blocks.TOP[b], Blocks.SIDE[b], Blocks.BOTTOM[b]})
+                if (ROW[t] < 0 && stripN < STRIP.length) {
+                    ROW[t] = stripN;
+                    STRIP[stripN++] = t;
+                }
+    }
+
+    /** Ultima face de cada direcao (e coluna, nas faces de lado): posicao na malha, fim, tamanho, textura e linha. */
+    private final int[][] rq = new int[6][16], rEnd = new int[6][16], rLen = new int[6][16], rTile = new int[6][16], rKey = new int[6][16];
+
+    /** Passa a face recem-criada (fim da malha comum) para a tira, esticando a anterior se for igual. */
+    private void merge(int start, int f, int x, int y, int z, int tile) {
+        int ax = f == 2 || f == 3 ? 2 : 0, base = ax == 0 ? x : z, slot = ax == 0 ? 0 : x, key = ax == 0 ? y * 16 + z : y;
+        int fl = FLOATS;
+        boolean flat = true;
+        for (int i = 0; i < 4 && flat; i++)
+            for (int j = i + 1; j < 4; j++) {
+                int p = start + i * fl, q = start + j * fl;
+                if (op[p + ax] != op[q + ax] && op[p + 1] == op[q + 1] && op[p + 2 - ax] == op[q + 2 - ax]
+                        && (op[p + 5] != op[q + 5] || op[p + 6] != op[q + 6])) flat = false;
+            }
+        opN = start;
+        if (flat && rLen[f][slot] > 0 && rLen[f][slot] < MAX_RUN && rEnd[f][slot] == base && rTile[f][slot] == tile && rKey[f][slot] == key) {
+            int r = rq[f][slot], same = 0;
+            for (int i = 0; i < 4; i++)
+                for (int j = 0; j < 4; j++) {
+                    int p = start + i * fl, q = r + j * fl;
+                    if (op[p + ax] == base && st[q + ax] == base && op[p + 1] == st[q + 1] && op[p + 2 - ax] == st[q + 2 - ax]
+                            && op[p + 5] == st[q + 5] && op[p + 6] == st[q + 6]) same++;
+                }
+            if (same == 2) {
+                for (int j = 0; j < 4; j++) {
+                    int q = r + j * fl;
+                    if (st[q + ax] == base) {
+                        st[q + ax] = base + 1;
+                        st[q + 3] += 1;
+                    }
+                }
+                rEnd[f][slot]++;
+                rLen[f][slot]++;
+                return;
+            }
+        }
+        if (stN + 4 * fl > st.length) st = java.util.Arrays.copyOf(st, st.length * 2);
+        float tv = (tile / Tex.PER_ROW) * Tex.INV;
+        for (int i = 0; i < 4; i++) {
+            int p = start + i * fl, q = stN + i * fl;
+            System.arraycopy(op, p, st, q, fl);
+            st[q + 3] = op[p + ax] - base;
+            st[q + 4] = (ROW[tile] + (op[p + 4] - tv) * Tex.PER_ROW) / STRIP.length;
+        }
+        rq[f][slot] = stN;
+        rEnd[f][slot] = base + 1;
+        rLen[f][slot] = flat ? 1 : 0;
+        rTile[f][slot] = tile;
+        rKey[f][slot] = key;
+        stN += 4 * fl;
+    }
+
+    /** Alarga cada face um triz: sem isso, faces de tamanhos diferentes deixam pontinhos claros na emenda. */
+    private void seal() {
+        for (int q = 0; q < stN; q += 4 * FLOATS)
+            for (int a = 0; a < 3; a++) {
+                float lo = st[q + a], hi = lo;
+                for (int i = 1; i < 4; i++) {
+                    float v = st[q + i * FLOATS + a];
+                    lo = Math.min(lo, v);
+                    hi = Math.max(hi, v);
+                }
+                if (hi - lo < 0.5f) continue;
+                for (int i = 0; i < 4; i++) st[q + i * FLOATS + a] += st[q + i * FLOATS + a] == lo ? -0.0012f : 0.0012f;
+            }
+    }
+
     static final int M = 14, R = 16 + 2 * M, H = Chunk.H, RR = R * R;
     private final short[] ids = new short[RR * H];
     private final byte[] sky = new byte[RR * H];
@@ -236,6 +325,8 @@ public final class Mesher {
         c.sunPhase = sunPhase;
         opN = 0;
         waN = 0;
+        stN = 0;
+        for (int[] r : rLen) java.util.Arrays.fill(r, 0);
         int top = 0;
         for (int dz = -1; dz <= 1; dz++)
             for (int dx = -1; dx <= 1; dx++) {
@@ -296,6 +387,7 @@ public final class Mesher {
                     else if (shape == Blocks.S_CROSS) cross(b, meta, x, y, z);
                     else shaped(b, meta, x, y, z, shape);
                 }
+        seal();
     }
 
     private void cube(int b, int meta, int x, int y, int z) {
@@ -318,6 +410,7 @@ public final class Mesher {
             if (smooth && !emis) opN = smoothFace(f, x, y, z, nx, ny, nz, tile, sh);
             else opN = quad(op, opN, f, x, y, z, 0, 0, 0, 1, 1, 1, tile, sh, lightAt(nx, ny, nz));
             if (b == Blocks.LEAVES && foam) addFlag(op, start, opN, SWAY_LEAF);
+            else if (!emis && ROW[tile] >= 0 && Blocks.OPAQUE[b] && !Blocks.wet(n)) merge(start, f, x, y, z, tile);
         }
     }
 
@@ -326,6 +419,9 @@ public final class Mesher {
         if (b == Blocks.WHEAT) tile = Tex.WHEAT0 + Math.min(3, (meta & 7) / 2);
         else if (b == Blocks.CARROTS) tile = Tex.CARROT0 + Math.min(3, (meta & 7) / 2);
         else if (b == Blocks.MELON_STEM) tile = (meta & 7) >= 7 ? Tex.STEM1 : Tex.STEM0;
+        else if (b == Blocks.POTATOES) tile = Tex.POTATO0 + Math.min(3, (meta & 7) / 2);
+        else if (b == Blocks.CORN) tile = Tex.CORN0 + Math.min(3, (meta & 7) / 2);
+        else if (b == Blocks.PUMPKIN_STEM) tile = (meta & 7) >= 7 ? Tex.PSTEM1 : Tex.PSTEM0;
         float lt = sunLt(lightAt(x, y, z), x, y, z);
         float u0 = (tile % Tex.PER_ROW) * Tex.INV + EPS, v0 = (tile / Tex.PER_ROW) * Tex.INV + EPS;
         float u1 = u0 + 1 * Tex.INV - 2 * EPS, v1 = v0 + 1 * Tex.INV - 2 * EPS;

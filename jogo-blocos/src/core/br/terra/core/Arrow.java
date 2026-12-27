@@ -14,6 +14,9 @@ public final class Arrow {
     public boolean frost;
     /** 3.6: 0 flecha, 1 bola de neve, 2 ovo. */
     public int kind;
+    /** 4.0: kind 3 lanca (item e desgaste para devolver), 4 fogo de artificio (cor e tempo ate estourar). */
+    public int item, wear, color;
+    public float fuse;
     /** Jogador que atirou (-1 = criatura) e forca extra do empurrao (arco com Impacto). */
     public int owner = -1;
     public float push;

@@ -93,6 +93,20 @@ public final class Shapes {
                 }
                 return n;
             }
+            case Blocks.S_WALL: {
+                int n = put(o, 0, 0.25f, 0, 0.25f, 0.75f, 1, 0.75f);
+                for (int d = 0; d < 4; d++) if ((meta & (1 << d)) != 0) n = arm(o, n, d, 0, 0.8125f, 0.3125f, 0.6875f);
+                return n;
+            }
+            case Blocks.S_TRAP: {
+                if ((meta & 4) == 0) return (meta & 8) != 0 ? put(o, 0, 0, 0.8125f, 0, 1, 1, 1) : put(o, 0, 0, 0, 0, 1, 0.1875f, 1);
+                switch (meta & 3) { // aberto: em pe, do lado oposto a quem colocou
+                    case 0: return put(o, 0, 0, 0, 0.8125f, 1, 1, 1);
+                    case 1: return put(o, 0, 0.8125f, 0, 0, 1, 1, 1);
+                    case 2: return put(o, 0, 0, 0, 0, 1, 1, 0.1875f);
+                    default: return put(o, 0, 0, 0, 0, 0.1875f, 1, 1);
+                }
+            }
             case Blocks.S_GATE: {
                 boolean ax = (meta & 1) != 0, open = (meta & 4) != 0;
                 int n = sw(o, 0, ax, 0, 0.3125f, 0.4375f, 0.125f, 1, 0.5625f);
@@ -209,6 +223,11 @@ public final class Shapes {
         if (Blocks.SHAPE[b] == Blocks.S_FENCE) {
             int n = put(o, 0, 0.375f, 0, 0.375f, 0.625f, 1.5f, 0.625f);
             for (int d = 0; d < 4; d++) if ((meta & (1 << d)) != 0) n = arm(o, n, d, 0, 1.5f, 0.375f, 0.625f);
+            return n;
+        }
+        if (Blocks.SHAPE[b] == Blocks.S_WALL) {
+            int n = put(o, 0, 0.25f, 0, 0.25f, 0.75f, 1.5f, 0.75f);
+            for (int d = 0; d < 4; d++) if ((meta & (1 << d)) != 0) n = arm(o, n, d, 0, 1.5f, 0.3125f, 0.6875f);
             return n;
         }
         if (Blocks.SHAPE[b] == Blocks.S_GATE) {

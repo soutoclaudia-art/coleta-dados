@@ -3072,7 +3072,7 @@ public class Harness {
         // J2 sai pela pausa dele
         pad(D2, Ui.AK_START);
         expect(ui.stateOf(1) == Ui.PAUSE, "pausa do J2");
-        for (int i = 0; i < 7; i++) { // 3.3: pausa mais curta (opcoes num submenu)
+        for (int i = 0; i < 9; i++) { // 4.0: entraram Expressoes e Minijogos
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }

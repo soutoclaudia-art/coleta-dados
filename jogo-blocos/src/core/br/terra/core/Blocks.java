@@ -28,7 +28,11 @@ public final class Blocks {
     public static final String[] WOOL_NAME = {"branca", "vermelha", "laranja", "amarela", "verde", "azul", "roxa", "preta"};
     public static final String[] GLASS_NAME = {"branco", "vermelho", "laranja", "amarelo", "verde", "azul", "roxo", "preto"};
     public static final String[] CARPET_NAME = GLASS_NAME;
-    public static final int COUNT = 272;
+    /** 4.0: plantacoes, abobora, alcapao, muro e caixa de musica (272..275 sao itens). */
+    public static final int POTATOES = 269, CORN = 270, PUMPKIN_STEM = 271, PUMPKIN = 276, PUMPKIN_LAMP = 277,
+            TRAPDOOR = 278, STONE_WALL = 279, MUSIC_BOX = 280;
+    public static final int S_WALL = 29, S_TRAP = 30;
+    public static final int COUNT = 281;
     /** 3.7: fundo do mar (ids acima de 255, gravados com um byte a mais no chunk). */
     public static final int SEAGRASS = 256, KELP = 257, CORAL = 258, CORAL_BLOCK = 261, ANEMONE = 264;
     /** 3.9: agua corrente (meta = distancia 1..5 da fonte; 8 = caindo) e moveis. */
@@ -192,6 +196,21 @@ public final class Blocks {
         def(BEEHIVE, "Colmeia", Tex.HIVE_TOP, Tex.HIVE_SIDE, Tex.HIVE_TOP, 0.8f, TOOL_AXE, 0);
         FRONT[BEEHIVE] = Tex.HIVE_FRONT;
         def(SANDSTONE, "Arenito", Tex.SANDSTONE_TOP, Tex.SANDSTONE, Tex.SANDSTONE_TOP, 1.6f, TOOL_PICK, 1);
+        // 4.0
+        def(POTATOES, "Batatas plantadas", Tex.POTATO0, 0f, TOOL_NONE, 0);
+        shape(POTATOES, S_CROSS, false);
+        def(CORN, "Milho plantado", Tex.CORN0, 0f, TOOL_NONE, 0);
+        shape(CORN, S_CROSS, false);
+        def(PUMPKIN_STEM, "Pé de abóbora", Tex.PSTEM0, 0f, TOOL_NONE, 0);
+        shape(PUMPKIN_STEM, S_CROSS, false);
+        def(PUMPKIN, "Abóbora", Tex.PUMPKIN_TOP, Tex.PUMPKIN_SIDE, Tex.PUMPKIN_TOP, 1f, TOOL_AXE, 0);
+        def(PUMPKIN_LAMP, "Abóbora iluminada", Tex.PUMPKIN_TOP, Tex.PUMPKIN_LIT, Tex.PUMPKIN_TOP, 1f, TOOL_AXE, 0);
+        EMIT[PUMPKIN_LAMP] = 14;
+        def(TRAPDOOR, "Alçapão", Tex.TRAPDOOR, 2f, TOOL_AXE, 0);
+        shape(TRAPDOOR, S_TRAP, true);
+        def(STONE_WALL, "Muro de pedra", Tex.COBBLE, 2f, TOOL_PICK, 1);
+        shape(STONE_WALL, S_WALL, true);
+        def(MUSIC_BOX, "Caixa de música", Tex.MUSIC_TOP, Tex.MUSIC_SIDE, Tex.PLANKS, 2f, TOOL_AXE, 0);
         // 2.9: trilhos, plantacao e pocoes
         def(RAIL, "Trilho", Tex.RAIL_NS, 0.7f, TOOL_PICK, 0);
         shape(RAIL, S_RAIL, false);
@@ -320,7 +339,15 @@ public final class Blocks {
     public static boolean isCarpet(int b) { return b >= CARPET && b < CARPET + WOOL_COLORS; }
 
     /** Cercas e portoes ligam entre si e em blocos cheios. */
-    public static boolean fenceLinks(int b) { return b == FENCE || b == FENCE_GATE || (OPAQUE[b] && SHAPE[b] == S_CUBE); }
+    public static boolean fenceLinks(int b) { return b == FENCE || b == FENCE_GATE || b == STONE_WALL || (OPAQUE[b] && SHAPE[b] == S_CUBE); }
+
+    /** Plantas que crescem na terra arada. */
+    public static boolean isCrop(int b) {
+        return b == WHEAT || b == CARROTS || b == MELON_STEM || b == POTATOES || b == CORN || b == PUMPKIN_STEM;
+    }
+
+    /** Pe que da um fruto ao lado (melancia, abobora). */
+    public static int fruitOf(int stem) { return stem == MELON_STEM ? MELON : stem == PUMPKIN_STEM ? PUMPKIN : 0; }
 
     public static boolean isRail(int b) { return b == RAIL || b == POWERED_RAIL; }
 
@@ -351,7 +378,8 @@ public final class Blocks {
         return b == TABLE || b == FURNACE || b == CHEST || b == BED || isDoor(b) || b == ENCHANT_TABLE || b == SIGN
                 || b == LEVER || b == BUTTON
                 || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL
-                || b == PAINTING || b == ITEM_FRAME || b == ARMOR_STAND || b == CHAIR || b == WARDROBE;
+                || b == PAINTING || b == ITEM_FRAME || b == ARMOR_STAND || b == CHAIR || b == WARDROBE
+                || b == TRAPDOOR || b == MUSIC_BOX;
     }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */

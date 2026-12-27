@@ -91,18 +91,10 @@ public final class MainActivity extends Activity {
         glView.setPreserveEGLContextOnPause(true);
         // renderiza com 720 linhas e o hardware amplia: bem mais leve para os sticks de TV.
         // A largura segue a proporcao da area do jogo (celulares sao mais largos que 16:9).
-        glView.getHolder().setFixedSize(1280, 720);
+        applySize();
         glView.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            private int lastW;
-
             public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
-                int vw = r - l, vh = b - t;
-                if (vw <= 0 || vh <= 0) return;
-                int fw = Math.max(960, Math.min(1800, Math.round(720f * vw / vh)));
-                if (fw != lastW) {
-                    lastW = fw;
-                    glView.getHolder().setFixedSize(fw, 720);
-                }
+                applySize();
             }
         });
         glView.setRenderer(new GameRenderer());
@@ -112,6 +104,19 @@ public final class MainActivity extends Activity {
         root.addView(hud, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         hideSystemUi();
+    }
+
+    private int lastW, lastLines;
+
+    /** Resolucao do 3D: linhas escolhidas nas opcoes; o hardware amplia para a tela. */
+    private void applySize() {
+        int lines = ui.resLines, vw = glView.getWidth(), vh = glView.getHeight();
+        float shape = vw > 0 && vh > 0 ? vw / (float) vh : 16f / 9;
+        int fw = Math.round(lines * Math.max(4f / 3, Math.min(2.5f, shape))) & ~1;
+        if (fw == lastW && lines == lastLines) return;
+        lastW = fw;
+        lastLines = lines;
+        glView.getHolder().setFixedSize(fw, lines);
     }
 
     private void hideSystemUi() {
@@ -325,6 +330,9 @@ public final class MainActivity extends Activity {
                 }
             }
             if (++frame % 2 == 0) hud.postInvalidate();
+            if (ui.resLines != lastLines) runOnUiThread(new Runnable() {
+                public void run() { applySize(); }
+            });
         }
     }
 

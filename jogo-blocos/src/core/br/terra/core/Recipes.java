@@ -188,6 +188,20 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.CHAIR, 2, Blocks.PLANKS, 4, Items.STICK, 2));
         l.add(new Recipe(true, Blocks.DINING, 1, Blocks.PLANKS, 3, Items.STICK, 4));
         l.add(new Recipe(true, Blocks.WARDROBE, 1, Blocks.PLANKS, 10, Items.STICK, 2));
+        // 4.0
+        l.add(new Recipe(true, Items.PUMPKIN_SOUP, 1, Blocks.PUMPKIN, 1, Items.POTATO, 1, Items.CARROT, 1));
+        l.add(new Recipe(true, Items.CORN_CAKE, 2, Items.CORN_COB, 3, Items.EGG, 1));
+        l.add(new Recipe(false, Items.PUMPKIN_SEEDS, 4, Blocks.PUMPKIN, 1));
+        l.add(new Recipe(false, Blocks.PUMPKIN_LAMP, 1, Blocks.PUMPKIN, 1, Blocks.TORCH, 1));
+        l.add(new Recipe(true, Blocks.TRAPDOOR, 2, Blocks.PLANKS, 5));
+        l.add(new Recipe(true, Blocks.STONE_WALL, 6, Blocks.COBBLE, 6));
+        l.add(new Recipe(true, Items.LASSO, 1, Items.STRING, 4, Items.LEATHER, 1));
+        l.add(new Recipe(true, Items.SPEAR, 1, Items.STICK, 3, Items.IRON_BAR, 2));
+        l.add(new Recipe(true, Items.SPEAR_DIAMOND, 1, Items.STICK, 3, Items.DIAMOND, 2));
+        l.add(new Recipe(true, Blocks.MUSIC_BOX, 1, Blocks.PLANKS, 6, Items.COPPER_BAR, 2, Items.STRING, 1));
+        int[] fire = {Blocks.FLOWER_RED, Blocks.FLOWER_BLUE, Blocks.FLOWER_YELLOW, Blocks.CACTUS, Items.BONE};
+        for (int i = 0; i < fire.length; i++)
+            l.add(new Recipe(true, Items.FIREWORK + i, 3, Items.COAL, 1, Items.STICK, 1, fire[i], 1));
         // 3.7
         for (int i = 0; i < 3; i++) l.add(new Recipe(false, Blocks.CORAL_BLOCK + i, 1, Blocks.CORAL + i, 4));
         return l.toArray(new Recipe[0]);

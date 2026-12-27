@@ -9,7 +9,12 @@ public final class Mob extends Entity {
             WOLF = 26, POLAR = 27, PANDA = 28, PARROT = 29, DOLPHIN = 30, FROG = 31, ARMADILLO = 32, CAMEL = 33,
             DONKEY = 34, BAT = 35, CAVE_SPIDER = 36, IMP = 37, GOLEM = 38,
             GIRAFFE = 39, ELEPHANT = 40, SHROOMLING = 41,
-            RAY = 42, JELLY = 43, CRAB = 44;
+            RAY = 42, JELLY = 43, CRAB = 44, LAST_40 = 44;
+    static final String[] NAME_40 = {"sombra", "afogado", "esqueleto", "aranha"};
+    /** 4.0: laco (-1 solto, 0/1 jogador, 2 amarrado na cerca) e animal emprestado do minijogo. */
+    public int leash = -1;
+    public double leashX, leashY, leashZ;
+    public boolean mini;
     /** 3.2: monstro com armadura (0 nenhuma, 1 cobre, 2 ferro): leva menos dano e larga itens melhores. */
     public int armor;
     /** Tatu enrolado (leva pouco dano). */

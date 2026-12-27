@@ -19,7 +19,7 @@ public final class Ui {
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
             INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13, LIST = 14, SIGNKB = 15,
-            OPTS = 16, WACT = 17, COPIES = 18;
+            OPTS = 16, WACT = 17, COPIES = 18, SHARE = 19;
     /** 3.3: tamanho do placar (vida, fome, barra de itens). */
     public static final float[] HUD_SCALE = {1f, 1.25f, 1.5f};
     public static final String[] HUD_NAME = {"normal", "grande", "muito grande"};
@@ -375,6 +375,7 @@ public final class Ui {
                 if (Items.placeable(i) && i != Blocks.CHECKPOINT && i != Blocks.GOAL) tmp[n++] = i;
             for (int i = Items.STICK; i <= Items.LAST; i++) if (Items.valid(i)) tmp[n++] = i;
             for (int i = Items.MASK; i <= Items.LAST_HI; i++) tmp[n++] = i;
+            for (int i = Items.FIRST_40; i <= Items.LAST_40; i++) tmp[n++] = i;
             palette = new int[n];
             System.arraycopy(tmp, 0, palette, 0, n);
         }
@@ -387,6 +388,162 @@ public final class Ui {
     }
 
     private boolean musicOn = true, soundsOn = true;
+    // ---------------------------------------------------------------- 4.0
+    /** Volumes em quartos (0 = desligado). */
+    private int musicVol = 4, soundVol = 4;
+    private static final int[] LINES = {540, 720, 1080};
+    /** Linhas de resolucao do 3D (a Activity aplica) e medidor de fluidez. */
+    public volatile int resLines = 720;
+    public boolean fpsOn;
+    private float fpsAcc, fpsShown;
+    private int fpsN;
+    private long fpsLast;
+
+    private static String vol(int v) { return v == 0 ? "desligado" : v * 25 + "%"; }
+
+    private void setAudio() {
+        audio.musicOn = musicOn;
+        audio.soundsOn = soundsOn;
+        audio.musicVol = musicVol / 4f;
+        audio.sfxVol = soundVol / 4f;
+        audio.disc = game == null || !soundsOn ? 0 : game.discNow;
+        audio.discVol = game == null ? 0 : game.discVol;
+    }
+
+    private void fpsTick() {
+        long now = System.nanoTime();
+        if (fpsLast != 0) {
+            fpsAcc += (now - fpsLast) / 1e9f;
+            if (++fpsN >= 20) {
+                fpsShown = fpsN / fpsAcc;
+                fpsAcc = fpsN = 0;
+            }
+        }
+        fpsLast = now;
+    }
+
+    // ---- mundo de um aparelho para outro
+    private WorldShare share;
+    private boolean receiving, pinning;
+    private String shareHost = "";
+
+    public WorldShare shareTest() { return share; }
+
+    private void openShare(boolean get) {
+        closeShare();
+        share = new WorldShare();
+        receiving = get;
+        if (get) share.search();
+        else share.send(slotDir(), slotLabel[worldSlot]);
+        go(SHARE);
+    }
+
+    private void closeShare() {
+        if (share != null) share.close();
+        share = null;
+    }
+
+    private String[] shareItems() {
+        if (share == null || !receiving) return new String[]{share != null && share.state == WorldShare.DONE ? "Voltar" : "Cancelar"};
+        if (share.state == WorldShare.BUSY) return new String[]{"Cancelar"};
+        if (share.state == WorldShare.DONE) return new String[]{"Ver os mundos"};
+        if (share.searching) return new String[]{"Cancelar"};
+        synchronized (share.found) {
+            int n = Math.min(8, share.found.size());
+            String[] r = new String[n + 2];
+            for (int i = 0; i < n; i++) r[i] = share.found.get(i)[1];
+            r[n] = "Procurar de novo";
+            r[n + 1] = "Voltar";
+            return r;
+        }
+    }
+
+    private void shareSelect() {
+        String[] it = shareItems();
+        String t = it[Math.min(cursor, it.length - 1)];
+        if (t.equals("Procurar de novo")) {
+            share.search();
+            cursor = 0;
+        } else if (cursor < it.length - 2) {
+            shareHost = share.found.get(cursor)[0];
+            pinning = true;
+            signBuf = "";
+            state = SIGNKB;
+            cursor = Math.max(0, KB_CHARS.indexOf('1'));
+        } else back();
+    }
+
+    private void drawShare(Painter p, float s) {
+        drawTitle(p, s);
+        float W = p.width(), H = p.height();
+        String m = share == null ? "" : share.msg;
+        boolean code = !receiving && share != null && share.state == WorldShare.WAITING;
+        if (code) {
+            p.text("No outro aparelho: escolha o modo > Trazer mundo de outro aparelho", W / 2, H * 0.44f, 24 * s, TEXT, 1);
+            p.text("Os dois precisam estar no mesmo Wi-Fi", W / 2, H * 0.44f + 32 * s, 20 * s, DIM, 1);
+            p.text("Código:  " + share.pin, W / 2, H * 0.6f, 60 * s, ACCENT, 1);
+        }
+        drawMenu(p, s, m, shareItems(), code ? H * 0.68f : H * 0.45f);
+    }
+
+    // ---- placar da 4.0
+    private void drawHud40(Painter p, float s) {
+        Game g = game;
+        int W = p.width(), H = p.height();
+        if (fpsOn && g.cur == 0) {
+            String t = Math.round(fpsShown) + " quadros/s  ·  " + resLines + " linhas  ·  distância " + (renderer.radius * 16);
+            float w = p.textWidth(t, 16 * s) + 16 * s;
+            p.rect(W / 2f - w / 2, 4 * s, w, 24 * s, 0x90000000);
+            p.text(t, W / 2f, 22 * s, 16 * s, fpsShown >= 40 ? 0xFF9BE88A : fpsShown >= 24 ? ACCENT : 0xFFFF8070, 1);
+        }
+        if (state != PLAY) return;
+        MiniGames mg = g.mini;
+        if (mg.on()) {
+            String t = MiniGames.NAME[mg.kind] + "   ·   " + mg.status(g.cur);
+            float w = p.textWidth(t, 22 * s) + 32 * s;
+            p.rect(W / 2f - w / 2, 34 * s, w, 34 * s, 0xB0102030);
+            p.text(t, W / 2f, 58 * s, 22 * s, TEXT, 1);
+            if (mg.count > 0) {
+                int c = (int) mg.count;
+                p.text(c > 0 ? String.valueOf(c) : "JÁ!", W / 2f, H * 0.6f, 90 * s, ACCENT, 1);
+                p.text(mg.kind == MiniGames.RACE ? "Passe pelos portões amarelos, em ordem" : mg.kind == MiniGames.SNOW
+                        ? "Usar ou golpear joga bolas de neve sem gastar" : "Procure os baús escondidos: o placar diz quente ou frio",
+                        W / 2f, H * 0.6f + 36 * s, 22 * s, TEXT, 1);
+            }
+            double[] q = mg.target(g.cur);
+            if (q != null) pointer(p, s, "Portão", q[0], q[2], ACCENT, 100 * s);
+        } else if (g.story != null && g.story.goal() != null) {
+            String t = "História: " + g.story.goal();
+            float w = p.textWidth(t, 17 * s) + 24 * s;
+            p.rect(24 * s, H * 0.3f, w, 28 * s, 0x90203040);
+            p.text(t, 36 * s, H * 0.3f + 20 * s, 17 * s, 0xFFBFE4FF, 0);
+            if (g.story.hasTarget()) pointer(p, s, "História", g.story.tx + 0.5, g.story.tz + 0.5, 0xFFBFE4FF, 88 * s);
+        }
+        if (g.pasting) {
+            String t = touchMode ? "Usar: colar  ·  Quebrar: girar  ·  Voltar: sair" : gamepadMode ? "L2: colar  ·  R2: girar  ·  Bola: sair"
+                    : "OK: colar  ·  segure OK: girar  ·  Voltar: sair";
+            float w = p.textWidth(t, 22 * s) + 32 * s;
+            p.rect(W / 2f - w / 2, H * 0.7f - 24 * s, w, 34 * s, 0xB0104020);
+            p.text(t, W / 2f, H * 0.7f, 22 * s, TEXT, 1);
+        }
+    }
+
+    /** Etiqueta na direcao de um lugar; de costas, uma seta na borda. */
+    private void pointer(Painter p, float s, String name, double x, double z, int col, float y) {
+        Game g = game;
+        int W = p.width(), H = p.height();
+        double dx = x - g.p.x, dz = z - g.p.z, d = Math.sqrt(dx * dx + dz * dz);
+        double f = -Math.sin(g.p.yaw) * dx - Math.cos(g.p.yaw) * dz, r = Math.cos(g.p.yaw) * dx - Math.sin(g.p.yaw) * dz;
+        String t = name + " " + (int) d + "m";
+        float sx = f > d * 0.2 ? (float) (W / 2f + r / f * (H / 2f) / Math.tan(Math.toRadians(renderer.fovY / 2))) : r > 0 ? W : 0;
+        if (sx >= W * 0.93f) t += " ▶";
+        else if (sx <= W * 0.07f) t = "◀ " + t;
+        float w = p.textWidth(t, 18 * s) + 14 * s;
+        sx = Math.max(w / 2 + 8 * s, Math.min(W - w / 2 - (minimapOn ? 190 : 8) * s, sx));
+        p.rect(sx - w / 2, y - 18 * s, w, 25 * s, 0x90000000);
+        p.text(t, sx, y, 18 * s, col, 1);
+    }
+
 
     private void defaultPad() {
         padMap.clear();
@@ -434,8 +591,12 @@ public final class Ui {
                 else if (k.equals("graficos")) setGraphics(v.equals("1"));
                 else if (k.equals("personagem1")) looks[0] = Look.decode(v, looks[0]);
                 else if (k.equals("personagem2")) looks[1] = Look.decode(v, looks[1]);
-                else if (k.equals("musica")) musicOn = v.equals("1");
-                else if (k.equals("sons")) soundsOn = v.equals("1");
+                else if (k.equals("musica")) { musicOn = v.equals("1"); if (!musicOn) musicVol = 0; }
+                else if (k.equals("sons")) { soundsOn = v.equals("1"); if (!soundsOn) soundVol = 0; }
+                else if (k.equals("volmusica")) { musicVol = Math.max(0, Math.min(4, Integer.parseInt(v))); musicOn = musicVol > 0; }
+                else if (k.equals("volsons")) { soundVol = Math.max(0, Math.min(4, Integer.parseInt(v))); soundsOn = soundVol > 0; }
+                else if (k.equals("linhas")) { int q = Integer.parseInt(v); for (int l : LINES) if (l == q) resLines = l; }
+                else if (k.equals("medidor")) fpsOn = v.equals("1");
                 else if (k.equals("minimapa")) minimapOn = v.equals("1");
                 else if (k.equals("distauto")) autoDist = v.equals("1");
                 else if (k.equals("vibracao")) rumbleOn = v.equals("1");
@@ -473,6 +634,10 @@ public final class Ui {
             w.write("personagem2=" + looks[1].encode() + "\n");
             w.write("musica=" + (musicOn ? 1 : 0) + "\n");
             w.write("sons=" + (soundsOn ? 1 : 0) + "\n");
+            w.write("volmusica=" + musicVol + "\n");
+            w.write("volsons=" + soundVol + "\n");
+            w.write("linhas=" + resLines + "\n");
+            w.write("medidor=" + (fpsOn ? 1 : 0) + "\n");
             w.write("minimapa=" + (minimapOn ? 1 : 0) + "\n");
             w.write("distauto=" + (autoDist ? 1 : 0) + "\n");
             w.write("vibracao=" + (rumbleOn ? 1 : 0) + "\n");
@@ -690,8 +855,17 @@ public final class Ui {
         if (gp) {
             switch (code) {
                 case G_A: gA = down; break;
-                case G_B: gB = down; break;
-                case K_UP: dUp = down; break;
+                case G_B:
+                    if (down && game.pasting) {
+                        game.pasting = false;
+                        break;
+                    }
+                    gB = down;
+                    break;
+                case K_UP: // direcional p/ cima: expressoes (voando ou na agua, sobe)
+                    if (down && !game.flying && !game.p.inWater && !game.parkour) openList(9, PLAY);
+                    else dUp = down;
+                    break;
                 case K_DOWN: // direcional p/ baixo: toque joga 1, segurando joga o resto da pilha
                     dDown = down;
                     dDownT = 0;
@@ -723,6 +897,10 @@ public final class Ui {
             case K_MENU: if (down && !game.parkour) openInv(); break;
             case K_BACK:
                 if (!down) break;
+                if (game.pasting) {
+                    game.pasting = false;
+                    break;
+                }
                 if (touchMode) {
                     go(PAUSE);
                     break;
@@ -1144,7 +1322,8 @@ public final class Ui {
     private void worldSelect() {
         if (state == WORLD) {
             if (cursor >= Saves.SLOTS) {
-                back();
+                if (cursor == Saves.SLOTS) openShare(true);
+                else back();
                 return;
             }
             worldSlot = cursor;
@@ -1168,6 +1347,7 @@ public final class Ui {
                     go(CONFIRM);
                     cursor = 1;
                     break;
+                case 4: openShare(false); break;
                 default: back();
             }
         } else if (state == COPIES) {
@@ -1203,6 +1383,8 @@ public final class Ui {
             Mesher.shadows = (Mesher.shadows + 1) % 3;
             renderer.requestRemesh();
         }
+        else if (s.startsWith("Resolução")) resLines = resLines == 540 ? 720 : resLines == 720 ? 1080 : 540;
+        else if (s.startsWith("Medidor")) fpsOn = !fpsOn;
         else if (s.startsWith("Visão ao correr")) Renderer.fovKick = !Renderer.fovKick;
         else return false;
         saveSettings();
@@ -1228,6 +1410,9 @@ public final class Ui {
     }
 
     private String[] listItems37() {
+        if (listKind == 9) return new String[]{"Acenar", "Comemorar", "Dançar", "Fechar"};
+        if (listKind == 10) return game.mini.on() ? new String[]{"Encerrar: " + MiniGames.NAME[game.mini.kind], "Fechar"}
+                : new String[]{"Corrida de cavalo: 7 portões", "Caça ao tesouro: 7 baús escondidos", "Guerra de neve: até 10 pontos", "Fechar"};
         if (listKind == 5) {
             int n = game.marks.size();
             String[] r = new String[n + 2];
@@ -1254,12 +1439,33 @@ public final class Ui {
         int b = game.selectedItem();
         String with = Game.fillable(b) && b != 0 ? Items.name(b) : "(segure um bloco inteiro)";
         return new String[]{"Marcar canto A no bloco mirado", "Marcar canto B no bloco mirado", "Preencher com " + with,
-                "Só as paredes com " + with, "Esvaziar a área", "Desfazer (" + game.undoCount() + ")", "Limpar marcação", "Fechar"};
+                "Só as paredes com " + with, "Esvaziar a área", "Desfazer (" + game.undoCount() + ")", "Limpar marcação", "Copiar a área marcada",
+                game.hasClip() ? "Colar a construção copiada (" + game.clipX + "x" + game.clipY + "x" + game.clipZ + ")" : "Colar (copie uma área antes)", "Fechar"};
     }
 
     private int markSel;
 
     private void listSelect37(int i) {
+        if (listKind == 9) {
+            if (i > 2) closeList();
+            else {
+                go(PLAY);
+                game.emote(i + 1);
+            }
+            return;
+        }
+        if (listKind == 10) {
+            if (i >= listItems37().length - 1) {
+                closeList();
+                return;
+            }
+            String err = null;
+            if (game.mini.on()) game.mini.stop();
+            else err = game.mini.start(i + 1);
+            go(PLAY);
+            if (err != null) showToast(err);
+            return;
+        }
         if (listKind == 5) {
             if (i > game.marks.size()) closeList();
             else if (i == 0) {
@@ -1301,6 +1507,16 @@ public final class Ui {
                     break;
                 }
                 case 6: game.selA = game.selB = null; err = "Marcação limpa"; break;
+                case 7:
+                    err = game.copyArea();
+                    if (err == null) err = "Copiado! Vale também em outros mundos deste aparelho";
+                    break;
+                case 8:
+                    if (game.hasClip()) {
+                        game.pasting = true;
+                        game.selA = game.selB = null;
+                    } else err = "Copie uma área primeiro";
+                    break;
                 default: break;
             }
             go(PLAY);
@@ -1397,14 +1613,16 @@ public final class Ui {
 
     private String[] items() {
         switch (state) {
-            case WACT: return new String[]{"Continuar mundo", "Mudar o nome", "Cópias de segurança", "Apagar mundo", "Voltar"};
+            case WACT: return new String[]{"Continuar mundo", "Mudar o nome", "Cópias de segurança", "Apagar mundo", "Enviar para outro aparelho", "Voltar"};
             case COPIES: return copyCache;
+            case SHARE: return shareItems();
             case MAIN: return new String[]{"1 Jogador", "2 Jogadores", "Configurar controle", "Como jogar", "Sair"};
             case MODE: return new String[]{"Modo Criativo", "Modo Sobrevivência", "Voltar"};
             case WORLD: {
-                String[] r = new String[Saves.SLOTS + 1];
+                String[] r = new String[Saves.SLOTS + 2];
                 System.arraycopy(slotLabel, 0, r, 0, Saves.SLOTS);
-                r[Saves.SLOTS] = "Voltar";
+                r[Saves.SLOTS] = "Trazer mundo de outro aparelho";
+                r[Saves.SLOTS + 1] = "Voltar";
                 return r;
             }
             case CONFIRM: return new String[]{confirmKind == 0 ? "Sim, apagar" : "Sim, restaurar", "Não"};
@@ -1416,7 +1634,9 @@ public final class Ui {
                         "Configurar controle", "Como jogar", "Salvar e sair"};
                 if (game != null && game.creative && !coop()) base = insert(base, 6, "Modo foto");
                 if (base[5].length() == 0) base = remove(base, 5);
+                base = insert(base, 5, "Expressões");
                 if (!coop()) return base;
+                base = insert(base, 6, "Minijogos");
                 String[] c = new String[base.length + 1];
                 System.arraycopy(base, 0, c, 0, base.length - 1);
                 c[base.length - 1] = "Remover jogador 2";
@@ -1425,7 +1645,9 @@ public final class Ui {
             }
             case OPTS: return new String[]{"Distância de visão: " + DIST_NAME[distIdx],
                     "Gráficos: " + (Renderer.fancy ? "completos" : "leves"),
-                    "Música: " + (musicOn ? "ligada" : "desligada"), "Sons: " + (soundsOn ? "ligados" : "desligados"),
+                    "Música: " + vol(musicVol), "Sons: " + vol(soundVol),
+                    "Resolução: " + resLines + " linhas" + (resLines == 540 ? " (mais leve)" : resLines == 1080 ? " (mais nítida, pesada)" : ""),
+                    "Medidor de fluidez: " + (fpsOn ? "ligado" : "desligado"),
                     "Minimapa: " + (minimapOn ? "ligado" : "desligado"),
                     "Tamanho do placar: " + HUD_NAME[hudIdx],
                     "Balanço da mão: " + (Renderer.bobOn ? "ligado" : "desligado"),
@@ -1540,6 +1762,11 @@ public final class Ui {
             return;
         }
         String[] it = items();
+        if (cursor >= it.length) cursor = it.length - 1;
+        if (nav == K_OK && state == SHARE) {
+            shareSelect();
+            return;
+        }
         if (nav == K_UP) cursor = (cursor + it.length - 1) % it.length;
         else if (nav == K_DOWN) cursor = (cursor + 1) % it.length;
         else if (nav == K_BACK) back();
@@ -1582,6 +1809,11 @@ public final class Ui {
         switch (state) {
             case WORLD: go(MODE); cursor = worldMode; break;
             case WACT: openWorlds(); break;
+            case SHARE:
+                closeShare();
+                if (receiving) openWorlds();
+                else { go(WACT); cursor = 4; }
+                break;
             case COPIES: go(WACT); cursor = 2; break;
             case MODE: go(CHAR); charPlayer = twoPlayers ? 1 : 0; cursor = Look.ROWS.length; break;
             case CONFIRM: go(WACT); cursor = confirmKind == 0 ? 3 : 2; break;
@@ -1611,6 +1843,14 @@ public final class Ui {
         }
         if (s.equals("Ferramentas de construção")) {
             openList(8, PAUSE);
+            return;
+        }
+        if (s.equals("Expressões")) {
+            openList(9, PAUSE);
+            return;
+        }
+        if (s.equals("Minijogos")) {
+            openList(10, PAUSE);
             return;
         }
         if (s.equals("Modo foto")) {
@@ -1682,10 +1922,12 @@ public final class Ui {
             saveSettings();
             showToast(Renderer.fancy ? "Gráficos completos" : "Gráficos leves: mais rápido");
         } else if (s.startsWith("Música")) {
-            musicOn = !musicOn;
+            musicVol = (musicVol + 4) % 5;
+            musicOn = musicVol > 0;
             saveSettings();
         } else if (s.startsWith("Sons")) {
-            soundsOn = !soundsOn;
+            soundVol = (soundVol + 4) % 5;
+            soundsOn = soundVol > 0;
             saveSettings();
         } else if (s.equals("Configurar controle")) {
             startRemap();
@@ -1702,8 +1944,8 @@ public final class Ui {
 
     private String[] quickOptions() {
         if (game.parkour) return new String[]{"Pular", "Câmera", "Recomeçar", "Pausa"};
-        return game.creative ? new String[]{"Mochila", "Pular", game.flying ? "Parar de voar" : "Voar", "Copiar bloco", "Câmera", "Pausa"}
-                : new String[]{"Mochila", "Pular", "Câmera", "Pausa"};
+        return game.creative ? new String[]{"Mochila", "Pular", game.flying ? "Parar de voar" : "Voar", "Copiar bloco", "Câmera", "Expressões", "Pausa"}
+                : new String[]{"Mochila", "Pular", "Câmera", "Expressões", "Pausa"};
     }
 
     private int quickCount() { return 9 + (game != null ? quickOptions().length : 3); }
@@ -2003,7 +2245,7 @@ public final class Ui {
         } else {
             state = listReturn;
             cursor = 0;
-            point(listKind == 5 ? "Lugares" : listKind == 8 ? "Ferramentas" : "Conquistas");
+            point(listKind == 9 ? "Expressões" : listKind == 10 ? "Minijogos" : listKind == 5 ? "Lugares" : listKind == 8 ? "Ferramentas" : "Conquistas");
         }
     }
 
@@ -2022,7 +2264,7 @@ public final class Ui {
             if (v == null) return new String[]{"Fechar"};
             int[][] o = game.offers(v);
             int[] q = game.quest(v);
-            String[] r = new String[o.length + 2];
+            String[] r = new String[o.length + 3];
             r[0] = q == null ? "Pedido de hoje: entregue ✓ (volte amanhã)"
                     : "PEDIDO: " + q[1] + " " + Items.name(q[0]) + "  →  " + q[3] + " " + Items.name(q[2]) + " + XP  (tem "
                     + game.inv.total(q[0]) + ")";
@@ -2030,7 +2272,8 @@ public final class Ui {
                 boolean can = game.inv.total(o[i][0]) >= o[i][1];
                 r[i + 1] = o[i][1] + " " + Items.name(o[i][0]) + "  →  " + o[i][3] + " " + Items.name(o[i][2]) + (can ? "" : "   (falta)");
             }
-            r[o.length + 1] = "Fechar";
+            r[o.length + 1] = game.story == null ? "HISTÓRIA" : game.story.line(v);
+            r[o.length + 2] = "Fechar";
             return r;
         }
         if (listKind == 1) {
@@ -2073,6 +2316,8 @@ public final class Ui {
     }
 
     private String listTitle() {
+        if (listKind == 9) return "Expressões";
+        if (listKind == 10) return "Minijogos  ·  vitórias: " + game.mini.wins[0] + " x " + game.mini.wins[1];
         if (listKind == 5) return "Lugares marcados";
         if (listKind == 6) return "Que lugar é este?";
         if (listKind == 7) return markSel < game.marks.size() ? game.marks.get(markSel).name : "Lugar";
@@ -2105,6 +2350,10 @@ public final class Ui {
             if (i == 0) {
                 String err = game.completeQuest(v);
                 showToast(err == null ? "Pedido entregue! Obrigado" : err);
+                return;
+            }
+            if (i > game.offers(v).length) {
+                if (game.story != null) showToast(game.story.talk(v));
                 return;
             }
             int[] o = game.offers(v)[i - 1];
@@ -2194,6 +2443,11 @@ public final class Ui {
     private void signKey(int nav) {
         int nChars = KB_CHARS.length(); // 40 = 4 linhas de 10
         int c = cursor;
+        if (nav == K_BACK && pinning) {
+            pinning = false;
+            go(SHARE);
+            return;
+        }
         if (nav == K_BACK) {
             if (renaming) {
                 renaming = false;
@@ -2241,6 +2495,10 @@ public final class Ui {
                 if (signBuf.length() < SIGN_MAX && signBuf.length() > 0) signBuf += " ";
             } else if (c == nChars + 1) {
                 if (signBuf.length() > 0) signBuf = signBuf.substring(0, signBuf.length() - 1);
+            } else if (pinning) {
+                pinning = false;
+                go(SHARE);
+                share.fetch(shareHost, signBuf.trim(), plat.dataDir());
             } else if (renaming) {
                 renaming = false;
                 Saves.setName(slotDir(), signBuf.trim());
@@ -2257,7 +2515,7 @@ public final class Ui {
 
     private void drawSignKb(Painter p, float s) {
         float W = p.width(), H = p.height();
-        p.text(renaming ? "Nome do mundo" : "Escreva na placa", W / 2, 70 * s, 34 * s, TEXT, 1);
+        p.text(pinning ? "Digite o código de 4 números do outro aparelho" : renaming ? "Nome do mundo" : "Escreva na placa", W / 2, 70 * s, 34 * s, TEXT, 1);
         float bw = 620 * s, bx = (W - bw) / 2;
         p.rect(bx, 96 * s, bw, 64 * s, 0xFFB08850);
         p.rectStroke(bx, 96 * s, bw, 64 * s, 3 * s, 0xFF5A3E1E);
@@ -2321,7 +2579,7 @@ public final class Ui {
             case Blocks.ICE: return 0xFF9CC8F0;
             case Blocks.TALL_GRASS: case Blocks.FLOWER_RED: case Blocks.FLOWER_YELLOW: case Blocks.FLOWER_BLUE:
             case Blocks.DAISY: return 0xFF5DA03A;
-            case Blocks.FARMLAND: case Blocks.WHEAT: case Blocks.CARROTS: return 0xFF8A6A30;
+            case Blocks.FARMLAND: case Blocks.WHEAT: case Blocks.CARROTS: case Blocks.POTATOES: case Blocks.CORN: return 0xFF8A6A30;
             case Blocks.SEAGRASS: case Blocks.KELP: case Blocks.ANEMONE: return 0xFF3A6FD8;
             default: return Blocks.isWool(b) ? 0xFFD0D0D0 : 0xFF888890;
         }
@@ -2627,8 +2885,7 @@ public final class Ui {
             if (game.openContainer == null) go(PLAY);
         }
         if (audio != null) {
-            audio.musicOn = musicOn;
-            audio.soundsOn = soundsOn;
+            setAudio();
             audio.inGame = game != null && state != LOADING;
             audio.night = game != null && game.isNight();
             if (game != null) {
@@ -2677,8 +2934,7 @@ public final class Ui {
             bindPlayer(0);
         }
         if (audio != null && game != null) {
-            audio.musicOn = musicOn;
-            audio.soundsOn = soundsOn;
+            setAudio();
             audio.inGame = true;
             audio.night = game.isNight();
             audio.raining = game.rainLevel > 0.5f && game.biomeHere() != WorldGen.DESERT && !game.inAbyss();
@@ -2735,6 +2991,7 @@ public final class Ui {
 
     public void render(int w, int h) {
         autoDistance();
+        fpsTick();
         if (state == CHAR) {
             renderer.frame(null, w, h, false);
             int pw = (int) (w * 0.4f), ph = (int) (h * 0.82f);
@@ -2872,6 +3129,7 @@ public final class Ui {
             case CHAR: drawChar(p, s); break;
             case WORLD: drawTitle(p, s); drawMenu(p, s, (worldMode == Game.CREATIVE ? "Modo Criativo" : "Modo Sobrevivência") + ": escolha o mundo", items(), p.height() * 0.42f); break;
             case WACT: drawTitle(p, s); drawMenu(p, s, slotLabel[worldSlot], items(), p.height() * 0.42f); break;
+            case SHARE: drawShare(p, s); break;
             case COPIES: drawTitle(p, s); drawMenu(p, s, "Voltar o mundo para qual cópia?", items(), p.height() * 0.45f); break;
             case CONFIRM: drawTitle(p, s); drawMenu(p, s, confirmKind == 0 ? "Apagar o mundo e as cópias dele?" : "Trocar o mundo atual pela cópia?", items(), p.height() * 0.52f); break;
             case LOADING: drawLoading(p, s); break;
@@ -3040,6 +3298,7 @@ public final class Ui {
         if (remoteAim && state == PLAY) p.rectStroke(cx - 22 * s, cy - 22 * s, 44 * s, 44 * s, 2 * s, ACCENT);
 
         drawHud37(p, s);
+        drawHud40(p, s);
         drawHud26(p, s);
 
         if (g.breakProgress > 0) {
@@ -3426,6 +3685,7 @@ public final class Ui {
                     "  L2  usar: colocar, comer, abrir baú, porta,",
                     "      cama, arco, vara de pescar",
                     "  L1 / R1  trocar item",
+                    "  Direcional p/ cima  expressões",
                     "  Direcional p/ baixo  jogar 1 item (segure: a pilha)",
                     "  Na mochila: R2 joga 1, L2 joga a pilha toda",
                     "  Quadrado  mochila (△ cria vários)",

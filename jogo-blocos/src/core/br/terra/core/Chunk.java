@@ -18,7 +18,7 @@ public final class Chunk {
     public int sunPhase;
 
     // dados de GPU (geridos pelo Renderer, apenas na thread do OpenGL)
-    public int vbo, quads, wvbo, wquads;
+    public int vbo, quads, wvbo, wquads, svbo, squads;
     public boolean gpu;
 
     public Chunk(int cx, int cz) {

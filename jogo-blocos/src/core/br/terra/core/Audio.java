@@ -15,7 +15,7 @@ public final class Audio {
             CHECKPOINT = 26, FINISH = 27, TOOL_BREAK = 28, DIG = 29, PLACE_HARD = 30, PLACE_WOOD = 31,
             XP = 32, LEVEL_UP = 33, EXPLODE = 34, CHICKEN = 35, FUSE = 36, ARCHER = 37,
             DOG = 38, SHEEP = 39, ACHIEVE = 40, TRADE = 41, BLOCK = 42, BOSS = 43, ENCHANT = 44,
-            COW = 45, PIG = 46, HORSE = 47, CAT = 48, BEE = 49, SPIDER = 50, THUNDER = 51;
+            COW = 45, PIG = 46, HORSE = 47, CAT = 48, BEE = 49, SPIDER = 50, THUNDER = 51, FIREWORK = 52;
     /** Chuva no local do jogador (ambiente). */
     public volatile boolean raining;
 
@@ -61,6 +61,13 @@ public final class Audio {
     }
 
     public volatile boolean musicOn = true, soundsOn = true;
+    /** 4.0: volumes (0..1) e disco da caixa de musica (0 = nenhum) com o volume pela distancia. */
+    public volatile float musicVol = 1, sfxVol = 1, discVol;
+    public volatile int disc;
+    private final boolean[] isDisc = new boolean[MAXV];
+    private boolean discVoice;
+    private int discNow, discStep;
+    private double discNext;
     public volatile boolean night;
     public volatile boolean inGame;
 
@@ -111,6 +118,7 @@ public final class Audio {
         delay[i] = del;
         lp[i] = 0;
         isMusic[i] = music;
+        isDisc[i] = discVoice;
         if (recording && !music && madeN < made.length) made[madeN++] = i;
         return i;
     }
@@ -290,6 +298,11 @@ public final class Audio {
                 voice(SQUARE, 900 + rnd.nextInt(200), 0.05f, 16, 1.5f, 0.09f, 0.005f, 0, false);
                 voice(SQUARE, 1000 + rnd.nextInt(200), 0.05f, 16, -1.5f, 0.12f, 0.005f, 0.12f, false);
                 break;
+            case FIREWORK:
+                voice(NOISE, 0, 0.5f, 7, 0, 0.6f, 0.002f, 0, false);
+                voice(SINE, 120, 0.4f, 9, -3, 0.35f, 0.002f, 0, false);
+                for (int k = 0; k < 5; k++) voice(NOISE, 0, 0.12f, 40, 0, 0.06f, 0.001f, 0.25f + k * 0.09f, false);
+                break;
             case FUSE:
                 voice(NOISE, 0, 0.22f, 0.8f, 0, 1.4f, 0.05f, 0, false);
                 break;
@@ -439,7 +452,84 @@ public final class Audio {
     private final Random mel = new Random();
     private int melNote = 72;
 
+    /** Discos: {batidas por minuto, compassos por volta, estilo}. Melodias proprias, geradas nota a nota. */
+    private static final Piece[] DISCS = {
+            new Piece(96, 4, 211, new int[][]{{60, 0}, {57, 1}, {53, 0}, {55, 0}, {60, 0}, {52, 1}, {53, 0}, {55, 0}}),
+            new Piece(64, 4, 223, new int[][]{{57, 3}, {53, 2}, {60, 2}, {52, 3}, {50, 3}, {57, 3}, {53, 2}, {55, 0}}),
+            new Piece(116, 5, 227, new int[][]{{55, 0}, {60, 0}, {62, 0}, {55, 0}, {52, 1}, {60, 0}, {62, 0}, {62, 0}}),
+            new Piece(88, 4, 229, new int[][]{{50, 1}, {58, 0}, {55, 1}, {57, 0}, {50, 1}, {53, 0}, {58, 0}, {57, 0}}),
+            new Piece(72, 4, 233, new int[][]{{65, 2}, {64, 3}, {62, 3}, {60, 0}, {58, 2}, {57, 3}, {55, 3}, {60, 0}}),
+    };
+    private final Random discMel = new Random();
+    private int discNote = 72;
+
+    /** Disco tocando em volta da caixa: um compasso de 8 passos (6 na valsa). */
+    private void discPlay() {
+        int d = disc;
+        if (d != discNow) {
+            discNow = d;
+            discStep = 0;
+            discNext = clock + 0.3;
+            for (int i = 0; i < MAXV; i++) if (isDisc[i]) on[i] = false;
+        }
+        if (d < 1 || d > DISCS.length || !inGame || clock < discNext) return;
+        Piece pc = DISCS[d - 1];
+        int len = d == 1 ? 6 : 8, bar = discStep / len, s = discStep % len;
+        discNext = clock + 60.0 / pc.bpm / 2;
+        discStep++;
+        if (bar >= pc.chords.length * pc.repeats) {
+            if (s == 0 && bar > pc.chords.length * pc.repeats) discStep = 0; // respiro de um compasso e recomeca
+            return;
+        }
+        int[] c = pc.chords[bar % pc.chords.length], tones = CHORD[c[1]];
+        int root = c[0];
+        discVoice = true;
+        switch (d) {
+            case 1: // valsa
+                if (s == 0) piano(root - 12, 0.09f, 1.6f, 0);
+                else if (s % 2 == 0) for (int i = 1; i < 3; i++) piano(root + tones[i], 0.04f, 0.7f, 0);
+                break;
+            case 2: // chuva: gotas agudas espacadas
+                if (s == 0) voice(SINE, midi(root - 12), 0.06f, 0.5f, 0, 3.4f, 0.5f, 0, true);
+                if (s % 2 == 0) piano(root + 12 + tones[(s / 2 * 3 + bar) % 4], 0.045f, 2.2f, 0);
+                break;
+            case 3: // baile: baixo saltitante, chocalho e palmas
+                if (s % 4 == 0) voice(TRI, midi(root - 12), 0.12f, 5, 0, 0.35f, 0.005f, 0, true);
+                if (s == 3 || s == 6) voice(TRI, midi(root - 5), 0.1f, 6, 0, 0.25f, 0.005f, 0, true);
+                voice(NOISE, 0, s % 2 == 0 ? 0.05f : 0.03f, 40, 0, 0.06f, 0.001f, 0, true);
+                if (s == 2 || s == 6) voice(NOISE, 0, 0.12f, 26, 0, 0.12f, 0.001f, 0, true);
+                if (s % 2 == 1) for (int i = 0; i < 3; i++) voice(SQUARE, midi(root + tones[i]), 0.022f, 7, 0, 0.18f, 0.004f, 0, true);
+                break;
+            case 4: // brasa: ostinato grave com tambor
+                voice(TRI, midi(root - 12 + (s % 4 == 3 ? 7 : 0)), 0.09f, 4, 0, 0.4f, 0.005f, 0, true);
+                if (s == 0 || s == 3 || s == 6) voice(SINE, 90, 0.2f, 14, -4, 0.2f, 0.002f, 0, true);
+                break;
+            default: // vidro: sinos em cascata
+                if (s == 0) voice(SINE, midi(root - 12), 0.05f, 0.4f, 0, 3f, 0.4f, 0, true);
+                voice(SINE, midi(root + 12 + tones[new int[]{3, 2, 1, 0, 1, 2, 3, 1}[s]]), 0.05f, 2.6f, 0, 1.4f, 0.003f, 0, true);
+        }
+        if (s == 0 && bar % 4 == 0) {
+            discMel.setSeed(pc.seed * 37L + (bar / 4 % 4 == 2 ? 0 : bar / 4 % 4));
+            discNote = 72;
+        }
+        float pr = d == 2 || d == 5 ? (s % 4 == 0 ? 0.8f : 0.15f) : s % 2 == 0 ? 0.8f : d == 3 ? 0.5f : 0.2f;
+        if (bar >= 2 && discMel.nextFloat() < pr) {
+            int t = discNote + (discMel.nextInt(5) - 2) * 2;
+            if (t < 67) t = 69;
+            if (t > 86) t = 81;
+            discNote = s % 4 == 0 ? nearestChordTone(t, root, tones) : nearestScale(t, d == 4 ? 53 : pc.chords[0][0]);
+            if (d == 3 || d == 4) voice(TRI, midi(discNote), 0.09f, 3, 0, 0.5f, 0.01f, 0, true);
+            else piano(discNote, 0.085f, d == 1 ? 1f : 2.2f, 0);
+        }
+        discVoice = false;
+    }
+
     private void sequencer() {
+        discPlay();
+        if (disc > 0 && discVol > 0.02f) { // a trilha do jogo espera o disco
+            piece = null;
+            silenceUntil = clock + 6;
+        }
         if (clock < nextStep) return;
         if (!musicOn || !inGame) {
             nextStep = clock + 0.25;
@@ -549,6 +639,7 @@ public final class Audio {
                 ambient();
             }
             clock += dt;
+            float gm = musicVol, gs = sfxVol, gd = sfxVol * discVol;
             float mix = 0;
             for (int i = 0; i < MAXV; i++) {
                 if (!on[i]) continue;
@@ -556,7 +647,7 @@ public final class Audio {
                     delay[i] -= dt;
                     continue;
                 }
-                if (isMusic[i] && !musicOn) {
+                if (isMusic[i] && !isDisc[i] && !musicOn) {
                     on[i] = false;
                     continue;
                 }
@@ -583,7 +674,7 @@ public final class Audio {
                         v = lp[i] * 1.6f;
                     }
                 }
-                mix += v * env * amp[i];
+                mix += v * env * amp[i] * (isDisc[i] ? gd : isMusic[i] ? gm : gs);
                 if (slide[i] != 0) freq[i] *= (float) Math.exp(slide[i] * dt);
                 phase[i] += freq[i] * dt;
                 if (phase[i] >= 1) phase[i] -= (int) phase[i];

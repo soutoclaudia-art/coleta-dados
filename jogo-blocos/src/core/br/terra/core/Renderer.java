@@ -248,6 +248,8 @@ public final class Renderer {
         uploadAtlas();
     }
 
+    private int strip;
+
     private void uploadAtlas() {
         gl.bindTexture(GL.TEXTURE_2D, tex);
         int[][] mips = Tex.mipmaps(atlas);
@@ -257,6 +259,29 @@ public final class Renderer {
             tb.put(rgba).position(0);
             gl.texImage2D(lv, sz, sz, tb);
         }
+        // tira: os blocos mais comuns empilhados, um por linha, para a textura repetir nas faces unidas
+        gl.bindTexture(GL.TEXTURE_2D, strip);
+        int rows = Mesher.STRIP.length, w = Tex.TILE, h = Tex.TILE * rows;
+        int[] cur = null;
+        for (int lv = 0; ; lv++) {
+            int[] nx = new int[w * h];
+            if (w > 1 || cur == null || h == rows) {
+                int px = Math.max(1, Tex.TILE >> lv), side = Tex.SIZE >> lv;
+                for (int k = 0; k < Mesher.stripN; k++) {
+                    int t = Mesher.STRIP[k], tx = (t % Tex.PER_ROW) * px, ty = (t / Tex.PER_ROW) * px;
+                    for (int y = 0; y < px; y++) System.arraycopy(mips[lv], (ty + y) * side + tx, nx, (k * px + y) * w, px);
+                }
+            } else for (int y = 0; y < h; y++) nx[y] = cur[y * 2];
+            byte[] rgba = Tex.toRgba(nx);
+            ByteBuffer tb = ByteBuffer.allocateDirect(rgba.length).order(ByteOrder.nativeOrder());
+            tb.put(rgba).position(0);
+            gl.texImage2D(lv, w, h, tb);
+            if (w == 1 && h == 1) break;
+            cur = nx;
+            w = Math.max(1, w / 2);
+            h = Math.max(1, h / 2);
+        }
+        gl.bindTexture(GL.TEXTURE_2D, tex);
     }
 
     /** Personagem girando no centro do retangulo (editor de personagem). */
@@ -345,6 +370,12 @@ public final class Renderer {
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.NEAREST);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.CLAMP_TO_EDGE);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_T, GL.CLAMP_TO_EDGE);
+        strip = gl.genTexture();
+        gl.bindTexture(GL.TEXTURE_2D, strip);
+        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, GL.NEAREST_MIPMAP_LINEAR);
+        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.NEAREST);
+        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.REPEAT);
+        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_T, GL.CLAMP_TO_EDGE);
         atlas = atlasArgb;
         looksDirty = true;
         uploadAtlas();
@@ -365,15 +396,15 @@ public final class Renderer {
         // tudo o que estava na GPU se perdeu junto com o contexto
         for (int i = 0; i < onGpu.size(); i++) {
             Chunk c = onGpu.get(i);
-            c.vbo = c.wvbo = 0;
-            c.quads = c.wquads = 0;
+            c.vbo = c.wvbo = c.svbo = 0;
+            c.quads = c.wquads = c.squads = 0;
             c.gpu = false;
             c.meshDirty = true;
         }
         onGpu.clear();
         if (last != null) for (Chunk c : last.world.chunks()) {
             c.gpu = false;
-            c.vbo = c.wvbo = 0;
+            c.vbo = c.wvbo = c.svbo = 0;
             c.meshDirty = true;
         }
         glReady = true;
@@ -382,8 +413,9 @@ public final class Renderer {
     private void freeChunk(Chunk c) {
         if (c.vbo != 0) gl.deleteBuffer(c.vbo);
         if (c.wvbo != 0) gl.deleteBuffer(c.wvbo);
-        c.vbo = c.wvbo = 0;
-        c.quads = c.wquads = 0;
+        if (c.svbo != 0) gl.deleteBuffer(c.svbo);
+        c.vbo = c.wvbo = c.svbo = 0;
+        c.quads = c.wquads = c.squads = 0;
         c.gpu = false;
         c.meshDirty = true;
     }
@@ -438,6 +470,12 @@ public final class Renderer {
             gl.bufferData(GL.ARRAY_BUFFER, floats(mesher.wa, mesher.waN), mesher.waN * 4, GL.STATIC_DRAW);
         }
         c.wquads = mesher.waN / (Mesher.FLOATS * 4);
+        if (c.svbo == 0 && mesher.stN > 0) c.svbo = gl.genBuffer();
+        if (c.svbo != 0) {
+            gl.bindBuffer(GL.ARRAY_BUFFER, c.svbo);
+            gl.bufferData(GL.ARRAY_BUFFER, floats(mesher.st, mesher.stN), mesher.stN * 4, GL.STATIC_DRAW);
+        }
+        c.squads = mesher.stN / (Mesher.FLOATS * 4);
         c.meshDirty = false;
         if (!c.gpu) {
             c.gpu = true;
@@ -643,8 +681,8 @@ public final class Renderer {
         float fall = g.dead ? Math.min(1f, g.deathTime / 0.55f) : 0f;
         fall = fall * fall * (3 - 2 * fall);
         cy -= fall * 1.35;
-        if (g.p.downT > 0 && !g.thirdPerson) cy -= 1.0; // caido: visao rente ao chao
-        if (g.thirdPerson && !g.playerDead(g.cur)) {
+        if (g.p.downT > 0 && !g.outside()) cy -= 1.0; // caido: visao rente ao chao
+        if (g.outside() && !g.playerDead(g.cur)) {
             double lx = g.lookX(), ly = g.lookY(), lz = g.lookZ(), dist = 4.0;
             for (double d = 0.3; d <= 4.0; d += 0.1) {
                 double tx = cx - lx * d, ty = cy - ly * d, tz = cz - lz * d;
@@ -722,15 +760,19 @@ public final class Renderer {
         boolean steep = Math.abs(g.pitch) > 0.9f;
         float maxD = far + 24;
 
+        for (int pass = 0; pass < 2; pass++) {
+        gl.bindTexture(GL.TEXTURE_2D, pass == 0 ? strip : tex);
         for (int i = 0; i < onGpu.size(); i++) {
             Chunk c = onGpu.get(i);
-            if (c.quads == 0) continue;
+            if ((pass == 0 ? c.squads : c.quads) == 0) continue;
             float ox = (float) (c.cx * 16 - cx), oz = (float) (c.cz * 16 - cz);
             float mx = ox + 8, mz = oz + 8;
             if (mx * mx + mz * mz > maxD * maxD) continue;
             if (!steep && mx * fx + mz * fz < -24) continue;
             gl.uniform3f(uOffset, ox, (float) -cy, oz);
-            drawQuads(c.vbo, c.quads);
+            if (pass == 0) drawQuads(c.svbo, c.squads);
+            else drawQuads(c.vbo, c.quads);
+        }
         }
 
         // criaturas
@@ -821,7 +863,7 @@ public final class Renderer {
         }
         for (int j = 0; j < g.players; j++) {
             n = gliderMesh(g, j, n, cx, cy, cz);
-            if (j == g.cur && !g.thirdPerson) continue;
+            if (j == g.cur && !g.outside()) continue;
             n = ensureDyn(n, per * 8);
             n = playerMesh(g, j, n, cx, cy, cz);
         }
@@ -835,6 +877,17 @@ public final class Renderer {
             n = ensureDyn(n, per);
             Arrow a = g.arrows.get(i);
             float lt = lightAt(g, a.x, a.y, a.z);
+            if (a.kind == 3) { // lanca: cabo comprido e ponta clara
+                n = ensureDyn(n, per * 2);
+                n = Mesher.box(dyn, n, a.x - cx, a.y - cy, a.z - cz, a.yaw, -0.035f, -0.035f, -0.6f, 0.035f, 0.035f, 0.7f, Tex.LOG_SIDE, Tex.LOG_SIDE, 1f, lt);
+                int tip = a.color == 0 ? Tex.C_WHITE : Tex.DIAMOND_BLOCK;
+                n = Mesher.box(dyn, n, a.x - cx, a.y - cy, a.z - cz, a.yaw, -0.06f, -0.06f, -0.95f, 0.06f, 0.06f, -0.6f, tip, tip, 1f, lt);
+                continue;
+            }
+            if (a.kind == 4) {
+                n = Mesher.box(dyn, n, a.x - cx, a.y - cy, a.z - cz, 0, -0.07f, -0.25f, -0.07f, 0.07f, 0.25f, 0.07f, Tex.C_RED, Tex.C_RED, 1.6f, 15);
+                continue;
+            }
             if (a.kind > 0) {
                 n = Mesher.particle(dyn, n, a.x - cx, a.y - cy, a.z - cz, g.p.yaw, 0.28f, a.kind == 1 ? Tex.I_SNOWBALL : Tex.I_EGG, 0, 0, true, 1f, lt);
                 continue;
@@ -842,9 +895,16 @@ public final class Renderer {
             n = Mesher.box(dyn, n, a.x - cx, a.y - cy, a.z - cz, a.yaw, -0.03f, -0.03f, -0.4f, 0.03f, 0.03f, 0.4f,
                     Tex.LOG_SIDE, Tex.C_WHITE, 1f, lt);
         }
-        if (fancy) {
+        n = extras40(g, n, cx, cy, cz);
+        {
             for (int i = 0; i < g.particles.size(); i++) {
                 Game.Particle q = g.particles.get(i);
+                if (q.kind == 4) { // fogos aparecem ate nos graficos leves
+                    n = ensureDyn(n, 8 * Mesher.FLOATS);
+                    n = Mesher.particle(dyn, n, q.x - cx, q.y - cy, q.z - cz, g.p.yaw, q.size * Math.min(1, q.life * 2), q.tile, q.su, q.sv, false, 1.7f, 15);
+                    continue;
+                }
+                if (!fancy) continue;
                 n = ensureDyn(n, 8 * Mesher.FLOATS);
                 float lt = lightAt(g, q.x, q.y, q.z);
                 n = Mesher.particle(dyn, n, q.x - cx, q.y - cy, q.z - cz, g.p.yaw, q.size, q.tile, q.su, q.sv, q.smoke || q.kind > 0,
@@ -860,6 +920,11 @@ public final class Renderer {
         }
         // contorno do bloco mirado
         int lineStart = n;
+        if (g.pasting && g.pasteAt != null && !photo) {
+            int[] a = g.pasteAt;
+            n = frame(n, (float) (a[0] - cx), (float) (a[1] - cy), (float) (a[2] - cz), (float) (a[0] + g.clipX - cx),
+                    (float) (a[1] + g.clipY - cy), (float) (a[2] + g.clipZ - cz), Tex.C_GREEN);
+        }
         if (g.creative && !photo) n = selection(g, n, cx, cy, cz);
         if (g.hasHit && !photo) {
             n = ensureDyn(n, 24 * 4 * Mesher.FLOATS);
@@ -930,7 +995,7 @@ public final class Renderer {
         }
         gl.depthMask(true);
         gl.disable(GL.BLEND);
-        if (!g.thirdPerson && !g.playerDead(g.cur) && !photo && g.p.downT <= 0) drawHand(g, far);
+        if (!g.outside() && !g.playerDead(g.cur) && !photo && g.p.downT <= 0) drawHand(g, far);
     }
 
     private final float[] handM = new float[16], handVP = new float[16];
@@ -1258,7 +1323,7 @@ public final class Renderer {
                 w = m.w * (m.baby ? 0.7f : 1.1f) + 0.2f;
             } else {
                 int j = i - g.mobs.size();
-                if ((j == g.cur && !g.thirdPerson) || g.playerDead(j)) continue;
+                if ((j == g.cur && !g.outside()) || g.playerDead(j)) continue;
                 Entity e = g.playerEntity(j);
                 x = e.x; y = e.y; z = e.z;
                 w = 0.8f;
@@ -2019,7 +2084,7 @@ public final class Renderer {
             n = ensureDyn(n, 2 * Mesher.FLOATS);
             float yaw = e.yaw;
             double hx = e.x - Math.sin(yaw) * 0.6 + Math.cos(yaw) * 0.35, hz = e.z - Math.cos(yaw) * 0.6 - Math.sin(yaw) * 0.35;
-            double hy = e.y + (j == g.cur && !g.thirdPerson ? 1.3 : 1.7);
+            double hy = e.y + (j == g.cur && !g.outside() ? 1.3 : 1.7);
             double[] pts = {hx, hy, hz, e.bobX, e.bobY + 0.16, e.bobZ};
             for (int k = 0; k < 2; k++) {
                 dyn[n++] = (float) (pts[k * 3] - cx);
@@ -2086,6 +2151,41 @@ public final class Renderer {
         return n;
     }
 
+    /** Expressao: gira as caixas dos bracos (e da armadura neles) em volta do ombro. */
+    private void emotePose(Entity e, int start, int end, double ox, double oy, double oz, float w) {
+        double t = clock * 9, rx = Math.cos(e.yaw), rz = -Math.sin(e.yaw), hop = 0;
+        double right = 0, left = 0;
+        if (e.emote == 1) right = 2.5 + Math.sin(t) * 0.35;
+        else if (e.emote == 2) {
+            right = left = 2.7 + Math.sin(t * 1.3) * 0.25;
+            hop = Math.abs(Math.sin(t * 0.8)) * 0.22;
+        } else {
+            right = 1.4 + Math.sin(t * 0.7) * 1.1;
+            left = 1.4 - Math.sin(t * 0.7) * 1.1;
+            hop = Math.abs(Math.sin(t * 0.7)) * 0.1;
+        }
+        int box = 24 * Mesher.FLOATS;
+        for (int b = start; b + box <= end; b += box) {
+            double lo = 9, hi = -9, s0 = 9, s1 = -9;
+            for (int k = b; k < b + box; k += Mesher.FLOATS) {
+                double y = dyn[k + 1] - oy, s = (dyn[k] - ox) * rx + (dyn[k + 2] - oz) * rz;
+                lo = Math.min(lo, y); hi = Math.max(hi, y); s0 = Math.min(s0, s); s1 = Math.max(s1, s);
+            }
+            boolean arm = lo > 0.6 && hi < 1.5 && (s0 > w - 0.06 || s1 < 0.06 - w);
+            double sg = s0 > 0 ? 1 : -1, a = (sg > 0 ? right : left) * sg, ca = Math.cos(a), sa = Math.sin(a), ps = sg * (w + 0.07), py = 1.3;
+            for (int k = b; k < b + box; k += Mesher.FLOATS) {
+                if (arm && a != 0) {
+                    double y = dyn[k + 1] - oy - py, s = (dyn[k] - ox) * rx + (dyn[k + 2] - oz) * rz, q = s - ps;
+                    double ns = ps + q * ca - y * sa, ny = q * sa + y * ca;
+                    dyn[k] += (float) ((ns - s) * rx);
+                    dyn[k + 2] += (float) ((ns - s) * rz);
+                    dyn[k + 1] = (float) (oy + py + ny);
+                }
+                dyn[k + 1] += (float) hop;
+            }
+        }
+    }
+
     private int playerMesh(Game g, int j, int n, double cx, double cy, double cz) {
         Entity e = g.playerEntity(j);
         float dying = 0;
@@ -2110,6 +2210,16 @@ public final class Renderer {
         for (int k = 0; k < 4; k++) worn[k] = pin.id[Inventory.ARMOR0 + k];
         n = ensureDyn(n, 14 * 6 * 4 * Mesher.FLOATS);
         n = Skins.armor(dyn, n, ox, oy, oz, e.yaw, looks[j], worn, dying > 0 ? 0 : leg, dying > 0 ? 0 : arm, lt);
+        double bt = (clock + j * 1.9) % 3.9;
+        if (dying <= 0 && bt < 0.14) { // piscar: palpebra por cima dos olhos
+            n = ensureDyn(n, 2 * 24 * Mesher.FLOATS);
+            int sk = Skins.base(j) + Skins.SKINP;
+            for (int k = -1; k <= 1; k += 2) {
+                float a = k < 0 ? -0.118f : 0.055f;
+                n = Mesher.box(dyn, n, ox, oy, oz, e.yaw, a, 1.578f, -0.238f, a + 0.063f, 1.642f, -0.22f, sk, sk, 1f, lt);
+            }
+        }
+        if (e.emoteT > 0 && dying <= 0) emotePose(e, start, n, ox, oy, oz, looks[j].girl ? 0.23f : 0.25f);
         if (e.seated && dying <= 0) {
             // sentado: tudo abaixo do quadril dobra para a frente
             double fxv = -Math.sin(e.yaw), fzv = -Math.cos(e.yaw), hip = 0.73;
@@ -2163,8 +2273,57 @@ public final class Renderer {
         float x0 = (float) (Math.min(a[0], b[0]) - cx) - e, x1 = (float) (Math.max(a[0], b[0]) + 1 - cx) + e;
         float y0 = (float) (Math.min(a[1], b[1]) - cy) - e, y1 = (float) (Math.max(a[1], b[1]) + 1 - cy) + e;
         float z0 = (float) (Math.min(a[2], b[2]) - cz) - e, z1 = (float) (Math.max(a[2], b[2]) + 1 - cz) + e;
+        return frame(n, x0, y0, z0, x1, y1, z1, Tex.C_YELLOW);
+    }
+
+    /** Corda do laco, portoes da corrida e tesouros por perto. */
+    private int extras40(Game g, int n, double cx, double cy, double cz) {
+        int per = 6 * 4 * Mesher.FLOATS;
+        for (int i = 0; i < g.mobs.size(); i++) {
+            Mob m = g.mobs.get(i);
+            if (m.leash < 0 || (m.leash < 2 && m.leash >= g.players)) continue;
+            double x = m.leashX, y = m.leashY, z = m.leashZ;
+            if (m.leash < 2) {
+                Entity e = g.playerEntity(m.leash);
+                x = e.x + Math.cos(e.yaw) * 0.3; y = e.y + 1.0; z = e.z - Math.sin(e.yaw) * 0.3;
+            }
+            double hx = m.x, hy = m.y + m.h * 0.75, hz = m.z;
+            float lt = lightAt(g, hx, hy, hz);
+            n = ensureDyn(n, per * 10);
+            for (int k = 0; k <= 9; k++) {
+                double t = k / 9.0, sag = Math.sin(t * Math.PI) * 0.35;
+                n = Mesher.box(dyn, n, x + (hx - x) * t - cx, y + (hy - y) * t - sag - cy, z + (hz - z) * t - cz,
+                        (float) Math.atan2(hx - x, hz - z), -0.03f, -0.03f, -0.13f, 0.03f, 0.03f, 0.13f, Tex.ROPE, Tex.ROPE, 1f, lt);
+            }
+        }
+        MiniGames mg = g.mini;
+        double[][] pts = mg.pts;
+        if (!mg.on() || pts == null) return n;
+        n = ensureDyn(n, per * 4 * pts.length);
+        for (int i = 0; i < pts.length; i++) {
+            double x = pts[i][0] - cx, y = pts[i][1] - cy, z = pts[i][2] - cz;
+            if (mg.kind == MiniGames.RACE) {
+                boolean now = i == mg.score[g.cur];
+                if (i < mg.score[g.cur]) continue;
+                int t = now ? Tex.C_YELLOW : Tex.C_WHITE;
+                float yaw = (float) Math.atan2(x, z), br = now ? 1.7f : 1f;
+                n = Mesher.box(dyn, n, x, y, z, yaw, -2.2f, 0, -0.15f, -1.9f, 3.6f, 0.15f, t, t, br, 15 * 16);
+                n = Mesher.box(dyn, n, x, y, z, yaw, 1.9f, 0, -0.15f, 2.2f, 3.6f, 0.15f, t, t, br, 15 * 16);
+                n = Mesher.box(dyn, n, x, y, z, yaw, -2.2f, 3.6f, -0.15f, 2.2f, 4.1f, 0.15f, t, t, br, 15 * 16);
+                if (now) n = Mesher.box(dyn, n, x, y, z, yaw, -0.08f, 4.1f, -0.08f, 0.08f, 24f, 0.08f, t, t, br, 15 * 16);
+            } else if (mg.kind == MiniGames.TREASURE && !mg.found[i] && x * x + z * z < 36) {
+                float bob = (float) Math.sin(clock * 3) * 0.05f;
+                n = Mesher.box(dyn, n, x, y + 0.1 + bob, z, (float) clock, -0.3f, 0, -0.3f, 0.3f, 0.5f, 0.3f, Tex.PLANKS, Tex.PLANKS, 1f, 15 * 16);
+                n = Mesher.box(dyn, n, x, y + 0.1 + bob, z, (float) clock, -0.32f, 0.3f, -0.32f, 0.32f, 0.36f, 0.32f, Tex.C_YELLOW, Tex.C_YELLOW, 1.7f, 15 * 16);
+            }
+        }
+        return n;
+    }
+
+    /** Arestas de uma caixa, em linhas luminosas. */
+    private int frame(int n, float x0, float y0, float z0, float x1, float y1, float z1, int tile) {
         n = ensureDyn(n, 24 * Mesher.FLOATS);
-        float u = (Tex.C_YELLOW % Tex.PER_ROW + 0.5f) * Tex.INV, v = (Tex.C_YELLOW / Tex.PER_ROW + 0.5f) * Tex.INV;
+        float u = (tile % Tex.PER_ROW + 0.5f) * Tex.INV, v = (tile / Tex.PER_ROW + 0.5f) * Tex.INV;
         for (int k = 0; k < 4; k++) {
             float yy = (k & 1) == 0 ? y0 : y1, zz = (k & 2) == 0 ? z0 : z1, xx = (k & 1) == 0 ? x0 : x1;
             n = Mesher.vtx(dyn, n, x0, yy, zz, u, v, 1.6f, 15 * 16);

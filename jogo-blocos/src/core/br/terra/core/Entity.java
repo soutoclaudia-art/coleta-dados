@@ -2,6 +2,10 @@ package br.terra.core;
 
 /** Corpo com caixa de colisao alinhada aos eixos. Posicao = centro dos pes. */
 public class Entity {
+    /** 4.0: expressao (1 acenar, 2 comemorar, 3 dancar) e tempo restante. */
+    public int emote;
+    public float emoteT;
+
     public double x, y, z, vx, vy, vz;
     public float w = 0.6f, h = 1.8f;
     public float stepHeight = 0.6f;

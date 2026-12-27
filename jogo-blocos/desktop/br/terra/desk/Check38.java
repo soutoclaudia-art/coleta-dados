@@ -114,8 +114,22 @@ public final class Check38 extends Harness {
         shot("f3_anemona");
         // caiu de alto: volta a boiar se nao quis mergulhar
         put(top + 12, 0);
-        run(300);
-        expect(!g.headInWater() && g.p.health >= 20, "cair na agua nao machuca nem prende embaixo");
+        double low = 99;
+        String hurt = "";
+        for (int i = 0; i < 300; i++) {
+            float was = g.p.health;
+            // agua-viva nasce por sorteio e queima: fora deste teste (terra.agua-viva=1 poe uma de proposito)
+            if (System.getProperty("terra.agua-viva") == null) g.mobs.clear();
+            else if (i == 100) g.mobs.add(new Mob(Mob.JELLY, g.p.x, g.p.y, g.p.z));
+            run(1);
+            low = Math.min(low, g.p.y);
+            if (g.p.health < was) {
+                hurt += " vida " + was + ">" + g.p.health + " no quadro " + i + " y " + g.p.y + " ar " + g.p.air;
+                for (Mob m : g.mobs) hurt += " [" + m.type + " a " + Math.round(Math.hypot(m.x - g.p.x, m.z - g.p.z)) + "]";
+            }
+        }
+        expect(!g.headInWater() && g.p.health >= 20, "cair na agua nao machuca nem prende embaixo (y " + g.p.y + " topo " + top
+                + " fundo " + low + " cabeca " + g.headInWater() + " vida " + g.p.health + hurt + ")");
         // controle remoto
         ui.gamepadMode = false;
         put(top - 1, -0.9f);
