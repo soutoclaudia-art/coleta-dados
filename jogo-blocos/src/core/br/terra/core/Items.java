@@ -31,7 +31,9 @@ public final class Items {
     /** 4.0: plantacoes, laco, lancas, discos e fogos. */
     public static final int POTATO = 320, POTATO_BAKED = 321, CORN_COB = 322, CORN_ROASTED = 323, PUMPKIN_SEEDS = 324,
             PUMPKIN_SOUP = 325, CORN_CAKE = 326, LASSO = 327, SPEAR = 328, SPEAR_DIAMOND = 329, DISC = 330, FIREWORK = 335;
-    public static final int DISCS = 5, FIREWORKS = 5, FIRST_40 = 320, LAST_40 = 339;
+    public static final int DISCS = 5, FIREWORKS = 5, FIRST_40 = 320, LAST_40 = 341;
+    /** 4.1: tesouros dos dois chefes (nao gastam; precisam de um tempo para recarregar). */
+    public static final int WIND_STAFF = 340, DUNE_HORN = 341;
     public static final String[] DISC_NAME = {"Manhã na Vila", "Chuva Mansa", "Baile das Capivaras", "Brasa Viva", "Céu de Vidro"};
     public static final String[] FIRE_NAME = {"vermelho", "azul", "amarelo", "verde", "branco"};
 
@@ -85,7 +87,7 @@ public final class Items {
     public static boolean placeable(int id) {
         return isBlock(id) && id != Blocks.WATER && id != Blocks.FLOW && id != Blocks.LAVA && id != Blocks.WHEAT && id != Blocks.FARMLAND
                 && id != Blocks.SPAWNER && id != Blocks.CARROTS && id != Blocks.MELON_STEM && id != Blocks.FIRE
-                && id != Blocks.PISTON_HEAD && id != Blocks.PORTAL && !Blocks.isCrop(id);
+                && id != Blocks.PISTON_HEAD && id != Blocks.PORTAL && !Blocks.isCrop(id) && !Blocks.adventure(id);
     }
 
     private static final String[] TOOL_TYPE = {"Picareta", "Machado", "Espada", "Pá"};
@@ -112,6 +114,8 @@ public final class Items {
             return PIECE[k % 4] + " " + MAT[k / 4];
         }
         switch (id) {
+            case WIND_STAFF: return "Cajado dos Ventos";
+            case DUNE_HORN: return "Trompa das Dunas";
             case POTATO: return "Batata";
             case POTATO_BAKED: return "Batata assada";
             case CORN_COB: return "Milho";
@@ -225,6 +229,7 @@ public final class Items {
             if (id == Blocks.FLOWER_POT) return Tex.I_POT;
             if (id == Blocks.ANVIL) return Tex.I_ANVIL;
             if (id == Blocks.ARMOR_STAND) return Tex.I_STAND;
+            if (id >= Blocks.SOFA && id <= Blocks.TROPHY_SAND && id != Blocks.STOVE) return Tex.I_FURN + (id - Blocks.SOFA);
             if (id == Blocks.CHAIR) return Tex.I_CHAIR;
             if (id == Blocks.DINING) return Tex.I_DINING;
             if (Blocks.SHAPE[id] == Blocks.S_CROSS) return Blocks.TOP[id];
@@ -316,7 +321,7 @@ public final class Items {
     }
 
     public static int maxStack(int id) {
-        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || isSpear(id) || isDisc(id) || id == LASSO || id == BOW || id == HOE || id == FISHING_ROD
+        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || isSpear(id) || isDisc(id) || id == LASSO || id == WIND_STAFF || id == DUNE_HORN || id == BOW || id == HOE || id == FISHING_ROD
                 || id == SHIELD || id == SHEARS || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT
                 || id == COMPASS || id == MAP || id == TOTEM || id == SADDLE || id == BUCKET_MILK || id == CLOCK || id == MINECART || id == IGNITER || id == GLIDER || isPotion(id)) return 1;
         if (id == EGG || id == SNOWBALL) return 16;
@@ -431,7 +436,7 @@ public final class Items {
                 || id == SHEARS || id == SADDLE
                 || isPotion(id) || id == BOTTLE || id == MINECART || id == IGNITER || id == CARROT || id == MELON_SEEDS
                 || id == SNOWBALL || id == EGG
-                || id == PUMPKIN_SEEDS || id == LASSO || isSpear(id) || isFirework(id);
+                || id == PUMPKIN_SEEDS || id == WIND_STAFF || id == DUNE_HORN || id == LASSO || isSpear(id) || isFirework(id);
     }
 
     /** Pode receber encantamento (nivel 1..3). */

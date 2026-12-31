@@ -18,7 +18,7 @@ public final class Container {
     }
 
     /** Bau ou armario: 27 espacos. */
-    public boolean chest() { return type == Blocks.CHEST || type == Blocks.WARDROBE; }
+    public boolean chest() { return Blocks.chestLike(type); }
 
     public static final float COOK_TIME = 5f;
 
@@ -69,7 +69,7 @@ public final class Container {
 
     /** Avanca a fornalha; devolve true se o estado aceso/apagado mudou. */
     public boolean tick(float dt) {
-        if (type != Blocks.FURNACE) return false;
+        if (!Blocks.oven(type)) return false;
         boolean wasLit = burn > 0;
         int in = inv.id[IN];
         int res = smelt(in);

@@ -1669,6 +1669,7 @@ public class Harness {
         run((int) (60 * (Ui.HINT_TIME + 1.5f)));
         expect(u.hintT > Ui.HINT_TIME + 1f, "dica do controle remoto some depois de alguns segundos");
         // distancia automatica: lento reduz, fluido devolve
+        u.autoDist = false; frame(); u.autoDist = true; // esquece reducoes causadas por computador ocupado
         int r0 = Renderer_radius();
         u.perfSample(1 / 15f);
         frame();
@@ -2215,6 +2216,7 @@ public class Harness {
         expect(ui.point("Opções"), "pausa tem Opções");
         key(Ui.K_OK, false);
         expect(ui.state == Ui.OPTS, "abre o submenu Opções");
+        ui.point("Jogo"); key(Ui.K_OK, false);
         ui.point("Tamanho do placar");
         key(Ui.K_OK, false);
         expect(ui.hudIdx == 1, "placar grande");
@@ -2225,6 +2227,7 @@ public class Harness {
         key(Ui.K_OK, false);
         expect(Ui.oresContrast(), "minérios em alto contraste");
         // cena: minerios em alto contraste e placar grande
+        key(Ui.K_BACK, false);
         key(Ui.K_BACK, false);
         expect(ui.state == Ui.PAUSE, "Voltar das Opções vai para a pausa");
         key(Ui.K_BACK, false);
@@ -2238,10 +2241,12 @@ public class Harness {
         // volta as opcoes ao normal
         ui.onPause();
         ui.point("Opções"); key(Ui.K_OK, false);
+        ui.point("Jogo"); key(Ui.K_OK, false);
         ui.point("Tamanho do placar"); key(Ui.K_OK, false); key(Ui.K_OK, false);
         ui.point("Balanço da mão"); key(Ui.K_OK, false);
         ui.point("Minérios"); key(Ui.K_OK, false);
         expect(ui.hudIdx == 0 && Renderer.bobOn && !Ui.oresContrast(), "opções voltam ao normal");
+        key(Ui.K_BACK, false);
         key(Ui.K_BACK, false);
         key(Ui.K_BACK, false);
         for (int k = 0; k < ores.length; k++) w.set(px - 3 + k, ty, pz - 3, Blocks.AIR);
@@ -3072,7 +3077,7 @@ public class Harness {
         // J2 sai pela pausa dele
         pad(D2, Ui.AK_START);
         expect(ui.stateOf(1) == Ui.PAUSE, "pausa do J2");
-        for (int i = 0; i < 9; i++) { // 4.0: entraram Expressoes e Minijogos
+        for (int i = 0; i < 10; i++) { // 4.1: entrou Casas prontas
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }

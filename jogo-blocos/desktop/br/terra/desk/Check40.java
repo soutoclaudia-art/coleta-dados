@@ -7,7 +7,7 @@ import java.nio.ByteOrder;
 import org.lwjgl.opengles.GLES20;
 
 /** Testes da 4.0: malha unida, plantacoes, construcoes, laco, lanca, historias, minijogos, musica, fogos e transferencia. */
-public final class Check40 extends Harness {
+public class Check40 extends Harness {
     static Game g;
     static World w;
     static int bx, bz;
@@ -359,9 +359,14 @@ public final class Check40 extends Harness {
         pad(D1, Ui.AK_START);
         ui.point("Opções");
         key(Ui.K_OK, false);
-        for (String o : new String[]{"Resolução", "Medidor", "Música", "Sons"}) { expect(ui.point(o), o); key(Ui.K_OK, false); }
+        ui.point("Imagem"); key(Ui.K_OK, false);
+        for (String o : new String[]{"Resolução", "Medidor"}) { expect(ui.point(o), o); key(Ui.K_OK, false); }
+        key(Ui.K_BACK, false);
+        ui.point("Som"); key(Ui.K_OK, false);
+        for (String o : new String[]{"Música", "Sons"}) { expect(ui.point(o), o); key(Ui.K_OK, false); }
         expect(ui.resLines == 1080 && ui.fpsOn && ui.point("Música: 75%") && ui.point("Sons: 75%"), "opcoes novas mudam");
         shot("h9_opcoes");
+        key(Ui.K_BACK, false);
         key(Ui.K_BACK, false);
         ui.point("Continuar");
         key(Ui.K_OK, false);

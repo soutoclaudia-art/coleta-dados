@@ -130,6 +130,8 @@ public final class Shapes {
                 }
                 return feet(o, n, 0.125f, 0.25f, 0.4375f);
             }
+            case Blocks.S_FURN:
+                return Furniture.boxes(b, meta, o);
             case Blocks.S_DINING:
                 return feet(o, put(o, 0, 0, 0.8125f, 0, 1, 0.9375f, 1), 0.0625f, 0.1875f, 0.8125f);
             case Blocks.S_CARPET:

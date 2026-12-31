@@ -9,7 +9,27 @@ public final class Mob extends Entity {
             WOLF = 26, POLAR = 27, PANDA = 28, PARROT = 29, DOLPHIN = 30, FROG = 31, ARMADILLO = 32, CAMEL = 33,
             DONKEY = 34, BAT = 35, CAVE_SPIDER = 36, IMP = 37, GOLEM = 38,
             GIRAFFE = 39, ELEPHANT = 40, SHROOMLING = 41,
-            RAY = 42, JELLY = 43, CRAB = 44, LAST_40 = 44;
+            RAY = 42, JELLY = 43, CRAB = 44, LAST_40 = 44,
+            COLOSSUS = 45, SERPENT = 46;
+    /** 4.1: cuidados: nome, roupinha (1 laco, 2 chapeu, 3 capa), coleira (1..8), felicidade 0..100. */
+    public String name = "";
+    public int outfit, collar;
+    public float happy, giftT;
+    public boolean petted, bathed;
+    /** Truque do cachorro (1 girar, 2 dar a pata) e quanto falta. */
+    public int trick;
+    public float trickT;
+    /** Monstro da torre; animal conduzido pelo minijogo. */
+    public boolean tower, puppet;
+    /** Chefes 4.1. */
+    public int phase, shots;
+    public float phaseT, rise;
+
+    /** Bicho com nome, roupa ou coleira: fica no mundo para sempre. */
+    public boolean cared() { return name.length() > 0 || outfit > 0 || collar > 0; }
+
+    /** Da para cuidar dele. */
+    public boolean careable() { return pet() || animal() || mount() || type == FOX; }
     static final String[] NAME_40 = {"sombra", "afogado", "esqueleto", "aranha"};
     /** 4.0: laco (-1 solto, 0/1 jogador, 2 amarrado na cerca) e animal emprestado do minijogo. */
     public int leash = -1;
@@ -190,6 +210,12 @@ public final class Mob extends Entity {
             case ELEPHANT:
                 w = 1.8f; h = 2.4f; health = maxHealth = 44;
                 break;
+            case COLOSSUS:
+                w = 1.9f; h = 3.9f; health = maxHealth = 120;
+                break;
+            case SERPENT:
+                w = 1.3f; h = 0.2f; health = maxHealth = 110;
+                break;
             case SHROOMLING:
                 w = 0.55f; h = 0.75f; health = maxHealth = 8;
                 break;
@@ -200,7 +226,7 @@ public final class Mob extends Entity {
 
     public boolean hostile() {
         return type == SHADOW || type == ARCHER || type == BOOMER || type == BOSS || type == SPIDER || type == FROST
-                || type == DROWNED || type == CAVE_SPIDER || type == IMP || type == GOLEM;
+                || type == DROWNED || type == CAVE_SPIDER || type == IMP || type == GOLEM || type >= COLOSSUS;
     }
 
     /** Neutro: so ataca depois de apanhar (lobo e urso polar). */
@@ -232,7 +258,7 @@ public final class Mob extends Entity {
     /** Nao some quando o jogador se afasta (barco, cachorro domado, morador). */
     public boolean persistent() {
         return type == BOAT || type == MINECART || ((type == DOG || type == CAT || type == HORSE || type == LLAMA || type == DONKEY || type == CAMEL
-                || type == PARROT) && tamed) || type == VILLAGER;
+                || type == PARROT) && tamed) || type == VILLAGER || (cared() && !puppet);
     }
 
     public void makeBaby() {

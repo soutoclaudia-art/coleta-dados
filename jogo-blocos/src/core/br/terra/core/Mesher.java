@@ -202,7 +202,7 @@ public final class Mesher {
                         for (int x = sx0; x < sx1; x++) {
                             int id = n.at(src + x);
                             ids[dst + x] = (short) id;
-                            if (id != 0 && Blocks.EMIT[id] + (id == Blocks.FURNACE ? 1 : 0) > 0) {
+                            if (id != 0 && (Blocks.EMIT[id] > 0 || Blocks.varEmit(id))) {
                                 int e = Blocks.emit(id, n.m[src + x] & 255);
                                 if (e > 0) {
                                     int ri = dst + x;
@@ -402,7 +402,7 @@ public final class Mesher {
             int tile;
             if (b == Blocks.PISTON) tile = f == frontFace ? ((meta & 8) != 0 ? Tex.PISTON_INNER : Tex.PISTON_FRONT)
                     : (f == (frontFace ^ 1) ? Tex.PISTON_BACK : Tex.PISTON_SIDE);
-            else if (f == frontFace) tile = (b == Blocks.FURNACE && (meta & 4) != 0) ? Tex.FURNACE_LIT : Blocks.FRONT[b];
+            else if (f == frontFace) tile = (meta & 4) != 0 && b == Blocks.FURNACE ? Tex.FURNACE_LIT : (meta & 4) != 0 && b == Blocks.STOVE ? Tex.STOVE_LIT : Blocks.FRONT[b];
             else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
             float sh = emis ? 2f : SHADE[f];
             ensureOp();
@@ -447,6 +447,13 @@ public final class Mesher {
             ramp(b, meta, x, y, z);
             return;
         }
+        if (b == Blocks.SOFA) {
+            // sofas lado a lado viram um so, sem bracos no meio
+            int sx = c.cx * 16 + x, sz = c.cz * 16 + z, sf = meta & 3;
+            int ax = sf == 0 ? -1 : sf == 2 ? 1 : 0, az = sf == 1 ? 1 : sf == 3 ? -1 : 0;
+            if (wd.get(sx + ax, y, sz + az) == b && (wd.meta(sx + ax, y, sz + az) & 3) == sf) meta |= Furniture.JOIN_A;
+            if (wd.get(sx - ax, y, sz - az) == b && (wd.meta(sx - ax, y, sz - az) & 3) == sf) meta |= Furniture.JOIN_B;
+        }
         int n = shape == Blocks.S_TORCH ? torchBox() : Shapes.boxes(b, meta, bx);
         float own = lightAt(x, y, z);
         float dark = own - sunLt(own, x, y, z);
@@ -466,7 +473,11 @@ public final class Mesher {
                     if (lt >= 12 * 16) lt -= dark;
                 }
                 int tile;
-                if (b == Blocks.DOOR) tile = (meta & 8) != 0 ? Tex.DOOR_TOP : Tex.DOOR_BOTTOM;
+                float sh = emis ? 2f : SHADE[f];
+                if (shape == Blocks.S_FURN) {
+                    tile = Furniture.tile(b, meta, i / 6, f, FRONT_FACE[meta & 3]);
+                    if (Furniture.bright(b, meta, i / 6, f, FRONT_FACE[meta & 3])) sh = 2f;
+                } else if (b == Blocks.DOOR) tile = (meta & 8) != 0 ? Tex.DOOR_TOP : Tex.DOOR_BOTTOM;
                 else if (b == Blocks.IRON_DOOR) tile = (meta & 8) != 0 ? Tex.IRON_DOOR_T : Tex.IRON_DOOR_B;
                 else if (b == Blocks.LEVER) tile = i == 0 ? Tex.COBBLE : Tex.LOG_SIDE;
                 else if (b == Blocks.WIRE) tile = (meta & 1) != 0 ? Tex.WIRE_ON : Tex.WIRE_OFF;
@@ -485,7 +496,7 @@ public final class Mesher {
                 else if (b == Blocks.BED) tile = f == 0 ? ((meta & 4) != 0 ? Tex.BED_HEAD : Tex.BED_TOP) : (f == 1 ? Tex.PLANKS : Tex.BED_SIDE);
                 else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);
                 ensureOp();
-                opN = quad(op, opN, f, x, y, z, x0, y0, z0, x1, y1, z1, tile, emis ? 2f : SHADE[f], lt);
+                opN = quad(op, opN, f, x, y, z, x0, y0, z0, x1, y1, z1, tile, sh, lt);
             }
         }
     }

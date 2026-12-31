@@ -2,8 +2,9 @@ package br.terra.core;
 
 /** 4.0: minijogos para dois no proprio mundo: corrida a cavalo, caca ao tesouro e guerra de neve. */
 public final class MiniGames {
-    public static final int NONE = 0, RACE = 1, TREASURE = 2, SNOW = 3;
-    public static final String[] NAME = {"", "Corrida de cavalo", "Caça ao tesouro", "Guerra de neve"};
+    public static final int NONE = 0, RACE = 1, TREASURE = 2, SNOW = 3, HIDE = 4, FLAG = 5, PETS = 6, BUILD = 7;
+    public static final String[] NAME = {"", "Corrida de cavalo", "Caça ao tesouro", "Guerra de neve",
+            "Esconde-esconde", "Pega-bandeira", "Corrida de bichos", "Concurso de construção"};
     public static final int SNOW_GOAL = 10, LAPS = 7, CHESTS = 7;
 
     private final Game g;
@@ -18,7 +19,16 @@ public final class MiniGames {
     private final double[][] start = new double[2][3];
     private final float[] throwCd = new float[2];
 
-    MiniGames(Game g) { this.g = g; }
+    final MiniExtra extra;
+
+    MiniGames(Game g) {
+        this.g = g;
+        extra = new MiniExtra(g, this);
+    }
+
+    public float markerTest(int j) { return extra.marker(j); }
+
+    double[] startPos(int j) { return start[j]; }
 
     public boolean on() { return kind != NONE; }
 
@@ -41,6 +51,12 @@ public final class MiniGames {
             return "Muita água por perto: procure um lugar mais aberto";
         }
         if (k == TREASURE) hide(cx, cz);
+        String no = k >= HIDE ? extra.prepare(k, cx, cz) : null;
+        if (no != null) {
+            pts = null;
+            g.bind(was);
+            return no;
+        }
         for (int j = 0; j < 2; j++) {
             g.bind(j);
             if (g.ridingBoat() != null) g.leaveMount();
@@ -49,10 +65,12 @@ public final class MiniGames {
             start[j][0] = sx;
             start[j][1] = Math.max(1, top + 1);
             start[j][2] = sz;
+            if (k >= HIDE) start[j] = extra.startOf(k, j, cx, cz);
             put(j);
             score[j] = 0;
             throwCd[j] = 0;
             g.p.emoteT = 0;
+            if (k >= HIDE) extra.begin(k, j);
             if (k == RACE) {
                 Mob m = new Mob(Mob.HORSE, sx, start[j][1] + 0.05, sz);
                 m.tamed = m.saddled = true;
@@ -68,7 +86,7 @@ public final class MiniGames {
         g.bind(was);
         kind = k;
         count = 3.99f;
-        time = k == SNOW ? 150 : k == TREASURE ? 240 : 300;
+        time = k >= HIDE ? extra.timeOf(k) : k == SNOW ? 150 : k == TREASURE ? 240 : 300;
         return null;
     }
 
@@ -150,9 +168,14 @@ public final class MiniGames {
                 }
             }
             g.bind(was);
+            if (kind == PETS) extra.ride(dt);
             return;
         }
         time -= dt;
+        if (kind >= HIDE) {
+            extra.tick(dt);
+            return;
+        }
         for (int j = 0; j < 2 && kind != NONE; j++) {
             Entity e = g.ps[j].e;
             throwCd[j] -= dt;
@@ -199,10 +222,11 @@ public final class MiniGames {
         if (score[by] >= SNOW_GOAL) finish(by);
     }
 
-    private void finish(int winner) {
+    void finish(int winner) {
         String t = NAME[kind];
         int a = score[0], b = score[1];
         boolean race = kind == RACE;
+        String extraText = extra.result();
         if (winner >= 0) {
             wins[winner]++;
             Entity e = g.ps[winner].e;
@@ -212,13 +236,14 @@ public final class MiniGames {
         }
         stop();
         g.sfx(Audio.FINISH);
-        g.sayAll(t + ": " + (winner < 0 ? "empate!" : "Jogador " + (winner + 1) + " venceu!") + (race ? "" : "  " + a + " x " + b)
+        g.sayAll(t + ": " + (winner < 0 ? "empate!" : "Jogador " + (winner + 1) + " venceu!") + (race ? "" : extraText != null && !extraText.isEmpty() ? "  " + extraText : "  " + a + " x " + b)
                 + "   ·   Vitórias: " + wins[0] + " x " + wins[1]);
     }
 
     public void stop() {
         if (kind == NONE) return;
         kind = NONE;
+        extra.end();
         int was = g.cur;
         for (int j = 0; j < 2; j++) {
             if (horse[j] == null) continue;
@@ -236,12 +261,13 @@ public final class MiniGames {
     }
 
     /** Ponto para onde a seta do jogador aponta; null se nao ha (cacada: so "quente ou frio"). */
-    public double[] target(int j) { return kind == RACE && score[j] < pts.length ? pts[score[j]] : null; }
+    public double[] target(int j) { return kind >= HIDE ? extra.target(j) : kind == RACE && score[j] < pts.length ? pts[score[j]] : null; }
 
     /** Linha do placar deste jogador. */
     public String status(int j) {
         int s = (int) Math.max(0, time);
         String t = s / 60 + ":" + (s % 60 < 10 ? "0" : "") + s % 60;
+        if (kind >= HIDE) return extra.status(j, t);
         if (kind == RACE) return "Portão " + Math.min(LAPS, score[j] + 1) + " de " + LAPS + "   ·   amigo: " + Math.min(LAPS, score[1 - j] + 1);
         if (kind == SNOW) return score[j] + " x " + score[1 - j] + "   ·   até " + SNOW_GOAL + "   ·   " + t;
         double best = 1e9;

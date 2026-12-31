@@ -199,6 +199,19 @@ public final class World {
     }
 
     /** Topo solido (ou agua) de uma coluna carregada; -1 se nao carregada. */
+    /** Bloco num chunk carregado ou salvo em disco; -1 se o chunk ainda nem foi mexido. */
+    public int peek(int x, int y, int z) {
+        Chunk c = chunk(x >> 4, z >> 4);
+        if (c == null) {
+            c = new Chunk(x >> 4, z >> 4);
+            int was = recovered;
+            boolean ok = readChunk(c);
+            recovered = was;
+            if (!ok) return -1;
+        }
+        return y < 0 || y >= Chunk.H ? 0 : c.get(x & 15, y, z & 15);
+    }
+
     public int top(int x, int z) {
         Chunk c = chunk(x >> 4, z >> 4);
         if (c == null) return -1;

@@ -32,7 +32,12 @@ public final class Blocks {
     public static final int POTATOES = 269, CORN = 270, PUMPKIN_STEM = 271, PUMPKIN = 276, PUMPKIN_LAMP = 277,
             TRAPDOOR = 278, STONE_WALL = 279, MUSIC_BOX = 280;
     public static final int S_WALL = 29, S_TRAP = 30;
-    public static final int COUNT = 281;
+    /** 4.1: moveis, trofeus e a Torre dos Ventos (os blocos da torre nao quebram na Sobrevivencia). */
+    public static final int SOFA = 281, FRIDGE = 282, STOVE = 283, TV = 284, SHADE = 285, SINK = 286, TUB = 287, SHELF = 288,
+            TROPHY_WIND = 289, TROPHY_SAND = 290,
+            WIND_BRICK = 291, WIND_LAMP = 292, WIND_SEAL = 293, WIND_VOID = 294, WIND_LEVER = 295, WIND_CORE = 296, SAND_ALTAR = 297;
+    public static final int S_FURN = 31;
+    public static final int COUNT = 298;
     /** 3.7: fundo do mar (ids acima de 255, gravados com um byte a mais no chunk). */
     public static final int SEAGRASS = 256, KELP = 257, CORAL = 258, CORAL_BLOCK = 261, ANEMONE = 264;
     /** 3.9: agua corrente (meta = distancia 1..5 da fonte; 8 = caindo) e moveis. */
@@ -312,6 +317,30 @@ public final class Blocks {
         shape(DINING, S_DINING, true);
         def(WARDROBE, "Armário", Tex.PLANKS, Tex.WARD_SIDE, Tex.PLANKS, 2.5f, TOOL_AXE, 0);
         FRONT[WARDROBE] = Tex.WARD_FRONT;
+        // 4.1
+        def(SOFA, "Sofá", Tex.WOOL0, 1f, TOOL_AXE, 0);
+        def(FRIDGE, "Geladeira", Tex.FRIDGE_SIDE, 2f, TOOL_PICK, 0);
+        def(TV, "Televisão", Tex.TV_BACK, 1f, TOOL_AXE, 0);
+        def(SHADE, "Abajur", Tex.SHADE_OFF, 0.5f, TOOL_AXE, 0);
+        def(SINK, "Pia", Tex.PORCELAIN, 1.5f, TOOL_PICK, 0);
+        def(TUB, "Banheira", Tex.PORCELAIN, 1.5f, TOOL_PICK, 0);
+        def(SHELF, "Prateleira", Tex.PLANKS, 1f, TOOL_AXE, 0);
+        def(TROPHY_WIND, "Troféu dos Ventos", Tex.GOLD_BLOCK, 0.6f, TOOL_NONE, 0);
+        def(TROPHY_SAND, "Troféu das Dunas", Tex.GOLD_BLOCK, 0.6f, TOOL_NONE, 0);
+        for (int i = SOFA; i <= TROPHY_SAND; i++) if (i != STOVE) shape(i, S_FURN, i != SHADE && i != SHELF);
+        def(STOVE, "Fogão", Tex.STOVE_TOP, Tex.FRIDGE_SIDE, Tex.FRIDGE_SIDE, 2f, TOOL_PICK, 0);
+        FRONT[STOVE] = Tex.STOVE_FRONT;
+        def(WIND_BRICK, "Tijolo dos Ventos", Tex.WIND_BRICK, -1f, TOOL_NONE, -1);
+        def(WIND_LAMP, "Luz dos Ventos", Tex.WIND_CRYSTAL, -1f, TOOL_NONE, -1);
+        EMIT[WIND_LAMP] = 15;
+        def(WIND_SEAL, "Selo dos Ventos", Tex.WIND_SEAL, -1f, TOOL_NONE, -1);
+        EMIT[WIND_SEAL] = 9;
+        def(WIND_VOID, "Redemoinho", Tex.WIND_VOID, -1f, TOOL_NONE, -1);
+        def(WIND_LEVER, "Alavanca dos Ventos", Tex.WIND_CRYSTAL, -1f, TOOL_NONE, -1);
+        shape(WIND_LEVER, S_LEVER, false);
+        def(WIND_CORE, "Coração da Torre", Tex.WIND_CORE, -1f, TOOL_NONE, -1);
+        EMIT[WIND_CORE] = 12;
+        def(SAND_ALTAR, "Altar das Dunas", Tex.ALTAR_TOP, Tex.ALTAR_SIDE, Tex.SANDSTONE_TOP, -1f, TOOL_NONE, -1);
         for (int i = SEAGRASS; i <= ANEMONE; i++)
             if (seaPlant(i)) {
                 shape(i, S_CROSS, false);
@@ -359,11 +388,28 @@ public final class Blocks {
     public static boolean grassy(int b) { return b == GRASS || b == SNOW_GRASS || b == SWAMP_GRASS || b == DRY_GRASS; }
 
     public static int emit(int b, int meta) {
-        if (b == FURNACE && (meta & 4) != 0) return 12;
+        if ((b == FURNACE || b == STOVE) && (meta & 4) != 0) return 12;
+        if (b == TV && (meta & 4) != 0) return 8;
+        if (b == SHADE && (meta & 1) != 0) return 14;
         return EMIT[b];
     }
 
-    public static boolean emissive(int b) { return b == LAMP || b == CHECKPOINT || b == GOAL; }
+    /** Bloco cuja luz depende do estado. */
+    public static boolean varEmit(int b) { return b == FURNACE || b == STOVE || b == TV || b == SHADE; }
+
+    /** Fogao e fornalha cozinham do mesmo jeito. */
+    public static boolean oven(int b) { return b == FURNACE || b == STOVE; }
+
+    /** Moveis que guardam itens como um bau. */
+    public static boolean chestLike(int b) { return b == CHEST || b == WARDROBE || b == FRIDGE || b == SHELF; }
+
+    /** Da para sentar. */
+    public static boolean seat(int b) { return b == CHAIR || b == SOFA || b == TUB; }
+
+    /** Partes da Torre dos Ventos e do altar: nao se carregam na mochila. */
+    public static boolean adventure(int b) { return b >= WIND_BRICK && b <= SAND_ALTAR; }
+
+    public static boolean emissive(int b) { return b == WIND_LAMP || b == WIND_SEAL || b == WIND_CORE || b == LAMP || b == CHECKPOINT || b == GOAL; }
 
     /** Plantas, tochas e escadas de mao: caem quando o bloco de baixo some. */
     public static boolean needsSupport(int b) {
@@ -379,7 +425,7 @@ public final class Blocks {
                 || b == LEVER || b == BUTTON
                 || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL
                 || b == PAINTING || b == ITEM_FRAME || b == ARMOR_STAND || b == CHAIR || b == WARDROBE
-                || b == TRAPDOOR || b == MUSIC_BOX;
+                || b == TRAPDOOR || b == MUSIC_BOX || (b >= SOFA && b <= SHELF) || b == WIND_LEVER || b == WIND_CORE || b == SAND_ALTAR;
     }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */

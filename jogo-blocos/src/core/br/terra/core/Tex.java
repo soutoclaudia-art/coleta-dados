@@ -120,6 +120,12 @@ public final class Tex {
     public static final int POTATO0 = 555, CORN0 = 559, PSTEM0 = 563, PSTEM1 = 564, PUMPKIN_SIDE = 565, PUMPKIN_TOP = 566,
             PUMPKIN_LIT = 567, MUSIC_SIDE = 568, MUSIC_TOP = 569, TRAPDOOR = 570, I_WALL = 571, NOTE = 572, ROPE = 573,
             I_ITEMS40 = 574;
+    /** 4.1 (I_ITEMS40 vai ate 595). */
+    public static final int FRIDGE_LOW = 596, FRIDGE_TOP = 597, FRIDGE_SIDE = 598, STOVE_FRONT = 599, STOVE_LIT = 600, STOVE_TOP = 601,
+            TV_OFF = 602, TV_CH0 = 603, TV_BACK = 606, SHADE_OFF = 607, SHADE_ON = 608, PORCELAIN = 609, SINK_TOP = 610, TUB_WATER = 611,
+            BOOKS = 612, WIND_BRICK = 613, WIND_CRYSTAL = 614, WIND_SEAL = 615, WIND_VOID = 616, WIND_CORE = 617, ALTAR_TOP = 618,
+            ALTAR_SIDE = 619, COLOSSUS = 620, COLOSSUS_FACE = 621, COLOSSUS_REST = 622, SERP_SKIN = 623, SERP_BELLY = 624,
+            SERP_FACE = 625, SERP_OPEN = 626, I_FURN = 627; // ate 636
     /** Armaduras: I_ARMOR + material*4 + peca. */
     public static final int I_ARMOR = 112;
 
@@ -1557,6 +1563,7 @@ public final class Tex {
         generate37();
         generate39();
         generate40();
+        generate41();
     }
 
     private void fill(int t, int c) { rect(t, 0, 0, 15, 15, c, 0.02f); }
@@ -1572,6 +1579,143 @@ public final class Tex {
             set(t, 8 + s * 2, 6, rgb(20, 20, 24));
         }
         outline(t, shade(c, 0.4f));
+    }
+
+    private void generate41() {
+        int ink = rgb(44, 40, 50), steel = rgb(196, 204, 214), white = rgb(236, 240, 244), wood = rgb(150, 104, 60);
+        noise(FRIDGE_SIDE, rgb(214, 224, 232), 0.02f);
+        for (int i = 0; i < 16; i++) set(FRIDGE_SIDE, 0, i, steel);
+        copy(FRIDGE_SIDE, FRIDGE_LOW); copy(FRIDGE_SIDE, FRIDGE_TOP);
+        for (int i = 0; i < 16; i++) { set(FRIDGE_LOW, i, 0, rgb(120, 130, 144)); set(FRIDGE_TOP, i, 15, rgb(120, 130, 144)); }
+        // bilhete e imas na porta
+        rect(FRIDGE_TOP, 3, 5, 6, 9, rgb(255, 238, 140), 0.02f); set(FRIDGE_TOP, 4, 5, rgb(214, 60, 60));
+        set(FRIDGE_TOP, 9, 7, rgb(70, 140, 226)); set(FRIDGE_TOP, 10, 4, rgb(80, 180, 90)); set(FRIDGE_TOP, 8, 11, rgb(236, 130, 50));
+        // fogao: forno com vidro, botoes e quatro bocas
+        copy(FRIDGE_SIDE, STOVE_FRONT);
+        for (int k = 0; k < 4; k++) disc(STOVE_FRONT, 3 + k * 3.4f, 2.5f, 1.2f, 1.2f, rgb(70, 74, 86), 0.02f);
+        rect(STOVE_FRONT, 2, 6, 13, 6, rgb(120, 130, 144), 0); rect(STOVE_FRONT, 2, 8, 13, 13, rgb(44, 46, 58), 0.05f);
+        copy(STOVE_FRONT, STOVE_LIT);
+        rect(STOVE_LIT, 3, 9, 12, 12, rgb(255, 150, 50), 0.12f); rect(STOVE_LIT, 5, 11, 10, 12, rgb(255, 226, 120), 0.05f);
+        noise(STOVE_TOP, rgb(70, 74, 86), 0.04f);
+        for (int k = 0; k < 4; k++) {
+            float x = 4 + (k & 1) * 8, y = 4 + (k >> 1) * 8;
+            disc(STOVE_TOP, x, y, 2.9f, 2.9f, rgb(150, 156, 168), 0.03f); disc(STOVE_TOP, x, y, 1.9f, 1.9f, rgb(34, 34, 42), 0.05f);
+        }
+        // televisao: desligada, praia, nave e capivara
+        noise(TV_BACK, rgb(48, 48, 58), 0.05f);
+        for (int t = TV_OFF; t < TV_CH0 + 3; t++) noise(t, rgb(40, 40, 50), 0.03f);
+        rect(TV_OFF, 1, 2, 14, 13, rgb(22, 26, 36), 0.04f); line(TV_OFF, 3, 7, 6, 4, 0, rgb(70, 84, 110));
+        rect(TV_CH0, 1, 2, 14, 8, rgb(120, 206, 250), 0.02f); rect(TV_CH0, 1, 9, 14, 10, rgb(40, 130, 210), 0.05f);
+        rect(TV_CH0, 1, 11, 14, 13, rgb(246, 220, 140), 0.04f); disc(TV_CH0, 11.5f, 5, 1.8f, 1.8f, rgb(255, 236, 110), 0);
+        rect(TV_CH0, 4, 6, 4, 11, wood, 0); rect(TV_CH0, 2, 5, 6, 5, rgb(60, 170, 70), 0); set(TV_CH0, 2, 6, rgb(60, 170, 70)); set(TV_CH0, 6, 6, rgb(60, 170, 70));
+        rect(TV_CH0 + 1, 1, 2, 14, 13, rgb(24, 20, 58), 0.1f);
+        int[][] st = {{2, 3}, {5, 11}, {12, 4}, {13, 10}, {8, 3}, {3, 8}};
+        for (int[] q : st) set(TV_CH0 + 1, q[0], q[1], white);
+        rect(TV_CH0 + 1, 7, 5, 8, 9, white, 0); set(TV_CH0 + 1, 7, 4, rgb(230, 70, 60)); set(TV_CH0 + 1, 8, 4, rgb(230, 70, 60));
+        set(TV_CH0 + 1, 6, 9, rgb(230, 70, 60)); set(TV_CH0 + 1, 9, 9, rgb(230, 70, 60)); rect(TV_CH0 + 1, 7, 10, 8, 11, rgb(255, 190, 60), 0);
+        rect(TV_CH0 + 2, 1, 2, 14, 13, rgb(120, 200, 100), 0.05f);
+        rect(TV_CH0 + 2, 4, 6, 11, 11, rgb(160, 104, 62), 0.05f); rect(TV_CH0 + 2, 4, 4, 5, 5, rgb(130, 80, 46), 0); rect(TV_CH0 + 2, 10, 4, 11, 5, rgb(130, 80, 46), 0);
+        set(TV_CH0 + 2, 6, 7, ink); set(TV_CH0 + 2, 9, 7, ink); rect(TV_CH0 + 2, 6, 9, 9, 10, rgb(104, 64, 40), 0);
+        noise(SHADE_OFF, rgb(206, 176, 128), 0.04f); noise(SHADE_ON, rgb(255, 226, 150), 0.03f);
+        for (int i = 0; i < 16; i++) for (int e = 0; e < 16; e += 15) { set(SHADE_OFF, i, e, rgb(150, 110, 70)); set(SHADE_ON, i, e, rgb(230, 160, 80)); }
+        noise(PORCELAIN, rgb(240, 244, 248), 0.015f);
+        for (int i = 0; i < 16; i++) set(PORCELAIN, i, 15, rgb(206, 214, 224));
+        copy(PORCELAIN, SINK_TOP);
+        disc(SINK_TOP, 8, 8, 5.4f, 5.4f, rgb(188, 200, 214), 0.02f); disc(SINK_TOP, 8, 8, 4.4f, 4.4f, rgb(120, 190, 232), 0.04f);
+        set(SINK_TOP, 8, 8, ink);
+        noise(TUB_WATER, rgb(110, 192, 236), 0.05f);
+        for (int k = 0; k < 9; k++) disc(TUB_WATER, rnd.nextInt(16), rnd.nextInt(16), 1.6f + rnd.nextFloat() * 1.4f, 1.6f + rnd.nextFloat() * 1.2f, white, 0.02f);
+        int[] bk = {rgb(200, 60, 56), rgb(60, 110, 200), rgb(80, 160, 80), rgb(236, 180, 60), rgb(130, 80, 170)};
+        for (int x = 0, k = 0; x < 16; x += 3, k++) {
+            rect(BOOKS, x, 0, Math.min(15, x + 2), 15, bk[k % 5], 0.04f); rect(BOOKS, x, 3, Math.min(15, x + 2), 4, rgb(250, 236, 190), 0);
+            for (int y = 0; y < 16; y++) set(BOOKS, x, y, shade(bk[k % 5], 0.7f));
+        }
+        // ---- torre: tijolos azul-acinzentados com um traco de vento, cristal, selo, redemoinho e coracao
+        noise(WIND_BRICK, rgb(126, 142, 168), 0.05f);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+            if (y % 8 == 7 || (x + (y / 8) * 8) % 16 == 15) set(WIND_BRICK, x, y, rgb(84, 96, 122));
+        line(WIND_BRICK, 3, 4, 9, 3, 0, rgb(176, 206, 230)); line(WIND_BRICK, 9, 3, 10, 4, 0, rgb(176, 206, 230));
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+            set(WIND_CRYSTAL, x, y, shade(rgb(150, 240, 236), 0.82f + ((x * 3 + y * 5) % 11) / 11f * 0.35f));
+        line(WIND_CRYSTAL, 0, 11, 11, 0, 0, white); line(WIND_CRYSTAL, 5, 15, 15, 5, 0, rgb(96, 200, 210));
+        noise(WIND_SEAL, rgb(120, 110, 210), 0.05f); noise(WIND_VOID, rgb(70, 90, 140), 0.06f); noise(WIND_CORE, rgb(70, 84, 120), 0.05f);
+        for (int a = 0; a < 160; a++) {
+            double q = a * 0.105, r = 0.7 + a * 0.043;
+            int x = (int) Math.round(7.5 + Math.cos(q) * r), y = (int) Math.round(7.5 + Math.sin(q) * r);
+            if (x < 0 || y < 0 || x > 15 || y > 15) continue;
+            set(WIND_VOID, x, y, rgb(190, 226, 246));
+            if (a < 120) set(WIND_SEAL, x, y, rgb(236, 226, 255));
+        }
+        for (int i = 0; i < 16; i++) for (int e = 0; e < 16; e += 15) { set(WIND_SEAL, i, e, rgb(250, 214, 110)); set(WIND_SEAL, e, i, rgb(250, 214, 110)); }
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            int d = Math.abs(2 * x - 15) + Math.abs(2 * y - 15);
+            if (d < 14) set(WIND_CORE, x, y, d < 6 ? white : d < 10 ? rgb(150, 240, 236) : rgb(250, 214, 110));
+        }
+        copy(SANDSTONE_TOP, ALTAR_TOP); copy(SANDSTONE, ALTAR_SIDE);
+        disc(ALTAR_TOP, 8, 8, 6, 6, rgb(196, 130, 60), 0.05f); disc(ALTAR_TOP, 8, 8, 4.4f, 4.4f, rgb(92, 60, 40), 0.06f);
+        disc(ALTAR_TOP, 8, 8, 1.8f, 1.8f, rgb(255, 206, 80), 0.03f);
+        for (int x = 1; x < 15; x++) set(ALTAR_SIDE, x, 7 + (int) Math.round(2 * Math.sin(x * 0.9)), rgb(150, 74, 44));
+        rect(ALTAR_SIDE, 12, 6, 13, 7, rgb(255, 206, 80), 0);
+        // ---- Colosso: pedra clara com musgo; dois olhos de vento e boca de fresta. Cansado, os olhos apagam
+        noise(COLOSSUS, rgb(150, 156, 166), 0.09f);
+        for (int k = 0; k < 5; k++) line(COLOSSUS, rnd.nextInt(16), rnd.nextInt(16), rnd.nextInt(16), rnd.nextInt(16), 0, rgb(104, 110, 124));
+        for (int x = 0; x < 16; x++) if (rnd.nextInt(3) > 0) set(COLOSSUS, x, 0, rgb(98, 150, 90));
+        copy(COLOSSUS, COLOSSUS_FACE);
+        rect(COLOSSUS_FACE, 1, 4, 14, 5, rgb(96, 102, 116), 0.04f); rect(COLOSSUS_FACE, 4, 11, 11, 12, rgb(60, 64, 78), 0.03f);
+        copy(COLOSSUS_FACE, COLOSSUS_REST);
+        for (int k = 0; k < 2; k++) {
+            rect(COLOSSUS_FACE, 3 + k * 7, 6, 5 + k * 7, 8, rgb(150, 240, 236), 0); set(COLOSSUS_FACE, 4 + k * 7, 7, white);
+            rect(COLOSSUS_REST, 3 + k * 7, 7, 5 + k * 7, 7, rgb(60, 64, 78), 0);
+        }
+        // ---- Serpente: escamas em losango ocre e turquesa, barriga listrada
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            int d = Math.abs(x % 8 - 4) + Math.abs(y % 8 - 4);
+            set(SERP_SKIN, x, y, shade(d < 2 ? rgb(60, 176, 164) : d < 4 ? rgb(226, 164, 80) : rgb(176, 112, 50), 0.95f + rnd.nextFloat() * 0.1f));
+            set(SERP_BELLY, x, y, y % 4 == 3 ? rgb(196, 150, 96) : rgb(246, 220, 164));
+        }
+        copy(SERP_SKIN, SERP_FACE);
+        for (int k = 0; k < 2; k++) {
+            rect(SERP_FACE, 2 + k * 9, 4, 4 + k * 9, 7, rgb(255, 224, 90), 0); rect(SERP_FACE, 3 + k * 9, 4, 3 + k * 9, 7, ink, 0);
+        }
+        rect(SERP_FACE, 3, 11, 12, 11, rgb(90, 50, 34), 0);
+        copy(SERP_FACE, SERP_OPEN);
+        rect(SERP_OPEN, 2, 9, 13, 15, rgb(150, 34, 60), 0.05f); rect(SERP_OPEN, 6, 11, 9, 15, rgb(255, 150, 170), 0.03f);
+        rect(SERP_OPEN, 3, 9, 3, 11, white, 0); rect(SERP_OPEN, 12, 9, 12, 11, white, 0);
+        // ---- icones: moveis e trofeus (na ordem dos blocos)
+        for (int k = 0; k < 10; k++) clear(I_FURN + k);
+        int t = I_FURN, red = rgb(200, 62, 66);
+        rect(t, 2, 4, 13, 9, red, 0.05f); rect(t, 1, 7, 3, 12, shade(red, 0.8f), 0.04f); rect(t, 12, 7, 14, 12, shade(red, 0.8f), 0.04f); rect(t, 4, 9, 11, 12, shade(red, 1.15f), 0.04f);
+        outline(t++, ink);
+        rect(t, 4, 1, 11, 14, rgb(220, 230, 238), 0.03f); rect(t, 4, 6, 11, 6, rgb(120, 130, 144), 0); rect(t, 10, 3, 10, 5, ink, 0); rect(t, 10, 8, 10, 11, ink, 0);
+        outline(t++, ink);
+        t++; // o fogao usa a propria frente
+        rect(t, 1, 3, 14, 11, rgb(40, 40, 50), 0.02f); rect(t, 2, 4, 13, 7, rgb(120, 206, 250), 0.02f); rect(t, 2, 8, 13, 10, rgb(246, 220, 140), 0.03f); rect(t, 5, 13, 10, 13, rgb(90, 90, 104), 0);
+        outline(t++, ink);
+        for (int y = 0; y < 7; y++) rect(t, 5 - y / 2, 1 + y, 10 + y / 2, 1 + y, rgb(255, 222, 140), 0.03f);
+        rect(t, 7, 8, 8, 13, wood, 0); rect(t, 5, 13, 10, 14, wood, 0);
+        outline(t++, ink);
+        rect(t, 2, 6, 13, 8, white, 0.02f); rect(t, 3, 9, 12, 14, wood, 0.05f); rect(t, 7, 2, 8, 5, steel, 0); rect(t, 5, 2, 8, 3, steel, 0);
+        outline(t++, ink);
+        rect(t, 1, 6, 14, 12, white, 0.02f); rect(t, 3, 5, 12, 6, rgb(110, 192, 236), 0.04f); disc(t, 6, 5, 2, 1.5f, white, 0); rect(t, 12, 2, 12, 5, steel, 0); set(t, 3, 13, steel); set(t, 12, 13, steel);
+        outline(t++, ink);
+        rect(t, 1, 7, 14, 8, wood, 0.05f); rect(t, 1, 14, 14, 15, wood, 0.05f);
+        for (int k = 0; k < 4; k++) { rect(t, 2 + k * 2, 2, 3 + k * 2, 6, bk[k], 0.03f); rect(t, 6 + k * 2, 10, 7 + k * 2, 13, bk[(k + 2) % 5], 0.03f); }
+        t++;
+        for (int k = 0; k < 2; k++, t++) {
+            rect(t, 4, 3, 11, 7, rgb(250, 206, 70), 0.05f); rect(t, 5, 8, 10, 9, rgb(226, 172, 50), 0.05f); rect(t, 7, 10, 8, 12, rgb(226, 172, 50), 0);
+            rect(t, 2, 4, 3, 6, rgb(226, 172, 50), 0); rect(t, 12, 4, 13, 6, rgb(226, 172, 50), 0); rect(t, 5, 13, 10, 14, wood, 0.05f);
+            rect(t, 7, 4, 8, 6, k == 0 ? rgb(150, 240, 236) : rgb(60, 176, 164), 0);
+            outline(t, ink);
+        }
+        t = I_ITEMS40 + Items.WIND_STAFF - Items.FIRST_40;
+        clear(t);
+        line(t, 3, 14, 10, 5, 1, wood); disc(t, 11.5f, 3.8f, 2.8f, 2.8f, rgb(150, 240, 236), 0.05f); set(t, 11, 3, white); set(t, 9, 7, rgb(250, 214, 110));
+        outline(t, ink);
+        t++;
+        clear(t);
+        line(t, 2, 11, 7, 11, 2, rgb(236, 204, 140)); line(t, 7, 10, 11, 6, 3, rgb(226, 164, 80)); disc(t, 12, 4.5f, 3, 2.6f, rgb(246, 220, 164), 0.03f); disc(t, 12.3f, 4.4f, 1.5f, 1.3f, ink, 0);
+        rect(t, 6, 9, 7, 12, rgb(60, 176, 164), 0);
+        outline(t, ink);
     }
 
     private void generate40() {

@@ -295,6 +295,8 @@ public final class WorldGen {
         house(c, hm);
         dungeon(c);
         mine(c);
+        if (hasTower(c.cx, c.cz)) Adventure.buildTower(c, structBase(c.cx, c.cz));
+        else if (hasAltar(c.cx, c.cz)) Adventure.buildAltar(c, structBase(c.cx, c.cz));
         c.recomputeMaxY();
     }
 
@@ -604,6 +606,25 @@ public final class WorldGen {
         c.set(11, base + 1, 8, Blocks.CHEST, LOOT_META);
         c.set(10, base + 1, 7, Blocks.ANEMONE);
         c.set(4, base + 1, 9, Blocks.SEAGRASS);
+    }
+
+    /** 4.1: altura do chao das construcoes que ocupam o centro do chunk. */
+    int structBase(int cx, int cz) { return height(cx * 16 + 8, cz * 16 + 8); }
+
+    /** Torre dos Ventos: rara, em terreno quase plano e baixo o bastante para caber. */
+    public boolean hasTower(int cx, int cz) {
+        if (parkour != null || Noise.hash2(seed ^ 0x70E5L, cx, cz) >= 0.02 || isAbyss(cx * 16)) return false;
+        int x = cx * 16, z = cz * 16, b = structBase(cx, cz);
+        if (b < SEA + 2 || b > SEA + 8) return false;
+        for (int k = 0; k < 4; k++) if (Math.abs(height(x + (k & 1) * 13 + 1, z + (k >> 1) * 13 + 1) - b) > 3) return false;
+        if (Math.abs(height(x + 8, z - 1) - b) > 1) return false;
+        return !(hasRuin(cx, cz) || hasTemple(cx, cz) || hasIgloo(cx, cz) || hasSwampHut(cx, cz) || hasHouse(cx, cz));
+    }
+
+    public boolean hasAltar(int cx, int cz) {
+        if (parkour != null || Noise.hash2(seed ^ 0xA17AL, cx, cz) >= 0.04 || isAbyss(cx * 16)) return false;
+        int x = cx * 16 + 8, z = cz * 16 + 8, h = height(x, z);
+        return h > SEA + 1 && h < 44 && biome(x, z) == DESERT && !hasTemple(cx, cz) && !hasRuin(cx, cz) && !hasTower(cx, cz) && !hasHouse(cx, cz);
     }
 
     public boolean hasTemple(int cx, int cz) {
