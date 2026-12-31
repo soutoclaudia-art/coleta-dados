@@ -31,7 +31,9 @@ public final class Items {
     /** 4.0: plantacoes, laco, lancas, discos e fogos. */
     public static final int POTATO = 320, POTATO_BAKED = 321, CORN_COB = 322, CORN_ROASTED = 323, PUMPKIN_SEEDS = 324,
             PUMPKIN_SOUP = 325, CORN_CAKE = 326, LASSO = 327, SPEAR = 328, SPEAR_DIAMOND = 329, DISC = 330, FIREWORK = 335;
-    public static final int DISCS = 5, FIREWORKS = 5, FIRST_40 = 320, LAST_40 = 341;
+    public static final int DISCS = 5, FIREWORKS = 5, FIRST_40 = 320, LAST_40 = 343;
+    /** 4.2: veiculos. */
+    public static final int BALLOON = 342, CAR = 343;
     /** 4.1: tesouros dos dois chefes (nao gastam; precisam de um tempo para recarregar). */
     public static final int WIND_STAFF = 340, DUNE_HORN = 341;
     public static final String[] DISC_NAME = {"Manhã na Vila", "Chuva Mansa", "Baile das Capivaras", "Brasa Viva", "Céu de Vidro"};
@@ -114,6 +116,8 @@ public final class Items {
             return PIECE[k % 4] + " " + MAT[k / 4];
         }
         switch (id) {
+            case BALLOON: return "Balão de passeio";
+            case CAR: return "Carrinho";
             case WIND_STAFF: return "Cajado dos Ventos";
             case DUNE_HORN: return "Trompa das Dunas";
             case POTATO: return "Batata";
@@ -230,12 +234,14 @@ public final class Items {
             if (id == Blocks.ANVIL) return Tex.I_ANVIL;
             if (id == Blocks.ARMOR_STAND) return Tex.I_STAND;
             if (id >= Blocks.SOFA && id <= Blocks.TROPHY_SAND && id != Blocks.STOVE) return Tex.I_FURN + (id - Blocks.SOFA);
+            if (id >= Blocks.PLAQUE && id <= Blocks.GIFT) return Tex.I_B42 + (id - Blocks.PLAQUE);
             if (id == Blocks.CHAIR) return Tex.I_CHAIR;
             if (id == Blocks.DINING) return Tex.I_DINING;
             if (Blocks.SHAPE[id] == Blocks.S_CROSS) return Blocks.TOP[id];
             if (Blocks.FRONT[id] >= 0) return Blocks.FRONT[id];
             return Blocks.SIDE[id];
         }
+        if (id >= BALLOON && id <= CAR) return Tex.I_ITEMS42 + (id - BALLOON);
         if (id >= FIRST_40 && id <= LAST_40) return Tex.I_ITEMS40 + (id - FIRST_40);
         if (isCopperTool(id)) return Tex.I_COPPER_TOOLS + (id - COPPER_TOOL);
         if (isCopperArmor(id)) return Tex.I_COPPER_ARMOR + (id - COPPER_ARMOR);
@@ -321,7 +327,7 @@ public final class Items {
     }
 
     public static int maxStack(int id) {
-        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || isSpear(id) || isDisc(id) || id == LASSO || id == WIND_STAFF || id == DUNE_HORN || id == BOW || id == HOE || id == FISHING_ROD
+        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || isSpear(id) || isDisc(id) || id == BALLOON || id == CAR || id == LASSO || id == WIND_STAFF || id == DUNE_HORN || id == BOW || id == HOE || id == FISHING_ROD
                 || id == SHIELD || id == SHEARS || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT
                 || id == COMPASS || id == MAP || id == TOTEM || id == SADDLE || id == BUCKET_MILK || id == CLOCK || id == MINECART || id == IGNITER || id == GLIDER || isPotion(id)) return 1;
         if (id == EGG || id == SNOWBALL) return 16;

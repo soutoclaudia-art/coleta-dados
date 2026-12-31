@@ -77,4 +77,10 @@ public final class J2DPainter implements Painter {
         int sx = (t % Tex.PER_ROW) * Tex.TILE, sy = (t / Tex.PER_ROW) * Tex.TILE;
         g.drawImage(atlas, Math.round(x), Math.round(y), Math.round(x + size), Math.round(y + size), sx, sy, sx + Tex.TILE, sy + Tex.TILE, null);
     }
+
+    public void image(int[] argb, int iw, int ih, float x, float y, float dw, float dh) {
+        BufferedImage im = new BufferedImage(iw, ih, BufferedImage.TYPE_INT_ARGB);
+        im.setRGB(0, 0, iw, ih, argb, 0, iw);
+        g.drawImage(im, Math.round(x), Math.round(y), Math.round(dw), Math.round(dh), null);
+    }
 }

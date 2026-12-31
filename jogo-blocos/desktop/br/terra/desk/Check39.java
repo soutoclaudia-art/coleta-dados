@@ -94,6 +94,7 @@ public final class Check39 extends Harness {
             public String lastError() { return ""; }
             public boolean deviceConnected(int id) { return true; }
             public void vibrate(int id, int ms) { }
+            public void savePhoto(int[] argb, int w, int h) { }
         }, r);
         toMode("Modo Sobrevivência");
         key(Ui.K_OK, false);

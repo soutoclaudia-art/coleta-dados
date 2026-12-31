@@ -46,4 +46,6 @@ public interface GL {
     void scissor(int x, int y, int w, int h);
     void cullFace(int mode);
     int getError();
+    /** Le a imagem ja desenhada (RGBA, de baixo para cima). */
+    void readPixels(int w, int h, ByteBuffer out);
 }

@@ -86,4 +86,5 @@ final class AndroidGL implements GL {
     public void scissor(int x, int y, int w, int h) { GLES20.glScissor(x, y, w, h); }
     public void cullFace(int mode) { GLES20.glCullFace(mode); }
     public int getError() { return GLES20.glGetError(); }
+    public void readPixels(int w, int h, ByteBuffer out) { GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, out); }
 }

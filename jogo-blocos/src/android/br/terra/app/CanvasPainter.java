@@ -95,4 +95,23 @@ final class CanvasPainter implements Painter {
         dst.set(x, y, x + size, y + size);
         c.drawBitmap(atlas, src, dst, bmp);
     }
+
+    /** Fotos do album: poucas de cada vez, guardadas como bitmap enquanto aparecem. */
+    private final int[][] picKey = new int[8][];
+    private final Bitmap[] pic = new Bitmap[8];
+    private int picTurn;
+
+    public void image(int[] argb, int iw, int ih, float x, float y, float dw, float dh) {
+        Bitmap b = null;
+        for (int i = 0; i < pic.length; i++) if (picKey[i] == argb) b = pic[i];
+        if (b == null) {
+            b = Bitmap.createBitmap(argb, iw, ih, Bitmap.Config.ARGB_8888);
+            picKey[picTurn] = argb;
+            pic[picTurn] = b;
+            picTurn = (picTurn + 1) % pic.length;
+        }
+        src.set(0, 0, iw, ih);
+        dst.set(x, y, x + dw, y + dh);
+        c.drawBitmap(b, src, dst, null);
+    }
 }

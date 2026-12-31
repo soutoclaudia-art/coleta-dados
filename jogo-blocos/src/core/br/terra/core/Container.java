@@ -13,7 +13,7 @@ public final class Container {
         this.x = x;
         this.y = y;
         this.z = z;
-        int n = chest() ? 27 : type == Blocks.ITEM_FRAME ? 1 : type == Blocks.ARMOR_STAND ? 4 : 3;
+        int n = chest() ? 27 : type == Blocks.ITEM_FRAME || type == Blocks.GIFT ? 1 : type == Blocks.AQUARIUM ? 6 : type == Blocks.ARMOR_STAND ? 4 : 3;
         inv = new Inventory(n, n);
     }
 

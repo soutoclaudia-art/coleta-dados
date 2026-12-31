@@ -4,7 +4,7 @@ import br.terra.core.*;
 import java.io.File;
 
 /** Testes da 4.1: menus, moveis, casas, bichos, torre, chefes e minijogos novos. */
-public final class Check41 extends Check40 {
+public class Check41 extends Check40 {
     static void ground(int x, int y, int z, int id, int yaw) {
         // poe pelo caminho do jogador: mira no chao e usa
         hold(id, 4);
@@ -70,6 +70,7 @@ public final class Check41 extends Check40 {
             public String lastError() { return ""; }
             public boolean deviceConnected(int id) { return true; }
             public void vibrate(int id, int ms) { }
+            public void savePhoto(int[] argb, int w, int h) { }
         }, r);
         toMode("Modo Sobrevivência");
         key(Ui.K_OK, false);
@@ -143,6 +144,7 @@ public final class Check41 extends Check40 {
         System.out.println("pia " + b(7, F + 1, 0) + " " + g.selectedItem() + " msg " + g.message);
         expect(g.selectedItem() == Items.BUCKET_WATER, "pia enche o balde");
         ground(-6, F, 1, Blocks.TUB, 0);
+        System.out.println("banheira " + b(-6, F + 1, 1) + " " + b(-6, F + 1, 2) + " " + b(-6, F + 1, 0) + " msg " + g.message + " alvo " + (g.targetMob == null ? "-" : "" + g.targetMob.type));
         expect(b(-6, F + 1, 1) == Blocks.TUB && (b(-6, F + 1, 2) == Blocks.TUB || b(-6, F + 1, 0) == Blocks.TUB), "banheira de 2 blocos");
         for (int y = 1; y < 4; y++) s(2, F + y, -1, Blocks.PLANKS);
         hold(Blocks.SHELF, 1);

@@ -70,4 +70,5 @@ public final class LwjglGL implements GL {
     public void scissor(int x, int y, int w, int h) { glScissor(x, y, w, h); }
     public void cullFace(int mode) { glCullFace(mode); }
     public int getError() { return glGetError(); }
+    public void readPixels(int w, int h, ByteBuffer out) { glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, out); }
 }

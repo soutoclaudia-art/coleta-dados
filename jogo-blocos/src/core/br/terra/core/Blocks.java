@@ -37,7 +37,10 @@ public final class Blocks {
             TROPHY_WIND = 289, TROPHY_SAND = 290,
             WIND_BRICK = 291, WIND_LAMP = 292, WIND_SEAL = 293, WIND_VOID = 294, WIND_LEVER = 295, WIND_CORE = 296, SAND_ALTAR = 297;
     public static final int S_FURN = 31;
-    public static final int COUNT = 298;
+    /** 4.2: placa de casa, tela de pintura, aquario e festas. */
+    public static final int PLAQUE = 298, CANVAS = 299, AQUARIUM = 300, BUNTING = 301, FAIRY = 302, BONFIRE = 303, CAKE = 304,
+            PARTY = 305, SNOWMAN = 306, XMAS = 307, GIFT = 308;
+    public static final int COUNT = 309;
     /** 3.7: fundo do mar (ids acima de 255, gravados com um byte a mais no chunk). */
     public static final int SEAGRASS = 256, KELP = 257, CORAL = 258, CORAL_BLOCK = 261, ANEMONE = 264;
     /** 3.9: agua corrente (meta = distancia 1..5 da fonte; 8 = caindo) e moveis. */
@@ -341,6 +344,25 @@ public final class Blocks {
         def(WIND_CORE, "Coração da Torre", Tex.WIND_CORE, -1f, TOOL_NONE, -1);
         EMIT[WIND_CORE] = 12;
         def(SAND_ALTAR, "Altar das Dunas", Tex.ALTAR_TOP, Tex.ALTAR_SIDE, Tex.SANDSTONE_TOP, -1f, TOOL_NONE, -1);
+        // 4.2
+        def(PLAQUE, "Placa de casa", Tex.PLANKS, 0.5f, TOOL_AXE, 0);
+        def(CANVAS, "Tela de pintura", Tex.PLANKS, 0.5f, TOOL_AXE, 0);
+        shape(PLAQUE, S_FRAME, false);
+        shape(CANVAS, S_FRAME, false);
+        def(AQUARIUM, "Aquário", Tex.GLASS, 0.6f, TOOL_NONE, 0);
+        def(BUNTING, "Bandeirinhas", Tex.BUNTING, 0.1f, TOOL_NONE, 0);
+        def(FAIRY, "Pisca-pisca", Tex.FAIRY, 0.1f, TOOL_NONE, 0);
+        def(BONFIRE, "Fogueira de festa", Tex.LOG_SIDE, 0.6f, TOOL_AXE, 0);
+        def(CAKE, "Bolo de festa", Tex.CAKE_SIDE, 0.2f, TOOL_NONE, 0);
+        def(PARTY, "Balões de festa", Tex.C_RED, 0.1f, TOOL_NONE, 0);
+        def(SNOWMAN, "Boneco de neve", Tex.SNOW, 0.4f, TOOL_SHOVEL, 0);
+        def(XMAS, "Árvore de Natal", Tex.PINE, 0.6f, TOOL_AXE, 0);
+        def(GIFT, "Presente", Tex.C_RED, 0.2f, TOOL_NONE, 0);
+        for (int i = AQUARIUM; i <= GIFT; i++) shape(i, S_FURN, i == AQUARIUM || i == CAKE || i == SNOWMAN || i == XMAS || i == GIFT);
+        EMIT[FAIRY] = 10;
+        EMIT[BONFIRE] = 15;
+        EMIT[XMAS] = 8;
+        EMIT[AQUARIUM] = 7;
         for (int i = SEAGRASS; i <= ANEMONE; i++)
             if (seaPlant(i)) {
                 shape(i, S_CROSS, false);
@@ -425,8 +447,12 @@ public final class Blocks {
                 || b == LEVER || b == BUTTON
                 || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL
                 || b == PAINTING || b == ITEM_FRAME || b == ARMOR_STAND || b == CHAIR || b == WARDROBE
-                || b == TRAPDOOR || b == MUSIC_BOX || (b >= SOFA && b <= SHELF) || b == WIND_LEVER || b == WIND_CORE || b == SAND_ALTAR;
+                || b == TRAPDOOR || b == MUSIC_BOX || (b >= SOFA && b <= SHELF) || b == WIND_LEVER || b == WIND_CORE || b == SAND_ALTAR
+                || b == PLAQUE || b == CANVAS || b == AQUARIUM || b == CAKE || b == GIFT;
     }
+
+    /** Enfeites de festa (para o salao de festas e a lista de receitas). */
+    public static boolean festive(int b) { return b >= BUNTING && b <= GIFT; }
 
     /** Pode ser substituido ao colocar um bloco (ar, agua, capim). */
     public static boolean replaceable(int b) { return b == AIR || b == WATER || b == FLOW || b == LAVA || b == TALL_GRASS; }

@@ -552,7 +552,7 @@ public final class Adventure {
         g.sfx(Audio.BOSS);
         for (int i = 0; i < g.mobs.size(); i++) {
             Mob m = g.mobs.get(i);
-            if (!m.hostile() || m.type == Mob.BOSS || m.type >= Mob.COLOSSUS) continue;
+            if (!m.hostile() || m.type == Mob.BOSS || m.bigBoss()) continue;
             double dx = m.x - p.x, dz = m.z - p.z, d = Math.sqrt(dx * dx + dz * dz) + 1e-6;
             if (d > 11 || Math.abs(m.y - p.y) > 6) continue;
             m.vx = dx / d * 20;

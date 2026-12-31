@@ -1328,7 +1328,7 @@ public final class Renderer {
             float w;
             if (i < g.mobs.size()) {
                 Mob m = g.mobs.get(i);
-                if (m.type == Mob.BOAT || m.aquatic() || m.inWater) continue;
+                if (m.type == Mob.BOAT || m.type == Mob.BALLOON || m.aquatic() || m.inWater) continue;
                 x = m.x; y = m.y; z = m.z;
                 w = m.w * (m.baby ? 0.7f : 1.1f) + 0.2f;
             } else {
@@ -1646,6 +1646,44 @@ public final class Renderer {
                 for (int q = 0; q < 4; q++) {
                     float wx = q < 2 ? -0.5f : 0.4f, wz = (q & 1) == 0 ? -0.42f : 0.28f;
                     n = mbox(n, ox, oy, oz, y, wx, 0f, wz, wx + 0.1f, 0.16f, wz + 0.14f, k, k, light, lt);
+                }
+                break;
+            }
+            case Mob.BALLOON: {
+                int w = Tex.WICKER, r = Tex.C_RED, a = Tex.C_YELLOW, k = Tex.ROPE;
+                n = mbox(n, ox, oy, oz, y, -0.7f, 0f, -0.7f, 0.7f, 0.1f, 0.7f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.75f, 0f, -0.75f, -0.66f, 0.75f, 0.75f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.66f, 0f, -0.75f, 0.75f, 0.75f, 0.75f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.66f, 0f, -0.75f, 0.66f, 0.75f, -0.66f, w, w, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.66f, 0f, 0.66f, 0.66f, 0.75f, 0.75f, w, w, light, lt);
+                for (int q = 0; q < 4; q++) {
+                    float wx = q < 2 ? -0.7f : 0.66f, wz = (q & 1) == 0 ? -0.7f : 0.66f;
+                    n = mbox(n, ox, oy, oz, y, wx, 0.75f, wz, wx + 0.05f, 3.1f, wz + 0.05f, k, k, light, lt);
+                }
+                float b = (float) Math.sin(clock * 1.3f) * 0.03f;
+                n = mbox(n, ox, oy, oz, y, -0.9f, 3.0f + b, -0.9f, 0.9f, 3.5f + b, 0.9f, a, a, light, lt);
+                n = mbox(n, ox, oy, oz, y, -1.4f, 3.5f + b, -1.4f, 1.4f, 4.2f + b, 1.4f, r, r, light, lt);
+                n = mbox(n, ox, oy, oz, y, -1.6f, 4.2f + b, -1.6f, 1.6f, 5.0f + b, 1.6f, a, a, light, lt);
+                n = mbox(n, ox, oy, oz, y, -1.4f, 5.0f + b, -1.4f, 1.4f, 5.7f + b, 1.4f, r, r, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.8f, 5.7f + b, -0.8f, 0.8f, 6.0f + b, 0.8f, a, a, light, lt);
+                if (m.fuse > 0) n = mbox(n, ox, oy, oz, y, -0.18f, 2.6f, -0.18f, 0.18f, 3.0f + (float) Math.sin(clock * 30) * 0.08f, 0.18f, Tex.C_YELLOW, Tex.C_YELLOW, 2.5f, lt);
+                break;
+            }
+            case Mob.CAR: {
+                int r = Tex.C_RED, k = Tex.C_BLACK, w = Tex.WHEEL, s = Tex.C_WHITE, a = Tex.C_YELLOW, st = Tex.C_WHITE;
+                n = mbox(n, ox, oy, oz, y, -0.55f, 0.18f, -0.95f, 0.55f, 0.32f, 0.95f, r, r, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.55f, 0.32f, -0.95f, 0.55f, 0.62f, -0.35f, r, r, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.55f, 0.32f, 0.72f, 0.55f, 0.7f, 0.95f, r, r, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.55f, 0.32f, -0.35f, -0.45f, 0.55f, 0.72f, r, r, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.45f, 0.32f, -0.35f, 0.55f, 0.55f, 0.72f, r, r, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.4f, 0.32f, 0.02f, 0.4f, 0.38f, 0.7f, k, k, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.16f, 0.62f, -0.4f, 0.16f, 0.84f, -0.35f, k, k, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.45f, 0.4f, -0.98f, -0.25f, 0.55f, -0.94f, a, a, 1.8f, lt);
+                n = mbox(n, ox, oy, oz, y, 0.25f, 0.4f, -0.98f, 0.45f, 0.55f, -0.94f, a, a, 1.8f, lt);
+                n = mbox(n, ox, oy, oz, y, -0.5f, 0.2f, -1.02f, 0.5f, 0.32f, -0.94f, st, st, light, lt);
+                for (int q = 0; q < 4; q++) {
+                    float wx = q < 2 ? -0.68f : 0.52f, wz = (q & 1) == 0 ? -0.75f : 0.4f;
+                    n = mbox(n, ox, oy, oz, y, wx, 0f, wz, wx + 0.16f, 0.36f, wz + 0.36f, w, w, light, lt);
                 }
                 break;
             }
@@ -2390,6 +2428,73 @@ public final class Renderer {
     }
 
     /** Corda do laco, portoes da corrida e tesouros por perto. */
+    /** 4.2: quadros pintados e peixes do aquario. */
+    private int extras42(Game g, int n, double cx, double cy, double cz) {
+        int quad = 6 * Mesher.FLOATS;
+        int[] sx = {0, 1, 0, -1}, sz = {1, 0, -1, 0};
+        for (java.util.Map.Entry<Long, byte[]> e : g.canvases.entrySet()) {
+            long k = e.getKey();
+            int x = Game.keyX(k), y = (int) (k & 63), z = Game.keyZ(k);
+            double rx = x + 0.5 - cx, ry = y - cy, rz = z + 0.5 - cz, d = rx * rx + rz * rz;
+            if (d > 28 * 28 || g.world.get(x, y, z) != Blocks.CANVAS) continue;
+            int f = g.world.meta(x, y, z) & 3;
+            float lt = lightAt(g, x + 0.5, y + 0.5, z + 0.5);
+            // centro da face e direcao "para a direita" de quem olha o quadro
+            double fx = rx + sx[f] * -0.434, fz = rz + sz[f] * -0.434, ux = sz[f], uz = -sx[f];
+            byte[] c = e.getValue();
+            n = ensureDyn(n, 256 * quad);
+            float[] pt = pts;
+            for (int py = 0; py < 16; py++)
+                for (int px = 0; px < 16; ) {
+                    int q = px;
+                    while (q < 16 && c[py * 16 + q] == c[py * 16 + px]) q++;
+                    double b = -0.44 + px * 0.055, a = -0.44 + q * 0.055, top = 0.94 - py * 0.055, bot = top - 0.055;
+                    pt[0] = (float) (fx + ux * a); pt[1] = (float) (ry + bot); pt[2] = (float) (fz + uz * a);
+                    pt[3] = pt[0]; pt[4] = (float) (ry + top); pt[5] = pt[2];
+                    pt[6] = (float) (fx + ux * b); pt[7] = pt[4]; pt[8] = (float) (fz + uz * b);
+                    pt[9] = pt[6]; pt[10] = pt[1]; pt[11] = pt[8];
+                    int t = Tex.PAL0 + c[py * 16 + px];
+                    float u = (t % Tex.PER_ROW + 0.5f) / Tex.PER_ROW, v = (t / Tex.PER_ROW + 0.5f) / Tex.PER_ROW;
+                    n = Mesher.quadPts(dyn, n, pt, u, v, u + 0.0001f, v + 0.0001f, 1f, lt);
+                    px = q;
+                }
+        }
+        for (Container ct : g.containers.values()) {
+            if (ct.type != Blocks.AQUARIUM || ct.inv.id[0] == 0) continue;
+            double rx = ct.x + 0.5 - cx, ry = ct.y - cy, rz = ct.z + 0.5 - cz;
+            if (rx * rx + rz * rz > 24 * 24 || g.world.get(ct.x, ct.y, ct.z) != Blocks.AQUARIUM) continue;
+            float lt = glowLt(lightAt(g, ct.x + 0.5, ct.y + 0.5, ct.z + 0.5), 10);
+            n = ensureDyn(n, 6 * 4 * Mesher.FLOATS * 12);
+            for (int i = 0; i < 6 && ct.inv.id[i] != 0; i++) {
+                int id = ct.inv.id[i];
+                double a = clock * (0.5 + i * 0.13) * ((i & 1) == 0 ? 1 : -1) + i * 1.7, r = 0.16 + (i % 3) * 0.05;
+                double h = id == Items.CRAB_RAW ? 0.22 : 0.32 + i * 0.09 + Math.sin(clock * 1.1 + i) * 0.02;
+                r *= 1.25;
+                double px = Math.cos(a) * r, pz = Math.sin(a) * r * 0.8 - 0.02;
+                float yaw = (float) Math.atan2(Math.sin(a) * ((i & 1) == 0 ? 1 : -1), -Math.cos(a) * ((i & 1) == 0 ? 1 : -1));
+                int t = id == Items.SALMON_RAW ? Tex.FISH_SALMON : id == Items.PUFFERFISH ? Tex.C_YELLOW : id == Items.CRAB_RAW ? Tex.C_RED : (i & 1) == 0 ? Tex.FISH_TROP : Tex.FISH_COD;
+                float s = id == Items.PUFFERFISH ? 0.08f : 0.045f;
+                n = Mesher.box(dyn, n, rx + px, ry + h, rz + pz, yaw, -s, -0.07f, -0.12f, s, 0.07f, 0.09f, t, t, 1.1f, lt);
+                float tail = (float) Math.sin(clock * 9 + i) * 0.02f;
+                n = Mesher.box(dyn, n, rx + px, ry + h, rz + pz, yaw, -0.012f + tail, -0.06f, 0.09f, 0.012f + tail, 0.06f, 0.18f, t, t, 1f, lt);
+            }
+        }
+        return n;
+    }
+
+    /** Copia o ultimo quadro desenhado (ARGB, de cima para baixo). */
+    int[] grab(int w, int h) {
+        ByteBuffer b = ByteBuffer.allocateDirect(w * h * 4);
+        gl.readPixels(w, h, b);
+        int[] px = new int[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int k = ((h - 1 - y) * w + x) * 4;
+                px[y * w + x] = 0xFF000000 | (b.get(k) & 255) << 16 | (b.get(k + 1) & 255) << 8 | b.get(k + 2) & 255;
+            }
+        return px;
+    }
+
     private int extras40(Game g, int n, double cx, double cy, double cz) {
         int per = 6 * 4 * Mesher.FLOATS;
         for (int i = 0; i < g.mobs.size(); i++) {
@@ -2409,6 +2514,7 @@ public final class Renderer {
                         (float) Math.atan2(hx - x, hz - z), -0.03f, -0.03f, -0.13f, 0.03f, 0.03f, 0.13f, Tex.ROPE, Tex.ROPE, 1f, lt);
             }
         }
+        n = extras42(g, n, cx, cy, cz);
         MiniGames mg = g.mini;
         double[][] pts = mg.pts;
         if (!mg.on() || pts == null) return n;

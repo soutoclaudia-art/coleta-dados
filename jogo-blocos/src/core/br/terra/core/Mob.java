@@ -10,7 +10,18 @@ public final class Mob extends Entity {
             DONKEY = 34, BAT = 35, CAVE_SPIDER = 36, IMP = 37, GOLEM = 38,
             GIRAFFE = 39, ELEPHANT = 40, SHROOMLING = 41,
             RAY = 42, JELLY = 43, CRAB = 44, LAST_40 = 44,
-            COLOSSUS = 45, SERPENT = 46;
+            COLOSSUS = 45, SERPENT = 46,
+            BALLOON = 47, CAR = 48;
+    /** 4.2: passageiro dos veiculos; morador da vila do jogador (numero da casa) e tarefa do ajudante. */
+    public int rider2 = -1, settler = -1;
+    public double workX, workZ;
+    public boolean working;
+
+    /** Chefe da 4.1. */
+    public boolean bigBoss() { return type == COLOSSUS || type == SERPENT; }
+
+    /** Barco, vagonete, balao ou carrinho. */
+    public boolean vehicle() { return type == BOAT || type == MINECART || type == BALLOON || type == CAR; }
     /** 4.1: cuidados: nome, roupinha (1 laco, 2 chapeu, 3 capa), coleira (1..8), felicidade 0..100. */
     public String name = "";
     public int outfit, collar;
@@ -113,6 +124,13 @@ public final class Mob extends Entity {
                 break;
             case BOAT:
                 w = 1.3f; h = 0.6f; health = maxHealth = 6;
+                break;
+            case BALLOON:
+                w = 1.5f; h = 1.2f; health = maxHealth = 8;
+                break;
+            case CAR:
+                w = 1.2f; h = 1.0f; health = maxHealth = 10;
+                stepHeight = 1.05f;
                 break;
             case BOSS:
                 w = 1.3f; h = 3.6f; health = maxHealth = 160;
@@ -226,7 +244,7 @@ public final class Mob extends Entity {
 
     public boolean hostile() {
         return type == SHADOW || type == ARCHER || type == BOOMER || type == BOSS || type == SPIDER || type == FROST
-                || type == DROWNED || type == CAVE_SPIDER || type == IMP || type == GOLEM || type >= COLOSSUS;
+                || type == DROWNED || type == CAVE_SPIDER || type == IMP || type == GOLEM || bigBoss();
     }
 
     /** Neutro: so ataca depois de apanhar (lobo e urso polar). */
@@ -257,7 +275,7 @@ public final class Mob extends Entity {
 
     /** Nao some quando o jogador se afasta (barco, cachorro domado, morador). */
     public boolean persistent() {
-        return type == BOAT || type == MINECART || ((type == DOG || type == CAT || type == HORSE || type == LLAMA || type == DONKEY || type == CAMEL
+        return vehicle() || ((type == DOG || type == CAT || type == HORSE || type == LLAMA || type == DONKEY || type == CAMEL
                 || type == PARROT) && tamed) || type == VILLAGER || (cared() && !puppet);
     }
 

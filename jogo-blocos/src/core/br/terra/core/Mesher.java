@@ -492,6 +492,10 @@ public final class Mesher {
                     int front = (meta & 3) == 0 ? 4 : (meta & 3) == 1 ? 2 : (meta & 3) == 2 ? 5 : 3;
                     tile = f == front ? Tex.PAINT0 + (meta >> 2) % Blocks.PAINTINGS : Tex.PLANKS;
                 }
+                else if (b == Blocks.CANVAS || b == Blocks.PLAQUE) {
+                    int front = (meta & 3) == 0 ? 4 : (meta & 3) == 1 ? 2 : (meta & 3) == 2 ? 5 : 3;
+                    tile = f == front ? b == Blocks.CANVAS ? Tex.CANVAS_BLANK : Tex.PLAQUE : Tex.PLANKS;
+                }
                 else if (b == Blocks.BELL) tile = i == 0 ? Tex.LOG_SIDE : Tex.BELL;
                 else if (b == Blocks.BED) tile = f == 0 ? ((meta & 4) != 0 ? Tex.BED_HEAD : Tex.BED_TOP) : (f == 1 ? Tex.PLANKS : Tex.BED_SIDE);
                 else tile = f == 0 ? Blocks.TOP[b] : (f == 1 ? Blocks.BOTTOM[b] : Blocks.SIDE[b]);

@@ -19,7 +19,7 @@ public final class Ui {
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
             INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13, LIST = 14, SIGNKB = 15,
-            OPTS = 16, WACT = 17, COPIES = 18, SHARE = 19;
+            OPTS = 16, WACT = 17, COPIES = 18, SHARE = 19, BOOK = 20, PAINT = 21;
     /** 3.3: tamanho do placar (vida, fome, barra de itens). */
     public static final float[] HUD_SCALE = {1f, 1.25f, 1.5f};
     public static final String[] HUD_NAME = {"normal", "grande", "muito grande"};
@@ -55,6 +55,8 @@ public final class Ui {
         boolean deviceConnected(int deviceId);
         /** Vibra o controle (ou o celular, se deviceId < 0) por ms; sem suporte, nao faz nada. */
         void vibrate(int deviceId, int ms);
+        /** Guarda a foto (ARGB) na galeria do aparelho; onde nao der, nao faz nada. */
+        void savePhoto(int[] argb, int w, int h);
     }
 
     private final Platform plat;
@@ -143,6 +145,9 @@ public final class Ui {
         int remapReturn;
         int listKind, listReturn, optPage;
         String signBuf = "";
+        int craftCat, bookPage, photoSel, paintColor = 3, paintLast;
+        boolean photoFull, paintPen;
+        java.util.ArrayList<byte[]> paintUndo = new java.util.ArrayList<byte[]>();
         Controls ctl;
 
         UState() {
@@ -212,6 +217,14 @@ public final class Ui {
         u.listReturn = listReturn;
         u.optPage = optPage;
         u.signBuf = signBuf;
+        u.craftCat = craftCat;
+        u.bookPage = bookPage;
+        u.photoSel = photoSel;
+        u.photoFull = photoFull;
+        u.paintColor = paintColor;
+        u.paintLast = paintLast;
+        u.paintPen = paintPen;
+        u.paintUndo = paintUndo;
         u.ctl = ctl;
     }
 
@@ -263,6 +276,14 @@ public final class Ui {
         listReturn = u.listReturn;
         optPage = u.optPage;
         signBuf = u.signBuf;
+        craftCat = u.craftCat;
+        bookPage = u.bookPage;
+        photoSel = u.photoSel;
+        photoFull = u.photoFull;
+        paintColor = u.paintColor;
+        paintLast = u.paintLast;
+        paintPen = u.paintPen;
+        paintUndo = u.paintUndo;
         ctl = u.ctl;
     }
 
@@ -346,12 +367,12 @@ public final class Ui {
     // ---------------------------------------------------------------- toque (celular)
     public static final int T_DOWN = 0, T_MOVE = 1, T_UP = 2, T_CANCEL = 3;
     public static final int H_MENU = 1, H_QUICK = 2, H_TAB = 3, H_SLOT = 4, H_CRAFT = 5, H_PAL = 6, H_CTTOP = 7,
-            H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13, H_THROW = 14, H_SORT = 15;
+            H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13, H_THROW = 14, H_SORT = 15, H_CAT = 16, H_BOOK = 17, H_PHOTO = 18, H_PAINT = 19;
     public static final int B_JUMP = 0, B_DOWN = 1, B_FLY = 2, B_INV = 3, B_PAUSE = 4, B_USE = 5, B_BREAK = 6, B_CAM = 7, B_PICK = 8;
     private static final float LOOK_PER_PX = 0.0048f;
     /** true depois do primeiro toque na tela; qualquer botao/analogico volta ao modo controle. */
     public boolean touchMode;
-    private final float[] hz = new float[4 * 200];
+    private final float[] hz = new float[4 * 420];
     private final int[] hcode = new int[200];
     private int hn;
     private int drawW = 1280, drawH = 720;
@@ -629,6 +650,8 @@ public final class Ui {
                 else if (k.equals("volmusica")) { musicVol = Math.max(0, Math.min(4, Integer.parseInt(v))); musicOn = musicVol > 0; }
                 else if (k.equals("volsons")) { soundVol = Math.max(0, Math.min(4, Integer.parseInt(v))); soundsOn = soundVol > 0; }
                 else if (k.equals("linhas")) { int q = Integer.parseInt(v); for (int l : LINES) if (l == q) resLines = l; }
+                else if (k.equals("dividir")) sideBySide = v.equals("1");
+                else if (k.equals("festa")) partyOpt = Math.max(0, Math.min(Party.OPTION.length - 1, Integer.parseInt(v)));
                 else if (k.equals("medidor")) fpsOn = v.equals("1");
                 else if (k.equals("minimapa")) minimapOn = v.equals("1");
                 else if (k.equals("distauto")) autoDist = v.equals("1");
@@ -670,6 +693,8 @@ public final class Ui {
             w.write("volmusica=" + musicVol + "\n");
             w.write("volsons=" + soundVol + "\n");
             w.write("linhas=" + resLines + "\n");
+            w.write("dividir=" + (sideBySide ? 1 : 0) + "\n");
+            w.write("festa=" + partyOpt + "\n");
             w.write("medidor=" + (fpsOn ? 1 : 0) + "\n");
             w.write("minimapa=" + (minimapOn ? 1 : 0) + "\n");
             w.write("distauto=" + (autoDist ? 1 : 0) + "\n");
@@ -869,7 +894,8 @@ public final class Ui {
         if (game == null) return;
         if (code == K_OK) okHeld = down;
         if (photo) {
-            if (down && (code == G_B || code == G_START || code == K_BACK || code == K_MENU)) {
+            if (down && (code == G_R2 || code == G_X || code == K_OK)) photoShot = true;
+            else if (down && (code == G_B || code == G_START || code == K_BACK || code == K_MENU)) {
                 photo = false;
                 releaseAll();
             } else if (code == G_A) gA = down;
@@ -1124,11 +1150,26 @@ public final class Ui {
                     ctl.lookDX += dx / s * LOOK_PER_PX;
                     ctl.lookDY -= dy / s * LOOK_PER_PX;
                 }
+            } else if (kind == 4 && state == PAINT) {
+                int code = hitAt(x, y);
+                if (code / 1000 == H_PAINT && code % 1000 < 256 && hitAt(pSX[id], pSY[id]) / 1000 == H_PAINT) {
+                    int first = hitAt(pSX[id], pSY[id]) % 1000;
+                    if (first < 256) {
+                        if (!paintDrag) {
+                            paintDrag = true;
+                            paintSnap();
+                            dab(first);
+                        }
+                        cursor = code % 1000;
+                        dab(cursor);
+                    }
+                }
             } else if (kind == 4) touchScroll(dy, s);
             return;
         }
         // soltou / cancelou
         pKind[id] = 0;
+        paintDrag = false;
         if (kind == 1) {
             if (joyId == id) {
                 joyId = -1;
@@ -1211,6 +1252,17 @@ public final class Ui {
             case H_CTTOP: ctSection = 0; ctCursor = idx; menuKey(K_OK); break;
             case H_CTINV: ctSection = 1; ctCursor = idx; menuKey(K_OK); break;
             case H_CLOSE: menuKey(K_BACK); break;
+            case H_CAT: setCat(idx); click(); break;
+            case H_BOOK:
+                if (idx >= 90) menuKey(K_ALT);
+                else {
+                    bookPage = idx;
+                    photoFull = false;
+                    click();
+                }
+                break;
+            case H_PHOTO: photoSel = idx; menuKey(K_OK); break;
+            case H_PAINT: cursor = idx; menuKey(K_OK); break;
             case H_SORT: menuKey(K_SORT); break;
             case H_THROW: menuKey(idx == 1 ? K_THROW_ALL : K_THROW); break;
             case H_PANEL: touchTap(-1); break;
@@ -1423,6 +1475,17 @@ public final class Ui {
         }
         else if (s.startsWith("Resolução")) resLines = resLines == 540 ? 720 : resLines == 720 ? 1080 : 540;
         else if (s.startsWith("Medidor")) fpsOn = !fpsOn;
+        else if (s.startsWith("Tela dividida")) sideBySide = !sideBySide;
+        else if (s.startsWith("Festa")) {
+            partyOpt = (partyOpt + 1) % Party.OPTION.length;
+            if (game != null) game.party = Party.current(partyOpt);
+        } else if (s.startsWith("Ajuda do jogador")) {
+            if (game != null) {
+                int j = s.charAt(17) - '1';
+                game.help[j] = (game.help[j] + 1) % 3;
+                if (game.help[j] > 0) showToast(game.help[j] == 1 ? "Leva metade do dano e sente menos fome" : "Quase não leva dano e não sente fome");
+            }
+        }
         else if (s.startsWith("Visão ao correr")) Renderer.fovKick = !Renderer.fovKick;
         else return false;
         saveSettings();
@@ -1736,15 +1799,17 @@ public final class Ui {
             case PAUSE: {
                 String[] base = {"Continuar", game != null && game.parkour ? "Recomeçar percurso" : "Mochila", "Opções",
                         game != null && game.mode == Game.SURVIVAL ? "Conquistas (" + game.achCount() + "/" + Game.ACH_NAME.length + ")" : "Conquistas",
+                        "Livro da aventura",
                         "Lugares marcados",
                         game != null && game.creative ? "Ferramentas de construção" : coop() ? "" : "Modo foto",
                         "Configurar controle", "Como jogar", "Salvar e sair"};
-                if (game != null && game.creative && !coop()) base = insert(base, 6, "Modo foto");
-                if (base[5].length() == 0) base = remove(base, 5);
-                base = insert(base, 5, "Expressões");
-                if (game != null && !game.parkour) base = insert(base, 5, "Casas prontas");
+                if (game != null && game.creative && !coop()) base = insert(base, 7, "Modo foto");
+                if (base[6].length() == 0) base = remove(base, 6);
+                base = insert(base, 6, "Expressões");
+                if (game != null && !game.parkour) base = insert(base, 6, "Casas prontas");
+                else base = remove(base, 4);
                 if (!coop()) return base;
-                base = insert(base, game.parkour ? 6 : 7, "Minijogos");
+                base = insert(base, game.parkour ? 6 : 8, "Minijogos");
                 String[] c = new String[base.length + 1];
                 System.arraycopy(base, 0, c, 0, base.length - 1);
                 c[base.length - 1] = "Remover jogador 2";
@@ -1757,6 +1822,9 @@ public final class Ui {
                         "Vibração do controle: " + (rumbleOn ? "ligada" : "desligada"), "Voltar"};
                 if (optPage == 3) return new String[]{
                         "Dificuldade: " + (game == null ? "Normal" : Game.DIFF_NAMES[game.difficulty]),
+                        "Ajuda do jogador 1: " + Game.HELP_NAME[game == null ? 0 : game.help[0]],
+                        "Ajuda do jogador 2: " + Game.HELP_NAME[game == null ? 0 : game.help[1]],
+                        "Festa: " + Party.OPTION[partyOpt],
                         "Dano entre jogadores: " + (game == null || game.pvp ? "ligado" : "desligado"),
                         "Tamanho do placar: " + HUD_NAME[hudIdx],
                         "Minimapa: " + (minimapOn ? "ligado" : "desligado"),
@@ -1768,6 +1836,7 @@ public final class Ui {
                     "Distância automática: " + (autoDist ? "ligada" : "desligada"),
                     "Gráficos: " + (Renderer.fancy ? "completos" : "leves"),
                     "Resolução: " + resLines + " linhas" + (resLines == 540 ? " (mais leve)" : resLines == 1080 ? " (mais nítida, pesada)" : ""),
+                    "Tela dividida: " + (sideBySide ? "lado a lado" : "em cima e embaixo"),
                     "Medidor de fluidez: " + (fpsOn ? "ligado" : "desligado"),
                     "Sombras do sol: " + new String[]{"desligadas", "fixas", "seguem o sol (pesada)"}[Mesher.shadows],
                     "Estações do ano: " + (seasonsOn ? "ligadas" : "desligadas"), "Voltar"};
@@ -1819,6 +1888,7 @@ public final class Ui {
         if (!g.damaged && !fresh) Saves.backup(wd);
         photo = false;
         game = g;
+        g.party = Party.current(partyOpt);
         pendingP2 = twoPlayers;
         toastTime = 0;
         aim = false;
@@ -1850,9 +1920,9 @@ public final class Ui {
         if (state == HELP) {
             if (nav == K_BACK) state = helpReturn;
             else if (nav == K_OK || nav == K_RIGHT || nav == K_FF) {
-                if (helpPage == 0) helpPage = 1;
+                if (helpPage < helpPages() - 1) helpPage++;
                 else state = helpReturn;
-            } else if (nav == K_LEFT || nav == K_REW) helpPage = 0;
+            } else if (nav == K_LEFT || nav == K_REW) helpPage = Math.max(0, helpPage - 1);
             return;
         }
         if (state == CONTAINER) {
@@ -1866,6 +1936,14 @@ public final class Ui {
         }
         if (state == SIGNKB) {
             signKey(nav);
+            return;
+        }
+        if (state == BOOK) {
+            bookKey(nav);
+            return;
+        }
+        if (state == PAINT) {
+            paintKey(nav);
             return;
         }
         if (state == LIST && listKind == 2) {
@@ -1961,6 +2039,12 @@ public final class Ui {
             return;
         }
         if (state == OPTS && option37(s)) return;
+        if (s.equals("Livro da aventura")) {
+            go(BOOK);
+            toastTime = 0;
+            photoFull = false;
+            return;
+        }
         if (s.equals("Lugares marcados")) {
             openList(5, PAUSE);
             return;
@@ -1984,7 +2068,7 @@ public final class Ui {
         if (s.equals("Modo foto")) {
             go(PLAY);
             photo = true;
-            showToast(touchMode ? "Modo foto: use Voltar para sair" : gamepadMode ? "Modo foto: Bola ou Options para sair" : "Modo foto: Voltar para sair");
+            showToast(touchMode ? "Toque para fotografar  ·  Voltar sai" : gamepadMode ? "R2 ou Quadrado: fotografar  ·  Bola: sair" : "OK: fotografar  ·  Voltar: sair");
             return;
         }
         if (s.equals("1 Jogador") || s.equals("2 Jogadores")) {
@@ -2131,13 +2215,15 @@ public final class Ui {
         java.util.ArrayList<Recipes.Recipe> ok = new java.util.ArrayList<Recipes.Recipe>();
         java.util.ArrayList<Recipes.Recipe> no = new java.util.ArrayList<Recipes.Recipe>();
         int held = game.selectedItem();
-        if (Items.maxDurability(held) > 0 && game.inv.wearOf(game.selected) > 0) ok.add(REPAIR);
+        if (craftCat < 2 && Items.maxDurability(held) > 0 && game.inv.wearOf(game.selected) > 0) ok.add(REPAIR);
         for (int i = 0; i < Recipes.ALL.length; i++) {
             Recipes.Recipe r = Recipes.ALL[i];
             if (r.needsTable && !game.nearTable) continue;
+            if (craftCat > 0 && Recipes.cat(r.out) != craftCat) continue;
             (r.can(game.inv) ? ok : no).add(r);
         }
         if (!craftOnly || ok.isEmpty()) ok.addAll(no);
+        if (ok.isEmpty()) ok.add(REPAIR); // assunto sem receita aqui: nunca deixa a lista vazia
         craftCache = ok.toArray(new Recipes.Recipe[0]);
         return craftCache;
     }
@@ -2166,6 +2252,7 @@ public final class Ui {
             showToast("Mochila cheia!");
             return false;
         }
+        game.album.event(Album.CRAFT, 1);
         return true;
     }
 
@@ -2291,8 +2378,7 @@ public final class Ui {
                 if (craftCursor == 0) invOnTabs = true;
                 else craftCursor--;
             } else if (nav == K_DOWN) craftCursor = Math.min(n - 1, craftCursor + 1);
-            else if (nav == K_LEFT) craftCursor = Math.max(0, craftCursor - 6);
-            else if (nav == K_RIGHT) craftCursor = Math.min(n - 1, craftCursor + 6);
+            else if (nav == K_LEFT || nav == K_RIGHT) setCat((craftCat + (nav == K_RIGHT ? 1 : Recipes.CAT.length - 1)) % Recipes.CAT.length);
             else if (nav == K_OK || nav == K_ALT) {
                 // Triangulo cria varias vezes seguidas (ate 8)
                 Recipes.Recipe r = rs[craftCursor];
@@ -2358,6 +2444,13 @@ public final class Ui {
             releaseAll();
             signBuf = game.signText(game.signX, game.signY, game.signZ);
             go(SIGNKB);
+        } else if (u == Game.UI_PAINT) {
+            releaseAll();
+            go(PAINT);
+            cursor = 119;
+            paintLast = 119;
+            paintPen = false;
+            paintUndo.clear();
         }
     }
 
@@ -2377,7 +2470,7 @@ public final class Ui {
         } else {
             state = listReturn;
             cursor = 0;
-            point(listKind == 9 ? "Expressões" : listKind == 10 ? "Minijogos" : listKind == 11 ? "Casas" : listKind == 5 ? "Lugares" : listKind == 8 ? "Ferramentas" : "Conquistas");
+            point(listKind == 9 ? "Expressões" : listKind == 10 ? "Minijogos" : listKind == 11 ? "Casas" : listKind == 5 ? "Lugares" : listKind == 8 ? "Ferramentas de" : "Conquistas");
         }
     }
 
@@ -2406,6 +2499,8 @@ public final class Ui {
             }
             r[o.length + 1] = game.story == null ? "HISTÓRIA" : game.story.line(v);
             r[o.length + 2] = "Fechar";
+            if (v.settler >= 0 && game.village.byId(v.settler) != null)
+                r = insert(r, o.length + 2, game.village.byId(v.settler).helper ? "AJUDANTE: cuidando da roça  (parar)" : "AJUDANTE: pedir ajuda na roça");
             return r;
         }
         if (listKind == 1) {
@@ -2460,7 +2555,7 @@ public final class Ui {
         if (listKind == 0) {
             Mob v = game.tradeMob;
             String job = v == null ? "Morador" : Game.JOB_NAME[Math.max(0, Math.min(Game.JOB_NAME.length - 1, v.job))];
-            return job + " · você tem " + game.inv.total(Items.EMERALD) + " esmeraldas";
+            return (v != null && v.name.length() > 0 ? v.name + ", " : "") + job + " · você tem " + game.inv.total(Items.EMERALD) + " esmeraldas";
         }
         if (listKind == 3) return "Suporte de poções · " + game.inv.total(Items.BOTTLE_WATER) + " frascos de água";
         if (listKind == 4) return "Bigorna · nível " + game.xpLevel();
@@ -2485,6 +2580,10 @@ public final class Ui {
             if (i == 0) {
                 String err = game.completeQuest(v);
                 showToast(err == null ? "Pedido entregue! Obrigado" : err);
+                return;
+            }
+            if (i == game.offers(v).length + 2) {
+                showToast(game.village.toggleHelper(v));
                 return;
             }
             if (i > game.offers(v).length) {
@@ -2742,7 +2841,7 @@ public final class Ui {
         Mob boss = null;
         for (int i = 0; i < g.mobs.size(); i++) {
             Mob m = g.mobs.get(i);
-            if ((m.type == Mob.BOSS || m.type >= Mob.COLOSSUS) && Math.abs(m.x - g.p.x) < 64 && Math.abs(m.z - g.p.z) < 64) boss = m;
+            if ((m.type == Mob.BOSS || m.bigBoss()) && Math.abs(m.x - g.p.x) < 64 && Math.abs(m.z - g.p.z) < 64) boss = m;
         }
         // aviso de conquista (so jogando, para nao cobrir o titulo dos menus)
         if (state == PLAY && g.lastAchTime > 0 && g.lastAch.length() > 0) {
@@ -2820,7 +2919,7 @@ public final class Ui {
                         col[j * 21 + i] = ty < 0 ? 0xFF101418 : mapColor(g.world.get(wx, ty, wz));
                     }
             }
-            float cs = 6 * s, size = 21 * cs, mx = W - size - 20 * s, my = (touchMode ? 106 : 34) * s;
+            float cs = 6 * s, size = 21 * cs, mx = W - size - 20 * s, my = (W < 900 * s ? 146 : touchMode ? 106 : 34) * s; // tela estreita: embaixo dos textos
             p.rect(mx - 4 * s, my - 4 * s, size + 8 * s, size + 8 * s, 0xC0302418);
             for (int j = 0; j < 21; j++)
                 for (int i = 0; i < 21; i++) p.rect(mx + i * cs, my + j * cs, cs, cs, col[j * 21 + i]);
@@ -3002,6 +3101,7 @@ public final class Ui {
             return;
         }
         time += dt;
+        paintRepeat(dt);
         if (toastTime > 0) toastTime -= dt;
         if (state == LOADING && renderer.progress >= 1f) {
             state = PLAY;
@@ -3020,6 +3120,7 @@ public final class Ui {
             buildControls();
             if (photo) {
                 ctl.primary = ctl.useHold = false;
+                if (ctl.secondaryPresses > 0 && touchMode) photoShot = true;
                 ctl.secondaryPresses = 0;
             }
             game.update(dt, ctl);
@@ -3048,11 +3149,12 @@ public final class Ui {
         if (game != null) game.sfxN = 0;
     }
 
-    private boolean pausing(int st) { return st == PAUSE || st == OPTS || st == HELP || st == REMAP || st == QUICK; }
+    private boolean pausing(int st) { return st == PAUSE || st == OPTS || st == HELP || st == REMAP || st == QUICK || st == BOOK || st == LIST && listReturn == PAUSE; }
 
     /** Quadro com 2 jogadores: o mundo so para se alguem abrir a pausa. */
     private void coopTick(float dt) {
         time += dt;
+        paintRepeat(dt);
         boolean paused = false;
         for (int i = 0; i < 2; i++) {
             bindPlayer(i);
@@ -3148,15 +3250,15 @@ public final class Ui {
             return;
         }
         if (coop() && state != LOADING) {
-            int h2 = h / 2;
+            int h2 = sideBySide ? h : h / 2, w2 = sideBySide ? w / 2 : w;
             // mesmo campo de visao horizontal da tela cheia, em faixas largas
-            renderer.fovY = (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(35)) * (16 / 9f) / (w / (float) h2)));
+            renderer.fovY = sideBySide ? 70 : (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(35)) * (16 / 9f) / (w / (float) h2)));
             // o mundo e desenhado duas vezes: um nivel a menos de distancia para aliviar o aparelho
             int savedR = renderer.radius;
             renderer.radius = Math.max(DIST[0], savedR - 1);
             for (int i = 0; i < 2; i++) {
                 game.bind(i);
-                renderer.frame(game, 0, i == 0 ? h - h2 : 0, w, h2, false, 2);
+                renderer.frame(game, i * (w - w2), i == 0 ? h - h2 : 0, w2, h2, false, 2);
             }
             game.bind(0);
             renderer.radius = savedR;
@@ -3165,6 +3267,8 @@ public final class Ui {
             renderer.fovY = 70;
             renderer.photo = photo && state == PLAY;
             renderer.frame(game, w, h, loading());
+            if (photoShot && renderer.photo) takePhoto(w, h);
+            photoShot = false;
             renderer.photo = false;
         }
     }
@@ -3254,14 +3358,26 @@ public final class Ui {
     public void draw(Painter p) {
         hn = 0;
         if (coop() && state != LOADING) {
-            int h2 = p.height() / 2;
+            int h2 = sideBySide ? p.height() : p.height() / 2, w2 = sideBySide ? p.width() / 2 : p.width();
+            int menu = -1;
             for (int i = 0; i < 2; i++) {
                 bindPlayer(i);
-                half.set(p, 0, i * h2, p.width(), h2);
+                half.set(p, i * (p.width() - w2), i * (p.height() - h2), w2, h2);
+                if (pausing(state) && menu < 0) menu = i;
                 drawView(half);
             }
+            if (sideBySide) p.rect(w2 - 2, 0, 4, p.height(), 0xFF0A0F18);
+            else p.rect(0, h2 - 2, p.width(), 4, 0xFF0A0F18);
+            if (menu >= 0) {
+                // o jogo esta parado: o menu usa a tela inteira, com letra grande
+                bindPlayer(menu);
+                hn = 0;
+                fullMenu = true;
+                drawView(p);
+                fullMenu = false;
+                p.text("Jogador " + (menu + 1), 24 * p.height() / 720f, 40 * p.height() / 720f, 24 * p.height() / 720f, menu == 0 ? 0xFF7FD3FF : 0xFFFFB070, 0);
+            }
             bindPlayer(0);
-            p.rect(0, h2 - 2, p.width(), 4, 0xFF0A0F18);
             return;
         }
         drawW = p.width();
@@ -3270,8 +3386,18 @@ public final class Ui {
     }
 
     private void drawView(Painter p) {
-        float s = p.height() / 720f;
-        if (game != null && state != LOADING && !(photo && state == PLAY)) drawHud(p, s * HUD_SCALE[hudIdx]);
+        float s = p.height() / 720f, big = s, panel = s;
+        boolean split = p instanceof SubPainter;
+        if (split) {
+            // metade da tela: letra ~35% maior, no limite do que cabe
+            float k = sideBySide ? 1f : 1.6f;
+            big = Math.min(s * k * HUD_SCALE[hudIdx], Math.min(p.width() / 600f, p.height() / 430f));
+            panel = Math.min(p.width() / 960f, p.height() / 690f);
+            s = Math.min(s * k, p.width() / 600f);
+            if (state == LIST && listKind == 2 || state == SIGNKB) s = Math.min(p.width() / (state == LIST ? 1180f : 860f), p.height() / 720f);
+        } else big = s * HUD_SCALE[hudIdx];
+        if (game != null && !fullMenu && state != LOADING && !(photo && state == PLAY)) drawHud(p, big);
+        if (split && pausing(state)) return; // o menu aparece por cima, na tela toda
         switch (state) {
             case MAIN: drawTitle(p, s); drawMenu(p, s, null, items(), p.height() * 0.52f); drawError(p, s); break;
             case MODE: drawTitle(p, s); drawMenu(p, s, twoPlayers ? "2 jogadores: escolha o modo" : "Escolha o modo", items(), p.height() * 0.45f); break;
@@ -3289,13 +3415,15 @@ public final class Ui {
             case DEAD: p.rect(0, 0, p.width(), p.height(), 0x88600000); drawMenu(p, s, "Você morreu!", items(), p.height() * 0.4f); break;
             case HELP: drawHelp(p, s); break;
             case QUICK: drawQuick(p, s); break;
-            case INV: dim(p); drawInv(p, s); break;
+            case INV: dim(p); drawInv(p, panel); break;
+            case BOOK: dim(p); drawBook(p, s); break;
+            case PAINT: dim(p); drawPaint(p, panel); break;
             case REMAP: drawRemap(p, s); break;
-            case CONTAINER: dim(p); drawContainer(p, s); break;
+            case CONTAINER: dim(p); drawContainer(p, panel); break;
         }
         if (touchMode && state == PLAY && game != null && !photo) drawTouch(p, s);
         if (state == HELP || state == REMAP) hit(0, 0, p.width(), p.height(), H_PANEL, 0);
-        if (toastTime > 0 && toast.length() > 0 && (state == PLAY || state == INV || state == CONTAINER || state == LIST))
+        if (toastTime > 0 && toast.length() > 0 && (state == PLAY || state == INV || state == CONTAINER || state == LIST || state == BOOK || state == PAINT))
             banner(p, s, toast, state == PLAY ? p.height() * 0.22f : p.height() * 0.95f);
     }
 
@@ -3327,7 +3455,7 @@ public final class Ui {
     private void dim(Painter p) { p.rect(0, 0, p.width(), p.height(), 0x99000000); }
 
     private void banner(Painter p, float s, String t, float y) {
-        float w = p.textWidth(t, 26 * s) + 40 * s;
+        float w = Math.min(p.width(), p.textWidth(t, 26 * s) + 40 * s);
         p.rect((p.width() - w) / 2, y - 34 * s, w, 46 * s, 0xC0000000);
         p.text(t, p.width() / 2f, y, 26 * s, TEXT, 1);
     }
@@ -3578,7 +3706,7 @@ public final class Ui {
     private void partnerPointer(Painter p, float s, Game g) {
         Entity me = g.p, o = g.ps[1 - ucur].e;
         double dx = o.x - me.x, dz = o.z - me.z, d = Math.sqrt(dx * dx + dz * dz);
-        float r = 26 * s, cx = p.width() - 70 * s, cy = 100 * s;
+        float r = 26 * s, cx = p.width() - 70 * s, cy = (p.width() < 900 * s && minimapOn ? 212 : 100) * s;
         p.circle(cx, cy, r + 4 * s, 0, 0x88000000);
         p.circle(cx, cy, r, 2 * s, ucur == 0 ? 0xFFF0A040 : 0xFF40B0E0);
         if (d > 1.5) {
@@ -3712,7 +3840,18 @@ public final class Ui {
                     W / 2f, py + ph - 16 * s, 18 * s, DIM, 1);
         } else if (!game.creative) {
             Recipes.Recipe[] rs = recipes();
-            int n = rs.length, vis = 8;
+            int n = rs.length, vis = 7;
+            {
+                float cw = (pw - 40 * s - (Recipes.CAT.length - 1) * 6 * s) / Recipes.CAT.length;
+                for (int i = 0; i < Recipes.CAT.length; i++) {
+                    float x = px + 20 * s + i * (cw + 6 * s);
+                    boolean on = i == craftCat;
+                    p.rect(x, top - 8 * s, cw, 42 * s, on ? 0xFF2E7D32 : 0xFFE4E4E4);
+                    p.text(Recipes.CAT[i], x + cw / 2, top + 20 * s, 20 * s, on ? 0xFFFFFFFF : INK, 1);
+                    hit(x, top - 8 * s, cw, 42 * s, H_CAT, i);
+                }
+                top += 46 * s;
+            }
             if (craftCursor >= n) craftCursor = n - 1;
             int first = Math.max(0, Math.min(craftCursor - 3, n - vis));
             float rh = 56 * s;
@@ -3742,7 +3881,7 @@ public final class Ui {
                     + (touchMode ? "  (toque na aba Criar)" : gamepadMode ? "  (△ na aba Criar)" : ""),
                     px + 30 * s, py + ph - 46 * s, 18 * s, craftOnly ? 0xFF2E7D32 : DIM, 0);
             p.text(game.nearTable ? (touchMode ? "Toque para criar   Arraste para rolar   Verde = você tem os materiais"
-                            : "OK: criar   △: criar vários   ◀▶: pular página   Verde = você tem os materiais")
+                            : "OK: criar   △: criar vários   ◀▶: assunto   Verde = você tem os materiais")
                             : "Perto de uma bancada aparecem muito mais receitas", W / 2f, py + ph - 16 * s, 18 * s,
                     game.nearTable ? DIM : ACCENT, 1);
         } else {
@@ -3835,13 +3974,9 @@ public final class Ui {
                 : "OK: mover a pilha para o outro lado   Voltar: fechar", W / 2f, py + ph - 14 * s, 17 * s, DIM, 1);
     }
 
-    private void drawHelp(Painter p, float s) {
-        p.rect(0, 0, p.width(), p.height(), 0xF0101828);
-        float x1 = 70 * s, x2 = p.width() / 2f + 20 * s, y = 70 * s;
-        p.text("Como jogar  (" + (helpPage + 1) + "/2)", p.width() / 2f, y, 40 * s, ACCENT, 1);
-        String[] left, right;
-        if (helpPage == 0) {
-            left = new String[]{
+    private static final int HELP_ROWS = 19;
+    private static final String[] HELP_LINES;
+    private static final String[] HELP_TEXT = {
                     "CONTROLE REMOTO DA TV",
                     "Modo andar:",
                     "  ▲ / ▼  andar para frente / trás",
@@ -3856,13 +3991,12 @@ public final class Ui {
                     "  Voltar  volta a andar",
                     "Degraus de 1 bloco: o pulo é automático.",
                     "Fire TV: ◀◀ ▶▶ trocam o item, ≡ abre a mochila.",
-            };
-            right = new String[]{
+                    "",
                     "CONTROLE ESTILO PLAYSTATION",
                     "  Analógico esquerdo  andar  (L3: correr)",
                     "  Analógico direito  olhar",
                     "  X  pular  (voando: subir)",
-                    "  Bola  agachar (não cai da beirada) / descer / mergulhar",
+                    "  Bola  agachar / descer / mergulhar",
                     "  R2  quebrar / atacar (cada aperto = golpe)",
                     "  L2  usar: colocar, comer, abrir baú, porta,",
                     "      cama, arco, vara de pescar",
@@ -3879,9 +4013,7 @@ public final class Ui {
                     "2 JOGADORES",
                     "  Com o jogo aberto, aperte X no 2º controle.",
                     "  A bússola no canto aponta para o parceiro.",
-            };
-        } else {
-            left = new String[]{
+                    "",
                     "SOBREVIVÊNCIA",
                     "  Madeira > tábuas > bancada de trabalho.",
                     "  Perto da bancada: ferramentas, fornalha,",
@@ -3914,8 +4046,7 @@ public final class Ui {
                     "  Lado esquerdo: analógico para andar.",
                     "  Lado direito: arraste para olhar; toque usa,",
                     "  segure quebra. Botões Pular, Usar, Quebrar.",
-            };
-            right = new String[]{
+                    "",
                     "MAIS COISAS",
                     "  Enxada em terra/grama faz terra arada.",
                     "  Sementes (do capim) viram trigo; 3 trigos = pão.",
@@ -3937,20 +4068,417 @@ public final class Ui {
                     "  Aranhas sobem paredes; afogados vêm da água.",
                     "  Esqueleto de gelo (neve): flecha que deixa lento.",
                     "  Templo, iglu e gruta submersa têm baú.",
-            };
+                    "",
+                    "NOVIDADES DA 4.2",
+                    "  Pausa > Livro da aventura: coleções com prêmio,",
+                    "  3 desafios por dia, adesivos, vila e fotos.",
+                    "  Vila: casa fechada com porta, cama, luz e uma",
+                    "  Placa de casa traz um morador. Cada cômodo novo",
+                    "  (cozinha, sala, banheiro...) rende um presente.",
+                    "  Fale com ele e peça ajuda na roça (ponha um baú).",
+                    "  Balão: pular sobe, agachar desce. Cabem 2.",
+                    "  Carrinho: ande para dirigir, agache para sair.",
+                    "  Tela de pintura: use para desenhar. L1/R1 cor,",
+                    "  R2 riscar, triângulo encher.",
+                    "  Modo foto: R2 fotografa; veja no Livro.",
+                    "  Presente: use com o item na mão; o amigo abre.",
+                    "  Aquário: use com peixe cru. Bolo: 6 fatias.",
+                    "  Opções > Jogo: ajuda para cada jogador e festas.",
+                    "  Opções > Imagem: tela dividida lado a lado.",
+    };
+
+    static {
+        // titulo nunca fica sozinho no pe da coluna, e coluna nova nunca comeca em branco
+        java.util.ArrayList<String> l = new java.util.ArrayList<String>();
+        for (String t : HELP_TEXT) {
+            int row = l.size() % HELP_ROWS;
+            boolean head = t.length() > 0 && !t.startsWith(" ") && t.equals(t.toUpperCase());
+            if (t.length() == 0 && row == 0) continue;
+            if (head) while (l.size() % HELP_ROWS > HELP_ROWS - 4) l.add("");
+            l.add(t);
         }
-        y += 60 * s;
-        for (int i = 0; i < left.length; i++) {
-            boolean head = left[i].length() > 0 && Character.isUpperCase(left[i].charAt(0)) && left[i].equals(left[i].toUpperCase());
-            p.text(left[i], x1, y + i * 29 * s, (head ? 24 : 20) * s, head ? ACCENT : TEXT, 0);
+        HELP_LINES = l.toArray(new String[l.size()]);
+    }
+
+    private static int helpPages() { return (HELP_LINES.length + 2 * HELP_ROWS - 1) / (2 * HELP_ROWS); }
+
+    private void drawHelp(Painter p, float s) {
+        p.rect(0, 0, p.width(), p.height(), 0xF0101828);
+        float x1 = 70 * s, x2 = p.width() / 2f + 20 * s, y = 60 * s;
+        int pages = helpPages(), last = pages - 1;
+        p.text("Como jogar  (" + (helpPage + 1) + "/" + pages + ")", p.width() / 2f, y, 40 * s, ACCENT, 1);
+        y += 48 * s;
+        for (int k = 0; k < 2 * HELP_ROWS; k++) {
+            int i = helpPage * 2 * HELP_ROWS + k;
+            if (i >= HELP_LINES.length) break;
+            String t = HELP_LINES[i];
+            boolean head = t.length() > 0 && !t.startsWith(" ") && t.equals(t.toUpperCase());
+            float fs = (head ? 24 : 20) * s, room = (k < HELP_ROWS ? x2 : p.width() - 10 * s) - (k < HELP_ROWS ? x1 : x2) - 16 * s, tw = p.textWidth(t, fs);
+            if (tw > room) fs *= room / tw;
+            p.text(t, k < HELP_ROWS ? x1 : x2, y + (k % HELP_ROWS) * 30 * s, fs, head ? ACCENT : TEXT, 0);
         }
-        for (int i = 0; i < right.length; i++) {
-            boolean head = right[i].length() > 0 && right[i].equals(right[i].toUpperCase()) && !right[i].startsWith(" ");
-            p.text(right[i], x2, y + i * 29 * s, (head ? 24 : 20) * s, head ? ACCENT : TEXT, 0);
+        p.text(touchMode ? (helpPage < last ? "Toque para a próxima página" : "Toque para fechar")
+                        : (helpPage < last ? "OK / ▶: próxima página" : "OK: fechar") + (helpPage > 0 ? "    ◀: anterior" : "") + "    Voltar: fechar",
+                p.width() / 2f, p.height() - 24 * s, 20 * s, DIM, 1);
+    }
+
+    // ================================================================ 4.2: tela dividida, livro, pintura e fotos
+    /** 2 jogadores: true = lado a lado. */
+    public boolean sideBySide;
+    public int partyOpt;
+    private boolean fullMenu, photoShot, paintDrag;
+    private Photos photos;
+    private int craftCat, bookPage, photoSel, paintColor = 3, paintLast;
+    private boolean photoFull, paintPen;
+    private java.util.ArrayList<byte[]> paintUndo = new java.util.ArrayList<byte[]>();
+    private float paintHold;
+
+    private void setCat(int c) {
+        craftCat = c;
+        craftCache = null;
+        craftCursor = 0;
+        invOnTabs = false;
+    }
+
+    public Photos photos() {
+        if (photos == null) photos = new Photos(plat.dataDir());
+        return photos;
+    }
+
+    private void takePhoto(int w, int h) {
+        int[] px = renderer.grab(w, h);
+        boolean ok = photos().add(px, w, h);
+        showToast(ok ? "Foto guardada no Livro (" + photos().ids.size() + "/" + Photos.MAX + ")" : "Álbum cheio: apague fotos no Livro");
+        if (!ok) return;
+        if (audio != null) audio.play(Audio.CLICK);
+        if (game != null) game.album.event(Album.PHOTO, 1);
+        plat.savePhoto(px, w, h);
+    }
+
+    // ---- livro
+    private void bookKey(int nav) {
+        if (bookPage == Album.PHOTOS && photoFull) {
+            int n = photos().ids.size();
+            if (nav == K_BACK || nav == K_OK) photoFull = false;
+            else if (n > 0 && (nav == K_LEFT || nav == K_RIGHT)) photoSel = (photoSel + (nav == K_RIGHT ? 1 : n - 1)) % n;
+            else if (nav == K_ALT) {
+                photos().remove(photoSel);
+                photoSel = Math.max(0, Math.min(photoSel, photos().ids.size() - 1));
+                photoFull = !photos().ids.isEmpty();
+                showToast("Foto apagada");
+            }
+            return;
         }
-        p.text(touchMode ? (helpPage == 0 ? "Toque para a próxima página" : "Toque para fechar")
-                        : helpPage == 0 ? "OK / ▶: próxima página    Voltar: fechar" : "◀: página anterior    OK / Voltar: fechar",
-                p.width() / 2f, p.height() - 30 * s, 20 * s, DIM, 1);
+        if (nav == K_BACK || nav == K_MENU) {
+            go(PAUSE);
+            point("Livro");
+            return;
+        }
+        if (bookPage == Album.PHOTOS && !photos().ids.isEmpty()) {
+            int n = photos().ids.size();
+            if (nav == K_OK) { photoFull = true; return; }
+            if (nav == K_UP || nav == K_DOWN) {
+                photoSel = Math.max(0, Math.min(n - 1, photoSel + (nav == K_DOWN ? 3 : -3)));
+                return;
+            }
+            if (nav == K_RIGHT && photoSel < n - 1) { photoSel++; return; }
+            if (nav == K_LEFT && photoSel > 0) { photoSel--; return; }
+        }
+        int n = Album.PAGE.length;
+        if (nav == K_RIGHT || nav == K_FF || nav == K_OK) bookPage = (bookPage + 1) % n;
+        else if (nav == K_LEFT || nav == K_REW) bookPage = (bookPage + n - 1) % n;
+        photoSel = 0;
+    }
+
+    public void bookTest(int page) { bookPage = page; photoFull = false; }
+
+    private void bar(Painter p, float x, float y, float w, float h, float k) {
+        p.rect(x, y, w, h, 0xFFD8CDB4);
+        p.rect(x, y, w * Math.max(0, Math.min(1, k)), h, k >= 1 ? 0xFF2E9E44 : 0xFFE09A2C);
+    }
+
+    private void drawBook(Painter p, float s) {
+        final int INK = 0xFF3A2A18, SOFT = 0xFF7A6850;
+        Album a = game.album;
+        float W = p.width(), H = p.height(), pw = 1120 * s, ph = 650 * s, x = (W - pw) / 2, y = (H - ph) / 2;
+        p.rect(x - 8 * s, y - 8 * s, pw + 16 * s, ph + 16 * s, 0xFF6A4626);
+        p.rect(x, y, pw, ph, 0xFFF6EEDC);
+        int n = Album.PAGE.length;
+        float tw = (pw - 24 * s) / n;
+        for (int i = 0; i < n; i++) {
+            boolean on = i == bookPage;
+            p.rect(x + 12 * s + i * tw, y + 12 * s, tw - 6 * s, 44 * s, on ? ACCENT : 0xFFE2D4B6);
+            p.text(Album.PAGE[i], x + 12 * s + i * tw + (tw - 6 * s) / 2, y + 41 * s, 21 * s, INK, 1);
+            hit(x + 12 * s + i * tw, y + 12 * s, tw - 6 * s, 44 * s, H_BOOK, i);
+        }
+        float top = y + 100 * s, cx = x + pw / 2;
+        String foot = touchMode ? "Toque numa aba  ·  Voltar fecha" : gamepadMode ? "L1 / R1: virar página   Bola: fechar" : "◀ ▶: virar página   Voltar: fechar";
+        if (bookPage == Album.TODAY) {
+            p.text("Desafios de hoje  ·  dia " + game.day(), cx, top, 30 * s, INK, 1);
+            for (int i = 0; i < 3; i++) {
+                float ry = top + 34 * s + i * 108 * s;
+                int t = a.today[i], need = Album.need(t);
+                boolean ok = t >= 0 && a.done[i] >= need;
+                p.rect(x + 60 * s, ry, pw - 120 * s, 94 * s, ok ? 0xFFDDF0D2 : 0xFFFFFFFF);
+                p.text(t < 0 ? "Volte ao jogo por um instante para sortear" : (ok ? "✓ " : "") + Album.taskText(t), x + 84 * s, ry + 42 * s, 27 * s, INK, 0);
+                p.text(Math.min(a.done[i], need) + " / " + need, x + pw - 84 * s, ry + 42 * s, 27 * s, ok ? 0xFF2E7D32 : INK, 2);
+                bar(p, x + 84 * s, ry + 62 * s, pw - 168 * s, 14 * s, a.done[i] / (float) need);
+            }
+            p.text("Cada desafio dá um adesivo" + (game.creative ? "" : ", 2 esmeraldas e experiência") + ". Amanhã tem outros!", cx, top + 390 * s, 22 * s, SOFT, 1);
+            for (int k = 1; k <= 5; k++) {
+                float bx = x + 60 * s + (k - 1) * 204 * s;
+                p.text(Album.PAGE[k], bx + 90 * s, top + 440 * s, 20 * s, INK, 1);
+                bar(p, bx, top + 452 * s, 180 * s, 12 * s, a.count(k) / (float) Album.size(k));
+                p.text(a.count(k) + "/" + Album.size(k), bx + 90 * s, top + 486 * s, 18 * s, SOFT, 1);
+            }
+        } else if (bookPage <= Album.STICKERS) {
+            int size = Album.size(bookPage), got = a.count(bookPage);
+            p.text(Album.PAGE[bookPage] + ": " + got + " de " + size, x + 50 * s, top, 28 * s, INK, 0);
+            p.text(got == size ? "Página completa! ✓" : "Prêmio: " + Album.prize(bookPage), x + pw - 50 * s, top, 22 * s, got == size ? 0xFF2E7D32 : SOFT, 2);
+            int cols = size <= 8 ? 4 : size <= 18 ? 6 : 7, rows = (size + cols - 1) / cols;
+            float cw = (pw - 80 * s) / cols, ch = Math.min(200 * s, 470 * s / rows), ic = Math.min(cw * 0.62f, ch - 38 * s);
+            for (int i = 0; i < size; i++) {
+                float qx = x + 40 * s + (i % cols) * cw, qy = top + 24 * s + (i / cols) * ch;
+                boolean has = a.has(bookPage, i);
+                p.rect(qx + 4 * s, qy + 3 * s, cw - 8 * s, ch - 6 * s, has ? 0xFFFFFFFF : 0xFFE6DAC0);
+                if (has) p.tile(Album.icon(bookPage, i), qx + (cw - ic) / 2, qy + 8 * s, ic);
+                else p.text("?", qx + cw / 2, qy + ic * 0.8f, ic * 0.75f, 0xFFBBA985, 1);
+                float fs = 18 * s, w = p.textWidth(Album.name(bookPage, i), fs);
+                if (w > cw - 14 * s) fs *= (cw - 14 * s) / w;
+                p.text(Album.name(bookPage, i), qx + cw / 2, qy + ch - 11 * s, fs, has ? INK : 0xFFA08C66, 1);
+            }
+            if (bookPage == Album.STICKERS) foot = "Adesivos vêm dos desafios do dia  ·  " + foot;
+            else if (bookPage == Album.ANIMALS || bookPage == Album.SEA) foot = "Chegue perto e olhe para o bicho  ·  " + foot;
+        } else if (bookPage == Album.TOWN) {
+            Village v = game.village;
+            int res = v.residents(), next = v.nextNeed();
+            p.text(v.levelName() + "  ·  " + res + (res == 1 ? " morador" : " moradores"), x + 50 * s, top, 28 * s, INK, 0);
+            p.text(next == 0 ? "Nível máximo! ✓" : "Próximo nível: " + next + (next == 1 ? " morador" : " moradores"), x + pw - 50 * s, top, 22 * s, SOFT, 2);
+            float lw = pw * 0.5f;
+            if (v.homes.isEmpty()) {
+                String[] t = {"Sua vila ainda não tem casas.", "", "1. Construa uma casa com telhado", "2. Ponha porta, cama e luz", "3. Prenda a Placa de casa na parede", "    do lado de dentro", "4. Espere: um morador vem morar!", "", "Placa: 4 tábuas + 1 graveto na bancada"};
+                for (int i = 0; i < t.length; i++) p.text(t[i], x + 50 * s, top + 50 * s + i * 36 * s, 23 * s, INK, 0);
+            }
+            for (int i = 0; i < v.homes.size() && i < 9; i++) {
+                Village.Home h = v.homes.get(i);
+                float ry = top + 26 * s + i * 52 * s;
+                p.text(h.lives ? h.name + ", " + Game.JOB_NAME[h.job] + (h.helper ? " (ajudante)" : "") : "Casa vazia", x + 50 * s, ry + 20 * s, 21 * s, INK, 0);
+                String d = h.ok ? Village.roomList(h.rooms) : h.lack.length() > 0 ? h.lack : "chegue perto para conferir";
+                float fs = 16 * s, w = p.textWidth(d, fs);
+                if (w > lw - 60 * s) fs *= (lw - 60 * s) / w;
+                p.text(d, x + 50 * s, ry + 41 * s, fs, h.ok ? 0xFF2E7D32 : 0xFFC05020, 0);
+            }
+            if (v.homes.size() > 9) p.text("e mais " + (v.homes.size() - 9) + " casas", x + 50 * s, top + 510 * s, 18 * s, SOFT, 0);
+            float rx = x + lw + 30 * s;
+            p.rect(rx - 16 * s, top + 16 * s, lw - 50 * s, 490 * s, 0xFFFFFFFF);
+            p.text("Cômodos que rendem presente", rx, top + 48 * s, 22 * s, INK, 0);
+            for (int i = 0; i < Village.ROOM.length; i++) {
+                float ry = top + 84 * s + i * 53 * s, fs = 17 * s, w = p.textWidth(Village.ROOM_HINT[i], fs);
+                if (w > lw - 80 * s) fs *= (lw - 80 * s) / w;
+                p.text(Village.ROOM[i], rx, ry, 20 * s, 0xFF2E7D32, 0);
+                p.text(Village.ROOM_HINT[i], rx, ry + 21 * s, fs, SOFT, 0);
+            }
+        } else {
+            Photos f = photos();
+            int c = f.ids.size();
+            photoSel = Math.max(0, Math.min(photoSel, c - 1));
+            if (c == 0) {
+                p.text("Nenhuma foto ainda", cx, top + 160 * s, 32 * s, INK, 1);
+                p.text("Com 1 jogador: Pausa > Modo foto. " + (gamepadMode ? "Aperte R2 para fotografar" : touchMode ? "Toque na tela para fotografar" : "OK fotografa"), cx, top + 210 * s, 23 * s, SOFT, 1);
+            } else if (photoFull) {
+                int[] px = f.get(photoSel);
+                float iw = 850 * s, ih = iw * 9 / 16;
+                p.rect(cx - iw / 2 - 10 * s, top - 26 * s, iw + 20 * s, ih + 20 * s, 0xFFFFFFFF);
+                if (px != null) p.image(px, Photos.W, Photos.H, cx - iw / 2, top - 16 * s, iw, ih);
+                hit(cx - iw / 2, top, iw, ih, H_PHOTO, photoSel);
+                if (touchMode) {
+                    p.rect(x + pw - 130 * s, top - 20 * s, 116 * s, 44 * s, 0xFF8A2A2A);
+                    p.text("Apagar", x + pw - 72 * s, top + 10 * s, 20 * s, TEXT, 1);
+                    hit(x + pw - 130 * s, top - 20 * s, 116 * s, 44 * s, H_BOOK, 90);
+                }
+                foot = (photoSel + 1) + " de " + c + (touchMode ? "  ·  toque na foto para voltar" : gamepadMode ? "   ◀ ▶: outra   Triângulo: apagar   Bola: voltar" : "   ◀ ▶: outra   Voltar: voltar");
+            } else {
+                int first = photoSel / 6 * 6;
+                float iw = 330 * s, ih = iw * 9 / 16;
+                p.text("Fotos: " + c + " de " + Photos.MAX, x + 50 * s, top, 26 * s, INK, 0);
+                for (int i = first; i < Math.min(c, first + 6); i++) {
+                    float qx = x + 40 * s + ((i - first) % 3) * (iw + 24 * s), qy = top + 26 * s + (i - first) / 3 * (ih + 34 * s);
+                    p.rect(qx - 7 * s, qy - 7 * s, iw + 14 * s, ih + 14 * s, i == photoSel ? ACCENT : 0xFFFFFFFF);
+                    int[] px = f.get(i);
+                    if (px != null) p.image(px, Photos.W, Photos.H, qx, qy, iw, ih);
+                    hit(qx, qy, iw, ih, H_PHOTO, i);
+                }
+                foot = (touchMode ? "Toque numa foto para ampliar  ·  " : "OK: ampliar  ·  ") + foot;
+            }
+        }
+        p.text(foot, cx, y + ph - 18 * s, 19 * s, SOFT, 1);
+        if (touchMode) {
+            p.rect(x + pw - 56 * s, y + ph - 52 * s, 44 * s, 40 * s, 0xFF8A2A2A);
+            p.text("✕", x + pw - 34 * s, y + ph - 23 * s, 24 * s, TEXT, 1);
+            hit(x + pw - 56 * s, y + ph - 52 * s, 44 * s, 40 * s, H_CLOSE, 0);
+        }
+    }
+
+    // ---- pintura
+    private static final String[] PAINT_BTN = {"Pincel", "Encher", "Desfazer", "Limpar", "Pronto"};
+
+    private void paintSnap() {
+        paintUndo.add(game.canvasOpen().clone());
+        if (paintUndo.size() > 30) paintUndo.remove(0);
+    }
+
+    private void dab(int i) { game.canvasOpen()[i] = (byte) paintColor; }
+
+    private void fillFrom(int at) {
+        byte[] c = game.canvasOpen();
+        int old = c[at];
+        if (old == paintColor) return;
+        paintSnap();
+        int[] q = new int[256];
+        int n = 0;
+        q[n++] = at;
+        c[at] = (byte) paintColor;
+        for (int i = 0; i < n; i++) {
+            int x = q[i] % 16, y = q[i] / 16;
+            for (int k = 0; k < 4; k++) {
+                int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), ny = y + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                if (nx < 0 || ny < 0 || nx > 15 || ny > 15 || c[ny * 16 + nx] != old) continue;
+                c[ny * 16 + nx] = (byte) paintColor;
+                q[n++] = ny * 16 + nx;
+            }
+        }
+    }
+
+    private void paintDone() {
+        boolean any = false;
+        for (byte b : game.canvasOpen()) if (b != 0) any = true;
+        if (any) game.album.event(Album.PAINT, 1);
+        paintUndo.clear();
+        game.closeUi();
+        go(PLAY);
+    }
+
+    /** Analogico segurado: o pincel continua andando. */
+    private void paintRepeat(float dt) {
+        for (int i = 0; i < (coop() ? 2 : 1); i++) {
+            if (coop()) bindPlayer(i);
+            if (state != PAINT || navX == 0 && navY == 0) {
+                if (i == 0) paintHold = 0;
+                continue;
+            }
+            paintHold += dt;
+            if (paintHold < 0.32f) continue;
+            paintHold -= 0.07f;
+            if (navX != 0) menuKey(navX > 0 ? K_RIGHT : K_LEFT);
+            if (navY != 0) menuKey(navY > 0 ? K_DOWN : K_UP);
+        }
+        if (coop()) bindPlayer(0);
+    }
+
+    private void paintKey(int nav) {
+        if (nav == K_BACK || nav == K_MENU) {
+            paintDone();
+            return;
+        }
+        if (nav == K_REW || nav == K_FF) {
+            paintColor = (paintColor + (nav == K_FF ? 1 : 15)) % 16;
+            return;
+        }
+        if (nav == K_ALT) {
+            fillFrom(cursor < 256 ? cursor : paintLast);
+            return;
+        }
+        if (nav == K_THROW || nav == K_THROW_ALL) {
+            if (time - lastThrowAt < 0.2f) return;
+            lastThrowAt = time;
+            togglePen();
+            return;
+        }
+        if (cursor < 256) {
+            int x = cursor % 16, y = cursor / 16;
+            if (nav == K_OK) {
+                paintSnap();
+                dab(cursor);
+            } else if (nav == K_DOWN && y == 15) {
+                paintLast = cursor;
+                cursor = 256 + x;
+                return;
+            } else {
+                x = Math.max(0, Math.min(15, x + (nav == K_RIGHT ? 1 : nav == K_LEFT ? -1 : 0)));
+                y = Math.max(0, y + (nav == K_DOWN ? 1 : nav == K_UP ? -1 : 0));
+                cursor = y * 16 + x;
+                if (paintPen) dab(cursor);
+            }
+            paintLast = cursor;
+        } else if (cursor < 272) {
+            int c = cursor - 256;
+            if (nav == K_OK) {
+                paintColor = c;
+                cursor = paintLast;
+            } else if (nav == K_UP) cursor = 240 + c;
+            else if (nav == K_DOWN) cursor = 272 + Math.min(4, c * 5 / 16);
+            else cursor = 256 + (c + (nav == K_RIGHT ? 1 : 15)) % 16;
+        } else {
+            int b = cursor - 272;
+            if (nav == K_UP) cursor = 256 + b * 3 + 1;
+            else if (nav == K_LEFT || nav == K_RIGHT) cursor = 272 + (b + (nav == K_RIGHT ? 1 : 4)) % 5;
+            else if (nav == K_OK) {
+                if (b == 0) {
+                    togglePen();
+                    cursor = paintLast;
+                } else if (b == 1) fillFrom(paintLast);
+                else if (b == 2) {
+                    if (!paintUndo.isEmpty()) System.arraycopy(paintUndo.remove(paintUndo.size() - 1), 0, game.canvasOpen(), 0, 256);
+                } else if (b == 3) {
+                    paintSnap();
+                    java.util.Arrays.fill(game.canvasOpen(), (byte) 0);
+                } else paintDone();
+            }
+        }
+    }
+
+    private void togglePen() {
+        paintPen = !paintPen;
+        if (paintPen) {
+            paintSnap();
+            dab(cursor < 256 ? cursor : paintLast);
+        }
+    }
+
+    private void drawPaint(Painter p, float s) {
+        float W = p.width(), H = p.height(), cell = 30 * s, gs = 16 * cell, x = (W - gs) / 2, y = (H - 660 * s) / 2 + 34 * s;
+        p.text("Pintura", W / 2, y - 10 * s, 28 * s, TEXT, 1);
+        p.rect(x - 14 * s, y, gs + 28 * s, gs + 28 * s, 0xFF8A5A30);
+        y += 14 * s;
+        byte[] c = game.canvasOpen();
+        for (int i = 0; i < 256; i++) {
+            float qx = x + (i % 16) * cell, qy = y + (i / 16) * cell;
+            p.rect(qx, qy, cell + 1, cell + 1, 0xFF000000 | Tex.PALETTE[c[i]]);
+            hit(qx, qy, cell, cell, H_PAINT, i);
+        }
+        if (cursor < 256) {
+            float qx = x + (cursor % 16) * cell, qy = y + (cursor / 16) * cell;
+            p.rectStroke(qx - 2 * s, qy - 2 * s, cell + 4 * s, cell + 4 * s, 5 * s, 0xFF000000);
+            p.rectStroke(qx - 1 * s, qy - 1 * s, cell + 2 * s, cell + 2 * s, 2.5f * s, paintPen ? 0xFFFF5050 : 0xFFFFFFFF);
+        }
+        y += gs + 26 * s;
+        for (int i = 0; i < 16; i++) {
+            float qx = x + i * cell;
+            p.rect(qx + 1, y, cell - 2, cell, 0xFF000000 | Tex.PALETTE[i]);
+            if (i == paintColor) p.rectStroke(qx, y - 3 * s, cell, cell + 6 * s, 4 * s, ACCENT);
+            if (cursor == 256 + i) p.rectStroke(qx, y, cell, cell, 3 * s, 0xFFFFFFFF);
+            hit(qx, y, cell, cell, H_PAINT, 256 + i);
+        }
+        y += cell + 12 * s;
+        float bw = 118 * s, bx = (W - 5 * bw - 4 * 8 * s) / 2;
+        for (int i = 0; i < 5; i++) {
+            boolean f = cursor == 272 + i;
+            p.rect(bx + i * (bw + 8 * s), y, bw, 40 * s, f ? ACCENT : i == 0 && paintPen ? 0xFFB03030 : PANEL);
+            p.text(i == 0 && paintPen ? "Riscando" : PAINT_BTN[i], bx + i * (bw + 8 * s) + bw / 2, y + 27 * s, 20 * s, f ? 0xFF1A1A1A : TEXT, 1);
+            hit(bx + i * (bw + 8 * s), y, bw, 40 * s, H_PAINT, 272 + i);
+        }
+        p.text(touchMode ? "Arraste o dedo para pintar" : gamepadMode ? "X: pintar   R2: riscar   L1/R1: cor   Triângulo: encher   Bola: pronto" : "OK: pintar   ▼: cores e botões   Voltar: pronto",
+                W / 2, y + 62 * s, 18 * s, DIM, 1);
     }
 
     private void drawRemap(Painter p, float s) {

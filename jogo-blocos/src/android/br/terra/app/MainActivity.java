@@ -68,6 +68,35 @@ public final class MainActivity extends Activity {
 
             public boolean deviceConnected(int id) { return InputDevice.getDevice(id) != null; }
 
+            public void savePhoto(final int[] argb, final int w, final int h) {
+                // Android 10+: vai para a galeria sem pedir permissao; antes disso fica so no Livro
+                if (android.os.Build.VERSION.SDK_INT < 29) return;
+                new Thread("foto") {
+                    public void run() {
+                        try {
+                            android.content.ContentValues v = new android.content.ContentValues();
+                            v.put("_display_name", "terra-de-blocos-" + System.currentTimeMillis() + ".jpg");
+                            v.put("mime_type", "image/jpeg");
+                            v.put("relative_path", "Pictures/Terra de Blocos");
+                            android.net.Uri u = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                            if (u == null) return;
+                            java.io.OutputStream out = getContentResolver().openOutputStream(u);
+                            if (out == null) return;
+                            try {
+                                android.graphics.Bitmap.createBitmap(argb, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                                        .compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out);
+                            } finally {
+                                out.close();
+                            }
+                        } catch (Exception e) {
+                            // sem galeria (TV): a foto continua no Livro
+                        } catch (OutOfMemoryError e) {
+                            // idem
+                        }
+                    }
+                }.start();
+            }
+
             public void vibrate(int id, int ms) {
                 try {
                     android.os.Vibrator v;

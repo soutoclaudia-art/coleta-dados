@@ -14,4 +14,7 @@ public interface Painter {
     void tileRect(int tile, float x, float y, float w, float h);
     /** Circulo cheio (stroke <= 0) ou so o contorno. */
     void circle(float cx, float cy, float r, float stroke, int argb);
+
+    /** Imagem ARGB inteira (w x h) esticada no retangulo; o mesmo vetor pode ser guardado em cache. */
+    void image(int[] argb, int w, int h, float x, float y, float dw, float dh);
 }

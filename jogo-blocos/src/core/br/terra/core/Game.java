@@ -17,7 +17,7 @@ public final class Game {
     public static final float DAY_LENGTH = 600f; // segundos por ciclo dia+noite
     public static final float EYE = 1.62f;
     public static final int CREATIVE = 0, SURVIVAL = 1, PARKOUR = 2;
-    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3, UI_TRADE = 4, UI_ENCHANT = 5, UI_SIGN = 6, UI_BREW = 7, UI_ANVIL = 8, UI_CARE = 9;
+    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3, UI_TRADE = 4, UI_ENCHANT = 5, UI_SIGN = 6, UI_BREW = 7, UI_ANVIL = 8, UI_CARE = 9, UI_PAINT = 10;
 
     /** Morador com quem o jogador esta negociando. */
     public Mob tradeMob;
@@ -474,6 +474,9 @@ public final class Game {
             }
         }
         if (story == null) story = new Story(this, dir);
+        album = new Album(this, parkour ? null : dir);
+        village = new Village(this, parkour ? null : dir);
+        loadCanvases();
         loadClip();
         if (parkour) {
             cpTotal = world.gen.parkour.checkpoints.size();
@@ -591,6 +594,16 @@ public final class Game {
 
     public int armor() { return inv.armorPoints(); }
 
+    static int keyX(long k) {
+        int x = (int) (k >> 32);
+        return (x & 0x2000000) != 0 ? x | ~0x3FFFFFF : x;
+    }
+
+    static int keyZ(long k) {
+        int z = (int) (k >> 6 & 0x3FFFFFF);
+        return (z & 0x2000000) != 0 ? z | ~0x3FFFFFF : z;
+    }
+
     public static long key(int x, int y, int z) {
         return ((long) (x & 0x3FFFFFF) << 32) | ((long) (z & 0x3FFFFFF) << 6) | (y & 63);
     }
@@ -655,8 +668,13 @@ public final class Game {
             bind(i);
             if (story != null) story.tick(i == 0 ? dt : 0.5f);
             adv.tick(dt);
+            if (!parkour) album.tick(dt, i == 0);
         }
         bind(0);
+        if (!parkour) {
+            village.tick(dt);
+            Party.tick(this, dt);
+        }
 
         saveTimer += dt;
         if (saveTimer > 120) {
@@ -1043,7 +1061,7 @@ public final class Game {
         double best = hasHit ? hit.dist : mreach;
         for (int i = 0; i < mobs.size(); i++) {
             Mob m = mobs.get(i);
-            if (m.rider == cur) continue;
+            if (m.rider == cur || m.rider2 == cur) continue;
             double t = m.rayHit(ox, oy, oz, dx, dy, dz, mreach);
             if (t >= 0 && t < best) {
                 best = t;
@@ -1055,7 +1073,8 @@ public final class Game {
         if (pvp && !mini.on() && players == 2 && !creative && !parkour) {
             int o = 1 - cur;
             Entity oe = ps[o].e;
-            if (oe != null && !ps[o].dead && !ps[o].sleeping) {
+            // um dentro do outro (sairam juntos do balao): nao atrapalha a mira
+            if (oe != null && !ps[o].dead && !ps[o].sleeping && Math.hypot(oe.x - p.x, oe.z - p.z) > 0.5) {
                 double t = oe.rayHit(ox, oy, oz, dx, dy, dz, Math.min(reach, 4));
                 if (t >= 0 && t < best) {
                     targetMob = null;
@@ -1321,6 +1340,7 @@ public final class Game {
     private int fortune;
 
     private void blockDrops(int b, int meta, int x, int y, int z) {
+        if (b == Blocks.CAKE && (meta & 7) > 0) return; // bolo ja cortado
         double cx = x + 0.5, cy = y + 0.3, cz = z + 0.5;
         if (b == Blocks.WHEAT) {
             if ((meta & 7) >= 7) {
@@ -1371,6 +1391,8 @@ public final class Game {
         }
         if (b == Blocks.SAPLING || Blocks.isCrop(b)) crops.remove(key(x, y, z));
         if (b == Blocks.SIGN) signs.remove(key(x, y, z));
+        if (b == Blocks.CANVAS) canvases.remove(key(x, y, z));
+        if (b == Blocks.PLAQUE) village.removed(x, y, z);
         // cama: remove a outra metade
         if (b == Blocks.BED || b == Blocks.TUB) {
             int bf = meta & 3, sgn = (meta & 4) != 0 ? -1 : 1;
@@ -1666,7 +1688,7 @@ public final class Game {
         }
         switch (Blocks.SHAPE[b]) {
             case Blocks.S_STAIRS: case Blocks.S_BED: case Blocks.S_DOOR: case Blocks.S_LADDER: case Blocks.S_FRAME:
-            case Blocks.S_STAND: case Blocks.S_CHAIR: case Blocks.S_TRAP: case Blocks.S_FURN: return b == Blocks.SHADE ? m : (m & ~3) | ((m + 1) & 3);
+            case Blocks.S_STAND: case Blocks.S_CHAIR: case Blocks.S_TRAP: case Blocks.S_FURN: return b == Blocks.SHADE || b == Blocks.CAKE ? m : (m & ~3) | ((m + 1) & 3);
             case Blocks.S_GATE: case Blocks.S_ANVIL: case Blocks.S_SIGN: return m ^ 1;
             case Blocks.S_RAIL: return m; // refeito pelos vizinhos ao colar
             case Blocks.S_FENCE: case Blocks.S_WALL: return ((m << 1) | (m >> 3)) & 15;
@@ -1783,7 +1805,7 @@ public final class Game {
             world.set(wx, wy, wz, b, clipM[i]);
             if (Blocks.isMech(b)) mechs.add(k);
             if (Blocks.isCrop(b) || b == Blocks.SAPLING) crops.add(k);
-            if (Blocks.oven(b) || (Blocks.chestLike(b) && (b != Blocks.FRIDGE || (clipM[i] & 8) == 0)) || b == Blocks.ITEM_FRAME || b == Blocks.ARMOR_STAND)
+            if (Blocks.oven(b) || (Blocks.chestLike(b) && (b != Blocks.FRIDGE || (clipM[i] & 8) == 0)) || b == Blocks.ITEM_FRAME || b == Blocks.ARMOR_STAND || b == Blocks.AQUARIUM || b == Blocks.GIFT)
                 containers.put(k, new Container(b, wx, wy, wz));
             filled++;
         }
@@ -1813,6 +1835,14 @@ public final class Game {
     public final MiniGames mini = new MiniGames(this);
     public final Adventure adv = new Adventure(this);
     public Story story;
+    /** 4.2: livro da aventura, vila do jogador, festa de hoje e quadros pintados (16x16 cores). */
+    public Album album;
+    public Village village;
+    public int party;
+    public final HashMap<Long, byte[]> canvases = new HashMap<Long, byte[]>();
+    /** Ajuda individual: 0 igual ao mundo, 1 um pouco, 2 bastante. */
+    public final int[] help = new int[2];
+    public static final String[] HELP_NAME = {"nenhuma", "um pouco", "bastante"};
     /** Disco tocando (0 = nenhum) e volume pela distancia. */
     public int discNow;
     public float discVol;
@@ -1978,7 +2008,7 @@ public final class Game {
 
     /** Laco: 0/1 = preso ao jogador, 2 = amarrado num poste em (leashX, leashY, leashZ). */
     private boolean lasso(Mob m) {
-        if (m.hostile() || m.type == Mob.VILLAGER || m.type == Mob.BOAT || m.type == Mob.MINECART || m.mini) {
+        if (m.hostile() || m.type == Mob.VILLAGER || m.vehicle() || m.mini) {
             say("O laço só serve para animais");
             return true;
         }
@@ -2175,6 +2205,11 @@ public final class Game {
         if (Items.toolType(held) == Blocks.TOOL_SWORD) fortune = 0;
         removeBlock(hit.x, hit.y, hit.z, harvest);
         fortune = 0;
+        if (survival && !creative) {
+            if (Blocks.isCrop(b) && (hit.meta & 7) >= 7 || b == Blocks.MELON || b == Blocks.PUMPKIN) album.event(Album.HARVEST, 1);
+            if (harvest && Blocks.NAME[b].startsWith("Minério")) album.event(Album.ORE, 1);
+            if (Blocks.NAME[b].startsWith("Tronco")) album.event(Album.LOG, 1);
+        }
         if (harvest) {
             if (b == Blocks.COAL_ORE) addXp(1);
             else if (b == Blocks.IRON_ORE) addXp(2);
@@ -2334,6 +2369,8 @@ public final class Game {
     // ---------------------------------------------------------------- usar / colocar
     private void useItem(int held) {
         if (dead) return;
+        if (hasHit && targetMob == null && (hit.block == Blocks.AQUARIUM || hit.block == Blocks.GIFT || hit.block == Blocks.CAKE
+                || hit.block == Blocks.CANVAS || hit.block == Blocks.PLAQUE) && interact()) return;
         if (held == Items.FISHING_ROD) {
             useRod();
             return;
@@ -2377,6 +2414,7 @@ public final class Game {
                 && world.get(hit.x, hit.y + 1, hit.z) == Blocks.AIR) {
             world.set(hit.x, hit.y + 1, hit.z, Items.cropOf(held), 0);
             crops.add(key(hit.x, hit.y + 1, hit.z));
+            album.event(Album.PLANT, 1);
             sfx(Audio.STEP_SOFT);
             if (!creative) inv.takeOne(selected);
             return;
@@ -2459,6 +2497,7 @@ public final class Game {
         int foodV = Items.food(held);
         {
             this.food = Math.min(20, this.food + foodV);
+            album.event(Album.EAT, 1);
             if (held == Items.GOLDEN_APPLE) p.health = Math.min(p.maxHealth, p.health + 8);
             inv.takeOne(selected);
             if (held == Items.PUFFERFISH) {
@@ -2505,6 +2544,7 @@ public final class Game {
             if (hit.block == Blocks.FARMLAND && world.get(hit.x, hit.y + 1, hit.z) == Blocks.AIR) {
                 world.set(hit.x, hit.y + 1, hit.z, Blocks.WHEAT, 0);
                 crops.add(key(hit.x, hit.y + 1, hit.z));
+                album.event(Album.PLANT, 1);
                 sfx(Audio.STEP_SOFT);
                 if (!creative) inv.takeOne(selected);
             } else say("Plante em terra arada (use a enxada)");
@@ -2558,6 +2598,23 @@ public final class Game {
         }
         if (Items.isPotion(held)) {
             drinkPotion(held);
+            return true;
+        }
+        if (held == Items.BALLOON || held == Items.CAR) {
+            if (!hasHit) {
+                say("Mire no chão para colocar");
+                return true;
+            }
+            Mob v = new Mob(held == Items.CAR ? Mob.CAR : Mob.BALLOON, hit.x + 0.5 + hit.nx * 1.2, hit.y + (hit.ny > 0 ? 1.02 : 0.02), hit.z + 0.5 + hit.nz * 1.2);
+            v.yaw = p.yaw;
+            if (!v.boxFree(world, v.x, v.y, v.z)) {
+                say("Precisa de um lugar aberto");
+                return true;
+            }
+            mobs.add(v);
+            if (!creative) inv.takeOne(selected);
+            sfx(Audio.PLACE_WOOD);
+            say("Aperte usar para entrar" + (players > 1 ? ". Cabem os dois!" : ""));
             return true;
         }
         if (held == Items.MINECART) {
@@ -2768,6 +2825,10 @@ public final class Game {
                 return true;
             case Mob.BOAT:
                 ridePlayerBoat(m);
+                return true;
+            case Mob.BALLOON:
+            case Mob.CAR:
+                board(m);
                 return true;
             case Mob.MINECART:
                 if (m.rider >= 0) return true;
@@ -3128,7 +3189,7 @@ public final class Game {
                     meta = 1;
                     break;
                 }
-                meta = held == Blocks.SOFA ? f | 1 << 2 : f;
+                meta = held == Blocks.SOFA ? f | 1 << 2 : held == Blocks.CAKE ? 0 : f;
                 if (held != Blocks.FRIDGE && held != Blocks.TUB) break;
                 int ox = x + (held == Blocks.TUB ? BED_DX[f] : 0), oy = held == Blocks.FRIDGE ? y + 1 : y, oz = z + (held == Blocks.TUB ? BED_DZ[f] : 0);
                 if (oy >= Chunk.H || !Blocks.replaceable(world.get(ox, oy, oz)) || blocked(ox, oy, oz)) {
@@ -3172,7 +3233,9 @@ public final class Game {
         world.set(x, y, z, held, meta);
         if (held == Blocks.PAINTING || held == Blocks.ITEM_FRAME || held == Blocks.ARMOR_STAND) unlock(ACH_DECOR);
         if (Blocks.isMech(held)) mechs.add(key(x, y, z));
-        if (Blocks.oven(held) || Blocks.chestLike(held) || held == Blocks.ITEM_FRAME || held == Blocks.ARMOR_STAND)
+        album.event(Album.PLACE, 1);
+        if (held == Blocks.SAPLING) album.event(Album.PLANT, 1);
+        if (Blocks.oven(held) || Blocks.chestLike(held) || held == Blocks.ITEM_FRAME || held == Blocks.ARMOR_STAND || held == Blocks.AQUARIUM || held == Blocks.GIFT)
             containers.put(key(x, y, z), new Container(held, x, y, z));
         if (held == Blocks.SAPLING) crops.add(key(x, y, z));
         if (Blocks.isRail(held)) refreshRailsAround(x, y, z);
@@ -3184,6 +3247,8 @@ public final class Game {
             signZ = z;
             openUi = UI_SIGN;
         }
+        if (held == Blocks.CANVAS) openCanvas(x, y, z);
+        if (held == Blocks.PLAQUE) village.placed(x, y, z);
         if (Blocks.falls(held)) settle(x, y, z);
         sfx(Audio.placeFor(held));
         if (!creative) inv.takeOne(selected);
@@ -3205,9 +3270,296 @@ public final class Game {
         sfx(Audio.PICKUP);
     }
 
+    private void openCanvas(int x, int y, int z) {
+        signX = x;
+        signY = y;
+        signZ = z;
+        openUi = UI_PAINT;
+    }
+
+    /** Desenho do quadro aberto (cria um em branco). */
+    public byte[] canvasOpen() {
+        long k = key(signX, signY, signZ);
+        byte[] c = canvases.get(k);
+        if (c == null) canvases.put(k, c = new byte[256]);
+        return c;
+    }
+
+    private void saveCanvases() {
+        if (dir == null || parkour) return;
+        File f = new File(dir, "quadros.dat"), tmp = new File(dir, "quadros.dat.tmp");
+        if (canvases.isEmpty() && !f.exists()) return;
+        DataOutputStream out = null;
+        try {
+            out = new DataOutputStream(new FileOutputStream(tmp));
+            out.writeInt(canvases.size());
+            for (java.util.Map.Entry<Long, byte[]> e : canvases.entrySet()) {
+                out.writeLong(e.getKey());
+                out.write(e.getValue());
+            }
+            out.close();
+            out = null;
+            replace(tmp, f);
+        } catch (IOException e) {
+            // os quadros antigos continuam no arquivo
+        } finally {
+            if (out != null) try { out.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    private void loadCanvases() {
+        File f = dir == null || parkour ? null : new File(dir, "quadros.dat");
+        if (f == null || !f.exists()) return;
+        DataInputStream in = null;
+        try {
+            in = new DataInputStream(new FileInputStream(f));
+            int n = in.readInt();
+            for (int i = 0; i < n; i++) {
+                long k = in.readLong();
+                byte[] c = new byte[256];
+                in.readFully(c);
+                for (int j = 0; j < 256; j++) c[j] &= 15;
+                canvases.put(k, c);
+            }
+        } catch (IOException e) {
+            // ficam os que deu para ler
+        } finally {
+            if (in != null) try { in.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    /** Aquario: peixe da mao entra; mao vazia ou outro item tira o ultimo. */
+    private void useAquarium() {
+        Container ct = containerAt(hit.x, hit.y, hit.z, Blocks.AQUARIUM);
+        int h = selectedItem(), n = 0;
+        while (n < 6 && ct.inv.id[n] != 0) n++;
+        if (h == Items.FISH_RAW || h == Items.SALMON_RAW || h == Items.PUFFERFISH || h == Items.CRAB_RAW) {
+            if (n == 6) say("O aquário está cheio (6)");
+            else {
+                putOne(ct.inv, n);
+                sfx(Audio.SPLASH);
+            }
+        } else if (n == 0) say("Segure um peixe cru e use no aquário");
+        else if (h == 0 || p.sneaking) takeBack(ct.inv, n - 1);
+        else say("Aquário com " + n + " de 6. Use com a mão vazia para tirar");
+    }
+
+    /** Presente: guarda o que esta na mao; depois quem usar abre a surpresa. */
+    private void useGift() {
+        Container ct = containerAt(hit.x, hit.y, hit.z, Blocks.GIFT);
+        if (ct.inv.id[0] == 0) {
+            int h = selectedItem();
+            if (h == 0) {
+                say("Segure o que quer dar e use no presente");
+                return;
+            }
+            ct.inv.id[0] = h;
+            ct.inv.count[0] = inv.count[selected];
+            ct.inv.dmg[0] = inv.dmg[selected];
+            ct.burn = cur + 1;
+            if (!creative) inv.clearSlot(selected);
+            sfx(Audio.PLACE);
+            say("Presente embrulhado!");
+            return;
+        }
+        if (players > 1 && ct.burn == cur + 1 && !p.sneaking) {
+            say("É surpresa! Deixe seu amigo abrir (agache para pegar de volta)");
+            return;
+        }
+        int x = hit.x, y = hit.y, z = hit.z;
+        String what = Items.name(ct.inv.id[0]);
+        removeBlock(x, y, z, false);
+        spawnDrop(ct.inv.id[0], ct.inv.count[0], ct.inv.dmg[0], x + 0.5, y + 0.6, z + 0.5);
+        for (int i = 0; i < 4; i++) sparks(x + 0.5, y + 0.6, z + 0.5, 0.8f, Tex.C_RED + i);
+        sfx(Audio.ACHIEVE);
+        say("Surpresa: " + what + "!");
+    }
+
+    private void eatCake() {
+        if (!creative && food >= 20) {
+            say("Você está sem fome");
+            return;
+        }
+        food = Math.min(20, food + 4);
+        album.event(Album.EAT, 1);
+        sfx(Audio.EAT);
+        int m = (hit.meta & 7) + 1;
+        if (m >= 6) removeBlock(hit.x, hit.y, hit.z, false);
+        else world.setMeta(hit.x, hit.y, hit.z, m);
+    }
+
+    void giveAll(int item, int n) {
+        int was = cur;
+        for (int j = 0; j < players; j++) {
+            bind(j);
+            giveOrDrop(item, n);
+        }
+        bind(was);
+    }
+
+    // ---------------------------------------------------------------- 4.2: ajudante da roca
+    /** Proxima tarefa perto de (hx,hy,hz): planta madura ou terra arada vazia com semente no bau. */
+    int[] farmTask(int hx, int hy, int hz, Container box) {
+        int[] best = null;
+        double bd = 1e9;
+        int seed = box == null ? 0 : seedIn(box);
+        for (int y = Math.max(1, hy - 3); y <= Math.min(Chunk.H - 2, hy + 3); y++)
+            for (int z = hz - 12; z <= hz + 12; z++)
+                for (int x = hx - 12; x <= hx + 12; x++) {
+                    if (world.get(x, y - 1, z) != Blocks.FARMLAND) continue;
+                    int b = world.get(x, y, z);
+                    boolean ripe = Blocks.isCrop(b) && Blocks.fruitOf(b) == 0 && (world.meta(x, y, z) & 7) >= 7;
+                    if (!ripe && !(b == Blocks.AIR && seed != 0)) continue;
+                    double d = (x - hx) * (x - hx) + (z - hz) * (z - hz) + (ripe ? 0 : 1000);
+                    if (d < bd) {
+                        bd = d;
+                        best = new int[]{x, y, z};
+                    }
+                }
+        return best;
+    }
+
+    private static int seedIn(Container box) {
+        for (int i = 0; i < box.inv.size(); i++) {
+            int c = Items.cropOf(box.inv.id[i]);
+            if (box.inv.id[i] == Items.SEEDS || c != 0 && Blocks.fruitOf(c) == 0) return i + 1;
+        }
+        return 0;
+    }
+
+    void farmWork(int x, int y, int z, Container box, Mob who) {
+        int b = world.get(x, y, z);
+        who.attackCd = 0.3f;
+        if (Blocks.isCrop(b) && (world.meta(x, y, z) & 7) >= 7) {
+            int[] got = b == Blocks.WHEAT ? new int[]{Items.WHEAT_ITEM, 1, Items.SEEDS, rnd.nextInt(2)}
+                    : new int[]{b == Blocks.CARROTS ? Items.CARROT : b == Blocks.CORN ? Items.CORN_COB : Items.POTATO, 1 + rnd.nextInt(3), 0, 0};
+            world.setMeta(x, y, z, 0); // ja replanta
+            burst(b, x, y, z);
+            for (int i = 0; i < 4; i += 2) {
+                if (got[i + 1] == 0) continue;
+                int left = box == null ? got[i + 1] : box.inv.add(got[i], got[i + 1]);
+                if (left > 0) spawnDrop(got[i], left, 0, x + 0.5, y + 0.3, z + 0.5);
+            }
+        } else if (b == Blocks.AIR && box != null) {
+            int s = seedIn(box) - 1;
+            if (s < 0) return;
+            world.set(x, y, z, box.inv.id[s] == Items.SEEDS ? Blocks.WHEAT : Items.cropOf(box.inv.id[s]), 0);
+            crops.add(key(x, y, z));
+            box.inv.takeOne(s);
+        }
+    }
+
+    // ---------------------------------------------------------------- 4.2: balao e carrinho
+    private void board(Mob v) {
+        if (v.rider < 0) v.rider = cur;
+        else if (v.rider2 < 0 && v.rider != cur) v.rider2 = cur;
+        else return;
+        syncSeat(v);
+        sfx(Audio.PLACE_WOOD);
+        unlock(ACH_BOAT);
+        if (v.rider != cur) say("De carona! Agache para descer");
+        else say(v.type == Mob.CAR ? "Ande para dirigir, pule para saltar, agache para sair"
+                : "Pular sobe, agachar desce. No chão, agache para sair");
+    }
+
+    public void boardTest(Mob v) { board(v); }
+
+    private void syncSeat(Mob v) {
+        boolean guest = v.rider != cur;
+        double side = v.type == Mob.BALLOON ? 0.35 : 0, back = v.type == Mob.CAR ? 0.45 : 0;
+        if (v.rider2 < 0) side = back = 0;
+        double k = guest ? 1 : -1, s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+        p.x = v.x + (c * side + s * back) * k;
+        p.z = v.z + (-s * side + c * back) * k;
+        p.y = v.y + (v.type == Mob.CAR ? 0.22 : 0.15);
+        p.vx = p.vy = p.vz = 0;
+        p.onGround = true;
+        fallStartY = p.y;
+    }
+
+    private boolean vehicleControl(Mob v, float dt, Controls c, boolean jump) {
+        boolean ground = v.onGround || v.inWater;
+        if (v.rider != cur) {
+            // passageiro: so desce com o veiculo no chao (para nao cair do balao sem querer)
+            if (c.down && ground) dismount(v);
+            else syncSeat(v);
+            return true;
+        }
+        if (c.down && ground && (v.type == Mob.CAR || v.vy > -0.6)) {
+            dismount(v);
+            return true;
+        }
+        double sp = v.type == Mob.CAR ? (v.inWater ? 2 : 9.5) : 6.5;
+        double fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), side = v.type == Mob.CAR ? 0.3 : 0.7;
+        double tx = (fx * c.moveF + Math.cos(p.yaw) * c.moveS * side) * sp, tz = (fz * c.moveF - Math.sin(p.yaw) * c.moveS * side) * sp;
+        double k = Math.min(1, dt * (v.type == Mob.CAR ? 3 : 1.4));
+        v.vx += (tx - v.vx) * k;
+        v.vz += (tz - v.vz) * k;
+        v.walking = Math.abs(c.moveF) + Math.abs(c.moveS) > 0.1f;
+        if (v.walking) v.yaw = p.yaw;
+        if (v.type == Mob.CAR) {
+            if (jump && v.onGround) v.vy = 7;
+        } else {
+            double want = jump ? v.y > Chunk.H + 30 ? 0 : 4 : c.down ? -4 : v.onGround ? 0 : -0.35;
+            v.vy += (want - v.vy) * Math.min(1, dt * 2.5);
+            v.fuse = jump ? 1 : 0;
+        }
+        syncSeat(v);
+        return true;
+    }
+
+    /** Atualiza balao/carrinho; true se quebrou (vira item). */
+    private boolean vehicleTick(Mob v, float dt) {
+        if (v.hurtTime > 0) v.hurtTime -= dt;
+        if (v.rider2 >= players) v.rider2 = -1;
+        if (v.rider >= players) {
+            v.rider = v.rider2;
+            v.rider2 = -1;
+        }
+        if (v.health <= 0) {
+            while (v.rider >= 0) {
+                bind(v.rider);
+                dismount(v);
+            }
+            spawnDrop(v.type == Mob.CAR ? Items.CAR : Items.BALLOON, 1, 0, v.x, v.y + 0.5, v.z);
+            return true;
+        }
+        if (v.rider < 0) {
+            v.vx *= Math.max(0, 1 - dt * 3);
+            v.vz *= Math.max(0, 1 - dt * 3);
+            v.fuse = 0;
+            if (v.type == Mob.BALLOON) v.vy += (-1.5 - v.vy) * Math.min(1, dt * 2);
+        }
+        if (v.type == Mob.CAR) v.vy = v.inWater ? Math.min(v.vy + 14 * dt, 1.2) : v.vy - 26 * dt;
+        else if (v.inWater) v.vy = Math.max(v.vy, 0.8);
+        double ox = v.x, oz = v.z;
+        v.move(world, v.vx * dt, v.vy * dt, v.vz * dt);
+        v.walkAnim += Math.sqrt((v.x - ox) * (v.x - ox) + (v.z - oz) * (v.z - oz)) * 3;
+        if (v.type == Mob.CAR && v.rider >= 0 && v.walking && particlesOn && rnd.nextFloat() < dt * 8)
+            puff(v.x + Math.sin(v.yaw) * 0.9, v.y + 0.3, v.z + Math.cos(v.yaw) * 0.9, Tex.SMOKE, 0.5f);
+        return false;
+    }
+
     private boolean interact() {
         int b = hit.block;
         switch (b) {
+            case Blocks.AQUARIUM:
+                useAquarium();
+                return true;
+            case Blocks.GIFT:
+                useGift();
+                return true;
+            case Blocks.CAKE:
+                eatCake();
+                return true;
+            case Blocks.CANVAS:
+                openCanvas(hit.x, hit.y, hit.z);
+                sfx(Audio.CLICK);
+                return true;
+            case Blocks.PLAQUE:
+                village.use(hit.x, hit.y, hit.z);
+                sfx(Audio.CLICK);
+                return true;
             case Blocks.PAINTING: {
                 // cada uso troca a pintura
                 int k = ((hit.meta >> 2) + 1) % Blocks.PAINTINGS;
@@ -3689,11 +4041,11 @@ public final class Game {
                     if (a.x > mob.x - hw && a.x < mob.x + hw && a.z > mob.z - hw && a.z < mob.z + hw
                             && a.y > mob.y && a.y < mob.y + mob.h + 0.1) {
                         if (a.kind == 3) {
-                            if (mob.tamed || mob.type == Mob.BOAT || mob.type == Mob.MINECART || mob.type == Mob.VILLAGER) continue;
+                            if (mob.tamed || mob.vehicle() || mob.type == Mob.VILLAGER) continue;
                             attack(mob, a.bonus, mob.type == Mob.BOSS ? 0.1f : 0.8f);
                             spearLand(a);
                         } else if (a.kind > 0) {
-                            if (mob.tamed || mob.type == Mob.BOAT || mob.type == Mob.MINECART) continue;
+                            if (mob.tamed || mob.vehicle()) continue;
                             // brasa e neve nao combinam
                             float d = a.kind == 1 && (mob.type == Mob.IMP || mob.type == Mob.GOLEM) ? 4 : mob.hostile() ? 1 : 0;
                             attack(mob, d, mob.type == Mob.BOSS ? 0.1f : 1.3f);
@@ -4149,7 +4501,7 @@ public final class Game {
         if (Items.isSpear(held) && headInWater()) dmg *= 1.5f;
         if (tt == Blocks.TOOL_SWORD) knock += inv.ench(selected, 1) * 0.5f;
         if (m.type == Mob.BOSS) knock = 0.15f;
-        if (m.type == Mob.BOAT || m.type == Mob.MINECART) {
+        if (m.vehicle()) {
             m.health -= 2;
             m.hurtTime = 0.2f;
             sfx(Audio.BREAK_WOOD);
@@ -4282,6 +4634,7 @@ public final class Game {
                 int item = fishCatch(rnd.nextFloat());
                 if (inv.add(item, 1) > 0) spawnDrop(item, 1, 0, p.x, p.y + 1, p.z);
                 boolean treasure = isTreasure(item);
+                if (!treasure) album.event(Album.FISH, 1);
                 say((treasure ? "Tesouro! " : "Pegou: ") + Items.name(item));
                 if (treasure) addXp(5);
                 sfx(Audio.SPLASH);
@@ -5038,7 +5391,10 @@ public final class Game {
         int v = voice(m.type);
         if (act == 0 || act == 1) {
             m.happy = Math.min(100, m.happy + (act == 0 ? 25 : 40));
-            if (act == 0) m.petted = true;
+            if (act == 0) {
+                m.petted = true;
+                album.event(Album.PET, 1);
+            }
             else m.bathed = true;
             hearts(m);
             if (act == 1) for (int i = 0; i < 14; i++) puff(m.x, m.y + m.h * 0.6, m.z, Tex.BUBBLE, 0.8f);
@@ -5068,7 +5424,7 @@ public final class Game {
     }
 
     void attack(Mob m, float dmg, float knock) {
-        if (m.type >= Mob.COLOSSUS) {
+        if (m.bigBoss()) {
             dmg = adv.bossDamage(m, dmg, p.x, p.z);
             if (dmg <= 0) return;
             m.health -= dmg;
@@ -5129,6 +5485,7 @@ public final class Game {
         if (p.downT > 0 && p.y > -15) return;
         if (difficulty == 0) d *= 0.5f;
         else if (difficulty == 2) d *= 1.5f;
+        if (help[cur] > 0) d *= help[cur] == 1 ? 0.5f : 0.25f;
         p.health -= d;
         sfx(Audio.HURT);
         invuln = 0.5f;
@@ -5334,7 +5691,7 @@ public final class Game {
         foodTimer += dt * (moving ? (p.sprinting ? 2.6f : 1.6f) : 1f);
         if (foodTimer >= 40) {
             foodTimer = 0;
-            if (food > 0 && difficulty > 0) food--;
+            if (food > 0 && difficulty > 0 && help[cur] < 2 && (help[cur] == 0 || rnd.nextBoolean())) food--;
         }
         if (food >= 16 && p.health < 20) {
             regenTimer += dt;
@@ -5419,7 +5776,7 @@ public final class Game {
                 continue;
             }
             if (m.puppet) continue; // o minijogo conduz
-            if (m.type >= Mob.COLOSSUS) {
+            if (m.bigBoss()) {
                 if (!loadedHere || adv.bossTick(m, dt)) mobs.remove(m);
                 else if (m.health <= 0) {
                     mobs.remove(m);
@@ -5447,6 +5804,10 @@ public final class Game {
             }
             if (m.type == Mob.MINECART) {
                 if (cartTick(m, dt)) mobs.remove(i);
+                continue;
+            }
+            if (m.type == Mob.BALLOON || m.type == Mob.CAR) {
+                if (vehicleTick(m, dt)) mobs.remove(i);
                 continue;
             }
             if (m.mount() && m.rider >= 0) {
@@ -5551,6 +5912,12 @@ public final class Game {
                     if (p.onGround) p.vy = 5;
                 }
                 if (dist > 22) m.angry = false;
+            } else if (m.working && m.fleeTime <= 0) {
+                // ajudante indo ate a planta
+                double wx = m.workX - m.x, wz = m.workZ - m.z;
+                m.yaw = (float) Math.atan2(-wx, -wz);
+                m.walking = wx * wx + wz * wz > 1.2;
+                speed = 2.2f;
             } else if (m.type == Mob.VILLAGER && m.fleeTime <= 0 && (m.bellTime > 0 || day < 0.35f)) {
                 if (m.bellTime > 0) {
                     // vai ate o sino
@@ -5842,6 +6209,7 @@ public final class Game {
 
             if (m.health <= 0) {
                 if (story != null) story.killed(m.type);
+                if (m.hostile() && m.hurtTime > 0) album.event(Album.KILL, 1);
                 if (m.rider >= 0 && m.rider < players) {
                     bind(m.rider);
                     dismount(m);
@@ -6769,7 +7137,7 @@ public final class Game {
     public Mob ridingBoat() {
         for (int i = 0; i < mobs.size(); i++) {
             Mob m = mobs.get(i);
-            if ((m.type == Mob.BOAT || m.type == Mob.MINECART || m.mount()) && m.rider == cur) return m;
+            if ((m.vehicle() || m.mount()) && (m.rider == cur || m.rider2 == cur)) return m;
         }
         return null;
     }
@@ -6819,7 +7187,11 @@ public final class Game {
     }
 
     private void dismount(Mob b) {
-        b.rider = -1;
+        if (b.rider2 == cur) b.rider2 = -1;
+        else {
+            b.rider = b.rider2; // quem estava de carona assume
+            b.rider2 = -1;
+        }
         // desce para o lado, num lugar livre
         for (int k = 0; k < 8; k++) {
             double a = p.yaw + k * Math.PI / 4;
@@ -6839,6 +7211,7 @@ public final class Game {
     private boolean boatControl(float dt, Controls c, boolean jump) {
         Mob b = ridingBoat();
         if (b == null) return false;
+        if (b.type == Mob.BALLOON || b.type == Mob.CAR) return vehicleControl(b, dt, c, jump);
         if (b.type == Mob.MINECART) {
             if (jump || c.down) {
                 dismount(b);
@@ -7005,7 +7378,7 @@ public final class Game {
                 int near = 0;
                 for (int i = 0; i < mobs.size(); i++) {
                     Mob o = mobs.get(i);
-                    if (o.type == Mob.VILLAGER && Math.abs(o.x - hxw) < 20 && Math.abs(o.z - hzw) < 20) near++;
+                    if (o.type == Mob.VILLAGER && o.settler < 0 && Math.abs(o.x - hxw) < 20 && Math.abs(o.z - hzw) < 20) near++;
                 }
                 if (near >= 2) continue;
                 int base = world.gen.houseBase(hx, hz);
@@ -7045,12 +7418,12 @@ public final class Game {
     public static final int ACH_WOOD = 0, ACH_TABLE = 1, ACH_PICK = 2, ACH_IRON = 3, ACH_DIAMOND = 4, ACH_NIGHT = 5,
             ACH_HUNTER = 6, ACH_FARMER = 7, ACH_DOG = 8, ACH_BOAT = 9, ACH_TRADE = 10, ACH_ENCHANT = 11,
             ACH_DUNGEON = 12, ACH_WOOL = 13, ACH_FISH = 14, ACH_BOSS = 15, ACH_ABYSS = 16,
-            ACH_GLIDE = 17, ACH_DECOR = 18, ACH_POTION = 19, ACH_SNOW = 20, ACH_SEA = 21, ACH_FRIEND = 22, ACH_STORY = 23, ACH_LASSO = 24, ACH_TOWER = 25, ACH_SERPENT = 26, ACH_CARE = 27, ACH_HOUSE = 28;
+            ACH_GLIDE = 17, ACH_DECOR = 18, ACH_POTION = 19, ACH_SNOW = 20, ACH_SEA = 21, ACH_FRIEND = 22, ACH_STORY = 23, ACH_LASSO = 24, ACH_TOWER = 25, ACH_SERPENT = 26, ACH_CARE = 27, ACH_HOUSE = 28, ACH_VILLAGE = 29, ACH_BOOK = 30;
     public static final String[] ACH_NAME = {"Primeira madeira", "Mão na massa", "Hora de minerar", "Ferro!",
             "Diamante!", "Primeira noite", "Caçador de sombras", "Fazendeiro", "Melhor amigo", "Marinheiro",
             "Bom negócio", "Encantador", "Explorador de masmorras", "Lã colorida", "Pescador", "Herói do reino", "Além do portal",
             "Asas de pano", "Casa bonita", "Alquimista", "Guerra de neve", "Tesouro do mar", "Mão amiga",
-            "Contador de histórias", "Laço certeiro", "Senhor dos ventos", "Domador da serpente", "Melhor cuidador", "Casa própria"};
+            "Contador de histórias", "Laço certeiro", "Senhor dos ventos", "Domador da serpente", "Melhor cuidador", "Casa própria", "Bem-vindo, vizinho", "Página completa"};
     public static final String[] ACH_HINT = {"Pegue um tronco", "Crie uma bancada de trabalho", "Crie uma picareta",
             "Consiga uma barra de ferro", "Ache um diamante", "Sobreviva até o dia 2", "Derrote um monstro",
             "Colha trigo", "Dome um cachorro com osso", "Ande de barco", "Negocie com um morador",
@@ -7059,7 +7432,7 @@ public final class Game {
             "Plane de asa-delta", "Coloque um quadro, moldura ou suporte", "Beba uma poção",
             "Acerte uma criatura com bola de neve", "Abra o baú de um naufrágio", "Levante um amigo caído",
             "Complete uma história dos moradores", "Lace um animal",
-            "Vença o Colosso no alto da Torre dos Ventos", "Vença a Serpente das Dunas", "Cuide de um bicho com carinho e banho", "Coloque uma casa pronta"};
+            "Vença o Colosso no alto da Torre dos Ventos", "Vença a Serpente das Dunas", "Cuide de um bicho com carinho e banho", "Coloque uma casa pronta", "Traga um morador para a sua vila", "Complete uma página do livro da aventura"};
 
     public boolean hasAch(int i) { return (achievements & (1 << i)) != 0; }
 
@@ -7293,6 +7666,9 @@ public final class Game {
             saveEntities();
             saveMarks();
             if (story != null) story.save();
+            album.save();
+            village.save();
+            saveCanvases();
             replace(tmp, f);
         } catch (IOException e) {
             say("Erro ao salvar");
@@ -7489,7 +7865,7 @@ public final class Game {
             // versao 4: mecanismos, dificuldade e missoes cumpridas
             out.writeInt(mechs.size());
             for (Long k : mechs) out.writeLong(k);
-            out.writeInt(difficulty | (pvp ? 0 : 16)); // bit 16 = dano entre jogadores desligado
+            out.writeInt(difficulty | (pvp ? 0 : 16) | help[0] << 8 | help[1] << 10); // bit 16 = dano entre jogadores desligado
             out.writeInt(questsDone.size());
             for (Long k : questsDone) out.writeLong(k);
             // versao 5: cuidados, na mesma ordem dos bichos
@@ -7572,7 +7948,7 @@ public final class Game {
                         }
                     }
                     if (type != Mob.DOG && type != Mob.BOAT && type != Mob.CAT && type != Mob.HORSE && type != Mob.LLAMA
-                            && type != Mob.MINECART && type != Mob.DONKEY && type != Mob.CAMEL && type != Mob.PARROT
+                            && type != Mob.BALLOON && type != Mob.CAR && type != Mob.MINECART && type != Mob.DONKEY && type != Mob.CAMEL && type != Mob.PARROT
                             && ((col & 0x600) == 0 || type < 0 || type > Mob.LAST_40)) continue;
                     Mob m = new Mob(type, x, y + 0.05, z);
                     m.tamed = tame;
@@ -7602,6 +7978,8 @@ public final class Game {
                 int dv = in.readInt();
                 difficulty = Math.max(0, Math.min(2, dv & 3));
                 pvp = (dv & 16) == 0;
+                help[0] = (dv >> 8 & 3) % 3;
+                help[1] = (dv >> 10 & 3) % 3;
                 int nq = in.readInt();
                 for (int i = 0; i < nq; i++) questsDone.add(in.readLong());
             }

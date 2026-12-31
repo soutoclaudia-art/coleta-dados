@@ -63,6 +63,7 @@ public final class Check37 extends Harness {
             public String lastError() { return ""; }
             public boolean deviceConnected(int id) { return true; }
             public void vibrate(int id, int ms) { buzzed++; }
+            public void savePhoto(int[] argb, int w, int h) { }
         }, r);
         run(3);
         expect(emptyBefore && (atlas[off] >>> 24) == 255 && r.atlasVersion > 0,

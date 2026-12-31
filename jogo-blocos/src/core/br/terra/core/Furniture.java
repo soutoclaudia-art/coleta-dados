@@ -66,6 +66,46 @@ final class Furniture {
                 n = put(o, n, 0, 0.4375f, 0.1875f, 0.4375f, 0.5625f, 0.4375f, 0.5625f);
                 n = put(o, n, 0, 0.3125f, 0.4375f, 0.3125f, 0.6875f, 0.75f, 0.6875f);
                 return put(o, n, 0, 0.4f, 0.75f, 0.4f, 0.6f, 0.95f, 0.6f);
+            case Blocks.AQUARIUM:
+                n = put(o, 0, f, 0, 0, 0, 1, 0.125f, 1);
+                n = put(o, n, f, 0, 0.9375f, 0, 1, 1, 1);
+                n = put(o, n, f, 0.06f, 0.125f, 0.06f, 0.94f, 0.2f, 0.94f);
+                n = put(o, n, f, 0.06f, 0.2f, 0.88f, 0.94f, 0.9375f, 0.94f);
+                return put(o, n, f, 0.03125f, 0.125f, 0.03125f, 0.96875f, 0.9375f, 0.96875f);
+            case Blocks.BUNTING: case Blocks.FAIRY:
+                return put(o, 0, f, 0, 0.375f, 0.485f, 1, 1, 0.515f);
+            case Blocks.BONFIRE:
+                n = put(o, 0, 0, 0.0625f, 0, 0.375f, 0.9375f, 0.1875f, 0.625f);
+                n = put(o, n, 0, 0.375f, 0.0625f, 0.0625f, 0.625f, 0.25f, 0.9375f);
+                n = put(o, n, 0, 0.125f, 0.1875f, 0.49f, 0.875f, 1, 0.51f);
+                return put(o, n, 0, 0.49f, 0.1875f, 0.125f, 0.51f, 1, 0.875f);
+            case Blocks.CAKE: {
+                // meta = fatias ja comidas (0..5)
+                n = put(o, 0, 0, 0.0625f + (m & 7) * 0.145f, 0, 0.0625f, 0.9375f, 0.4375f, 0.9375f);
+                if ((m & 7) < 3) n = put(o, n, 0, 0.6f, 0.4375f, 0.47f, 0.66f, 0.625f, 0.53f);
+                return (m & 7) == 0 ? put(o, n, 0, 0.3f, 0.4375f, 0.47f, 0.36f, 0.625f, 0.53f) : n;
+            }
+            case Blocks.PARTY:
+                n = put(o, 0, 0, 0.485f, 0, 0.485f, 0.515f, 0.6f, 0.515f);
+                n = put(o, n, 0, 0.1f, 0.5f, 0.2f, 0.45f, 0.9f, 0.55f);
+                n = put(o, n, 0, 0.5f, 0.6f, 0.1f, 0.85f, 1f, 0.45f);
+                return put(o, n, 0, 0.45f, 0.45f, 0.5f, 0.8f, 0.85f, 0.85f);
+            case Blocks.SNOWMAN:
+                n = put(o, 0, f, 0.1875f, 0, 0.1875f, 0.8125f, 0.4375f, 0.8125f);
+                n = put(o, n, f, 0.28f, 0.4375f, 0.28f, 0.72f, 0.72f, 0.72f);
+                n = put(o, n, f, 0.33f, 0.72f, 0.33f, 0.67f, 1, 0.67f);
+                n = put(o, n, f, 0.04f, 0.55f, 0.47f, 0.28f, 0.6f, 0.53f);
+                return put(o, n, f, 0.72f, 0.55f, 0.47f, 0.96f, 0.6f, 0.53f);
+            case Blocks.XMAS:
+                n = put(o, 0, 0, 0.42f, 0, 0.42f, 0.58f, 0.1875f, 0.58f);
+                n = put(o, n, 0, 0.0625f, 0.1875f, 0.0625f, 0.9375f, 0.4375f, 0.9375f);
+                n = put(o, n, 0, 0.1875f, 0.4375f, 0.1875f, 0.8125f, 0.6875f, 0.8125f);
+                n = put(o, n, 0, 0.3125f, 0.6875f, 0.3125f, 0.6875f, 0.875f, 0.6875f);
+                return put(o, n, 0, 0.4375f, 0.875f, 0.4375f, 0.5625f, 1, 0.5625f);
+            case Blocks.GIFT:
+                n = put(o, 0, 0, 0.1875f, 0, 0.1875f, 0.8125f, 0.5f, 0.8125f);
+                n = put(o, n, 0, 0.125f, 0.5f, 0.125f, 0.875f, 0.65f, 0.875f);
+                return put(o, n, 0, 0.35f, 0.65f, 0.42f, 0.65f, 0.8f, 0.58f);
         }
         return put(o, 0, 0, 0, 0, 0, 1, 1, 1);
     }
@@ -82,11 +122,21 @@ final class Furniture {
             case Blocks.SHELF: return box < 2 ? Tex.PLANKS : box == 3 ? Tex.POT : f >= 2 ? Tex.BOOKS : Tex.PLANKS;
             case Blocks.TROPHY_WIND: case Blocks.TROPHY_SAND:
                 return box == 0 ? Tex.LOG_SIDE : box < 3 ? Tex.GOLD_BLOCK : b == Blocks.TROPHY_WIND ? Tex.WIND_CRYSTAL : Tex.SERP_SKIN;
+            case Blocks.AQUARIUM: return box < 2 ? Tex.PLANKS : box == 2 ? Tex.SAND : box == 3 ? Tex.PAL0 + 9 : f < 2 ? Tex.SAND : Tex.AQUA_GLASS;
+            case Blocks.BUNTING: return Tex.BUNTING;
+            case Blocks.FAIRY: return Tex.FAIRY;
+            case Blocks.BONFIRE: return box < 2 ? Tex.LOG_SIDE : Tex.FLAME;
+            case Blocks.CAKE: return box > 0 ? (f == 0 ? Tex.C_YELLOW : Tex.PAL0 + 9) : f == 0 ? Tex.CAKE_TOP : Tex.CAKE_SIDE;
+            case Blocks.PARTY: return box == 0 ? Tex.C_WHITE : box == 1 ? Tex.C_RED : box == 2 ? Tex.C_YELLOW : Tex.C_BLUE;
+            case Blocks.SNOWMAN: return box == 2 && f == front ? Tex.SNOW_FACE : box > 2 ? Tex.LOG_SIDE : Tex.SNOW;
+            case Blocks.XMAS: return box == 0 ? Tex.LOG_SIDE : box == 4 ? Tex.C_YELLOW : Tex.PINE;
+            case Blocks.GIFT: return box == 0 ? Tex.GIFT_SIDE : Tex.C_YELLOW;
         }
         return Tex.PLANKS;
     }
 
     static boolean bright(int b, int m, int box, int f, int front) {
+        if (b == Blocks.FAIRY || b == Blocks.BONFIRE && box > 1 || b == Blocks.XMAS && box == 4 || b == Blocks.AQUARIUM && box == 3) return true;
         return b == Blocks.SHADE && box == 2 && (m & 1) != 0 || b == Blocks.TV && box == 2 && f == front && (m & 4) != 0
                 || (b == Blocks.TROPHY_WIND) && box == 3;
     }

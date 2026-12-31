@@ -211,9 +211,41 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.SINK, 1, Blocks.STONE, 3, Items.IRON_BAR, 1));
         l.add(new Recipe(true, Blocks.TUB, 1, Blocks.STONE, 6, Items.IRON_BAR, 1));
         l.add(new Recipe(true, Blocks.SHELF, 1, Blocks.PLANKS, 4, Items.STICK, 2));
+        // 4.2
+        l.add(new Recipe(true, Blocks.PLAQUE, 1, Blocks.PLANKS, 4, Items.STICK, 1));
+        l.add(new Recipe(true, Blocks.CANVAS, 1, Items.STICK, 4, Blocks.WOOL, 1));
+        l.add(new Recipe(true, Blocks.AQUARIUM, 1, Blocks.GLASS, 5, Blocks.SAND, 2, Blocks.PLANKS, 2));
+        l.add(new Recipe(true, Blocks.BUNTING, 6, Blocks.WOOL, 1, Items.STICK, 2));
+        l.add(new Recipe(true, Blocks.FAIRY, 6, Items.COPPER_BAR, 1, Blocks.TORCH, 2));
+        l.add(new Recipe(true, Blocks.BONFIRE, 1, Blocks.LOG, 3, Items.COAL, 1));
+        l.add(new Recipe(true, Blocks.CAKE, 1, Items.WHEAT_ITEM, 3, Items.EGG, 1, Items.APPLE, 1));
+        l.add(new Recipe(true, Blocks.PARTY, 2, Blocks.WOOL, 1, Items.STICK, 1));
+        l.add(new Recipe(true, Blocks.SNOWMAN, 1, Items.SNOWBALL, 6, Items.STICK, 2));
+        l.add(new Recipe(true, Blocks.XMAS, 1, Blocks.SAPLING, 2, Blocks.TORCH, 1));
+        l.add(new Recipe(true, Blocks.GIFT, 2, Blocks.WOOL, 1, Blocks.PLANKS, 2));
+        l.add(new Recipe(true, Items.BALLOON, 1, Blocks.WOOL, 6, Items.STRING, 3, Blocks.PLANKS, 4));
+        l.add(new Recipe(true, Items.CAR, 1, Items.IRON_BAR, 4, Blocks.PLANKS, 4, Items.COAL, 2));
         // 3.7
         for (int i = 0; i < 3; i++) l.add(new Recipe(false, Blocks.CORAL_BLOCK + i, 1, Blocks.CORAL + i, 4));
         return l.toArray(new Recipe[0]);
+    }
+
+    /** 4.2: assuntos do livro de receitas. */
+    public static final String[] CAT = {"Tudo", "Ferramentas", "Comida", "Casa", "Blocos", "Mecanismos"};
+
+    public static int cat(int out) {
+        if (out >= Items.STICK && !Items.isBlock(out)) {
+            if (Items.food(out) > 0 || Items.isPotion(out) || out == Items.SUGAR || out == Items.BOTTLE || out == Items.PUMPKIN_SEEDS) return 2;
+            if (out == Items.MINECART || out == Items.BALLOON || out == Items.CAR || out == Items.IGNITER || Items.isFirework(out)) return 5;
+            return 1;
+        }
+        if (out == Blocks.CAKE) return 2;
+        if (Blocks.isMech(out) || Blocks.isRail(out)) return 5;
+        int s = Blocks.SHAPE[out];
+        if (Blocks.festive(out) || Blocks.isCarpet(out) || out == Blocks.TABLE || out == Blocks.CHEST || out == Blocks.MUSIC_BOX || out == Blocks.WARDROBE
+                || out == Blocks.BOOKSHELF || out == Blocks.STOVE || out == Blocks.FURNACE || out == Blocks.LAMP || out == Blocks.PUMPKIN_LAMP
+                || s != Blocks.S_CUBE && s != Blocks.S_SLAB && s != Blocks.S_STAIRS && s != Blocks.S_WALL && s != Blocks.S_FENCE && s != Blocks.S_GATE) return 3;
+        return 4;
     }
 
     public static boolean craft(Recipe r, Inventory inv) {

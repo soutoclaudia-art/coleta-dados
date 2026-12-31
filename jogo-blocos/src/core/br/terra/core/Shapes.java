@@ -181,7 +181,7 @@ public final class Shapes {
             }
             case Blocks.S_FRAME: {
                 // quadro cheio ou moldura menor, encostados na parede do lado f
-                float a = b == Blocks.PAINTING ? 0f : 0.125f, c = 1 - a, t = 0.0625f;
+                float a = b == Blocks.PAINTING || b == Blocks.CANVAS ? 0f : b == Blocks.PLAQUE ? 0.1875f : 0.125f, c = 1 - a, t = 0.0625f;
                 switch (meta & 3) {
                     case 0: return put(o, 0, a, a, 0, c, c, t);
                     case 1: return put(o, 0, 0, a, a, t, c, c);

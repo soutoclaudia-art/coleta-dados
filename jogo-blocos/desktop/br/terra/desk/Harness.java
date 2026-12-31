@@ -44,6 +44,7 @@ public class Harness {
             public String lastError() { return ""; }
             public boolean deviceConnected(int id) { return true; }
             public void vibrate(int id, int ms) { }
+            public void savePhoto(int[] argb, int w, int h) { }
         }, r);
 
         // todos os ids de item: nome, icone e propriedades sem excecao
@@ -3077,7 +3078,7 @@ public class Harness {
         // J2 sai pela pausa dele
         pad(D2, Ui.AK_START);
         expect(ui.stateOf(1) == Ui.PAUSE, "pausa do J2");
-        for (int i = 0; i < 10; i++) { // 4.1: entrou Casas prontas
+        for (int i = 0; i < 11; i++) { // 4.2: entrou Livro da aventura
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }
