@@ -223,6 +223,7 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.SNOWMAN, 1, Items.SNOWBALL, 6, Items.STICK, 2));
         l.add(new Recipe(true, Blocks.XMAS, 1, Blocks.SAPLING, 2, Blocks.TORCH, 1));
         l.add(new Recipe(true, Blocks.GIFT, 2, Blocks.WOOL, 1, Blocks.PLANKS, 2));
+        l.add(new Recipe(true, Blocks.STALL, 1, Blocks.PLANKS, 6, Blocks.WOOL, 2, Items.STICK, 2));
         l.add(new Recipe(true, Items.BALLOON, 1, Blocks.WOOL, 6, Items.STRING, 3, Blocks.PLANKS, 4));
         l.add(new Recipe(true, Items.CAR, 1, Items.IRON_BAR, 4, Blocks.PLANKS, 4, Items.COAL, 2));
         // 3.7

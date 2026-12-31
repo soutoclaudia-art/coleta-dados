@@ -27,7 +27,7 @@ public final class Album {
             {{Items.COAL, Tex.I_COAL}, {Items.RAW_COPPER, Tex.I_RAW_COPPER}, {Items.RAW_IRON, Tex.I_RAW_IRON}, {Items.RAW_GOLD, Tex.I_RAW_GOLD},
                     {Items.DIAMOND, Tex.I_DIAMOND}, {Items.EMERALD, Tex.I_EMERALD}, {Items.EMBER_CRYSTAL, Tex.I_EMBER}, {Items.CLAY_BALL, Tex.I_CLAY_BALL}},
             {{0, Tex.GRASS_TOP}, {1, Tex.SAND}, {2, Tex.SNOW}, {3, Tex.LEAVES}, {4, Tex.I_EMBER}, {5, Tex.LOG_SIDE}, {6, Tex.DIRT}, {7, Tex.I_MUSHROOM},
-                    {10, Tex.COBBLE}, {11, Tex.ALTAR_SIDE}, {12, Tex.SNOW}, {13, Tex.PLANKS}, {14, Tex.VILLAGER_FACE}, {15, Tex.WIND_CRYSTAL}, {16, Tex.ALTAR_TOP}, {17, Tex.CORAL0}},
+                    {10, Tex.COBBLE}, {11, Tex.ALTAR_SIDE}, {12, Tex.SNOW}, {13, Tex.PLANKS}, {14, Tex.VILLAGER_FACE}, {15, Tex.WIND_CRYSTAL}, {16, Tex.ALTAR_TOP}, {17, Tex.CORAL0}, {18, Tex.TWIN_LAMP}},
             {{0, Tex.CAPY_FACE}, {0, Tex.I_FISH_RAW}, {0, Tex.I_DIAMOND}, {0, Tex.HEART_FULL}, {0, Tex.I_APPLE}, {0, Tex.DOG_FACE}, {0, Tex.SNOW_FACE}, {0, Tex.I_BOAT},
                     {0, Tex.I_ITEMS42}, {0, Tex.I_ITEMS42 + 1}, {0, Tex.PUMPKIN_LIT}, {0, Tex.PANDA_FACE}, {0, Tex.GIFT_SIDE}, {0, Tex.CAKE_SIDE}, {0, Tex.FLAME},
                     {0, Tex.WIND_CORE}, {0, Tex.PARROT_FACE}, {0, Tex.I_GOLDEN_APPLE}}};
@@ -37,7 +37,7 @@ public final class Album {
             {"Peixe", "Salmão", "Baiacu", "Lula", "Golfinho", "Arraia", "Água-viva", "Caranguejo"},
             {"Carvão", "Cobre", "Ferro", "Ouro", "Diamante", "Esmeralda", "Brasa", "Argila"},
             {"Campos", "Deserto", "Neve", "Pântano", "Abismo", "Bétulas", "Savana", "Cogumelos", "Ruína", "Templo", "Iglu", "Naufrágio", "Vila antiga", "Torre dos Ventos",
-                    "Altar das Dunas", "Gruta do mar"},
+                    "Altar das Dunas", "Gruta do mar", "Templo Gêmeo"},
             {"Capivara feliz", "Pescador", "Brilhante", "Coração", "Maçã do dia", "Fiel amigo", "Friozinho", "Marujo", "Nas nuvens", "Piloto", "Noite", "Panda", "Surpresa",
                     "Parabéns", "Fogueira", "Ventania", "Tagarela", "Campeão"}};
     private static final int[][] PRIZE = {null, {Items.DIAMOND, 6}, {Items.GOLDEN_APPLE, 3}, {Items.DIAMOND, 4}, {Items.EMERALD, 20}, {Items.DIAMOND, 8}};
@@ -240,6 +240,7 @@ public final class Album {
         if (w.hasHouse(cx, cz)) discover(PLACES, 12);
         if (w.hasTower(cx, cz)) discover(PLACES, 13);
         if (w.hasAltar(cx, cz)) discover(PLACES, 14);
+        if (w.hasTwin(cx, cz)) discover(PLACES, 16);
         if (w.hasGrotto(cx, cz) && g.p.y < 34) discover(PLACES, 15);
     }
 }

@@ -44,7 +44,273 @@ public final class Village {
         int tx, ty, tz;
         float taskT = -1;
         Mob mob;
+        /** 4.3: visita a um vizinho. */
+        float visitT = 25, outT;
+        int friend = -1;
+        boolean met;
     }
+
+    // ---------------------------------------------------------------- 4.3: feira e pedidos de obra
+    /** Barraca da feira (a ultima colocada). */
+    public boolean stall;
+    public int stallX, stallY, stallZ;
+    /** Pedido de obra: assunto (-1 = nenhum), quem pediu, dia do ultimo entregue, quantos ja entregues e quanto falta. */
+    public int job = -1, jobHome, jobDay, built, jobHave;
+    private float jobT, fairT;
+    private boolean fairOn;
+    /** Trocas ja feitas na feira de hoje. */
+    private int fairDay, fairDone;
+
+    private static final String[] JOB = {null, "uma cozinha", "uma sala", "um banheiro", "uma biblioteca", "uma oficina", "um aquário", "um salão de festas",
+            "um jardim", "ruas iluminadas", "uma horta", "uma pracinha", "uma feira"};
+    private static final String[] JOB_HINT = {null, null, null, null, null, null, null, null, "8 flores perto da casa", "4 lanternas ou luminárias do lado de fora",
+            "12 plantas crescendo", "4 cadeiras ou sofás do lado de fora", "coloque uma Barraca de feira"};
+    private static final int[] JOB_NEED = {0, 1, 1, 1, 1, 1, 1, 1, 8, 4, 12, 4, 1};
+
+    public String jobText() {
+        Home h = byId(jobHome);
+        if (job < 0 || h == null) return null;
+        return job < 8 ? "Pedido de obra: faça " + JOB[job] + " na casa de " + h.name : "Pedido de " + h.name + " para a vila: faça " + JOB[job];
+    }
+
+    public String jobHint() {
+        if (job < 0) return "";
+        return job < 8 ? ROOM_HINT[job] : JOB_HINT[job] + (JOB_NEED[job] > 1 ? " (" + Math.min(jobHave, JOB_NEED[job]) + "/" + JOB_NEED[job] + ")" : "");
+    }
+
+    /** Conta o que o pedido ao ar livre precisa, em volta da casa. */
+    private int outdoor(Home h, int kind) {
+        if (kind == 12) return stall ? 1 : 0;
+        int n = 0;
+        World w = g.world;
+        for (int z = h.hz - 12; z <= h.hz + 12; z++) for (int x = h.hx - 12; x <= h.hx + 12; x++) {
+            if (!w.loaded(x, z)) continue;
+            for (int y = Math.max(1, h.hy - 5); y <= Math.min(Chunk.H - 2, h.hy + 6); y++) {
+                int b = w.get(x, y, z);
+                if (b == Blocks.AIR) continue;
+                boolean hit = kind == 8 ? b == Blocks.FLOWER_RED || b == Blocks.FLOWER_YELLOW || b == Blocks.FLOWER_BLUE || b == Blocks.DAISY
+                        : kind == 10 ? Blocks.isCrop(b)
+                        : kind == 9 ? b == Blocks.LANTERN || b == Blocks.LAMP || b == Blocks.PUMPKIN_LAMP || b == Blocks.SHADE
+                        : b == Blocks.CHAIR || b == Blocks.SOFA;
+                if (hit && (kind == 8 || kind == 10 || open(x, y, z))) n++;
+            }
+        }
+        return n;
+    }
+
+    /** Ao ar livre: nada opaco logo acima (ate 12 blocos). */
+    private boolean open(int x, int y, int z) {
+        for (int k = 1; k <= 12 && y + k < Chunk.H; k++) if (Blocks.OPAQUE[g.world.get(x, y + k, z)]) return false;
+        return true;
+    }
+
+    private int have(Home h, int kind) { return kind < 8 ? (h.rooms >> kind) & 1 : outdoor(h, kind); }
+
+    private void jobTick(float dt) {
+        if (job >= 0) {
+            jobT += dt;
+            if (jobT < 2) return;
+            jobT = 0;
+            Home h = byId(jobHome);
+            if (h == null || !h.lives) {
+                job = -1;
+                return;
+            }
+            if (!near(h, 34) || !g.world.loaded(h.x, h.z)) return;
+            jobHave = have(h, job);
+            if (jobHave < JOB_NEED[job]) return;
+            String what = JOB[job];
+            job = -1;
+            jobDay = g.day();
+            built++;
+            int pay = 5 + Math.min(5, built);
+            if (!g.creative) {
+                g.giveAll(Items.EMERALD, pay);
+                g.giveAll(built % 3 == 0 ? Items.DIAMOND : Items.GOLDEN_CARROT, 2);
+            }
+            g.sayAll("Obra entregue: " + what + "! " + h.name + " agradece" + (g.creative ? "" : " com " + pay + " esmeraldas"));
+            g.sfx(Audio.ACHIEVE);
+            for (int k = 0; k < 3; k++) g.launchFirework(h.x + k * 3 - 3, h.y + 7, h.z, k);
+            save();
+            return;
+        }
+        if (jobDay == g.day() || g.isNight()) return;
+        jobT += dt;
+        if (jobT < 20) return;
+        jobT = 0;
+        ArrayList<Home> l = new ArrayList<Home>();
+        for (Home h : homes) if (h.lives && h.ok && near(h, 30) && g.world.loaded(h.x, h.z)) l.add(h);
+        if (l.isEmpty()) return;
+        Home h = l.get((int) (Noise.hash2(g.seed ^ 0x0B4AL, g.day(), built) * l.size()) % l.size());
+        int k0 = (int) (Noise.hash2(g.seed ^ 0x0B4BL, g.day(), built) * 12);
+        for (int i = 0; i < 12; i++) {
+            int k = 1 + (k0 + i) % 12;
+            if (k == 12 && residents() < 2 || have(h, k) >= JOB_NEED[k]) continue;
+            job = k;
+            jobHome = h.id;
+            jobHave = 0;
+            g.sayAll(jobText() + " (veja no Livro da aventura)");
+            g.sfx(Audio.PICKUP);
+            save();
+            return;
+        }
+        jobDay = g.day(); // nada a pedir hoje
+    }
+
+    // ---- feira
+    private static final int[][] FAIR = {{Items.WHEAT_ITEM, 10, Items.EMERALD, 2}, {Items.CARROT, 10, Items.EMERALD, 2}, {Items.POTATO, 10, Items.EMERALD, 2},
+            {Items.FISH_RAW, 5, Items.EMERALD, 2}, {Items.LEATHER, 4, Items.EMERALD, 2}, {Items.COAL, 12, Items.EMERALD, 2},
+            {Items.EMERALD, 3, Items.DIAMOND, 1}, {Items.EMERALD, 2, Items.GOLDEN_APPLE, 1}, {Items.EMERALD, 1, Items.FIREWORK, 6}, {Items.EMERALD, 1, Blocks.GIFT, 2},
+            {Items.EMERALD, 2, Blocks.AQUARIUM, 1}, {Items.EMERALD, 2, Blocks.SOFA, 1}, {Items.EMERALD, 1, Blocks.LANTERN, 3}, {Items.EMERALD, 1, Items.PUMPKIN_SOUP, 3}};
+
+    public boolean fairOpen() {
+        double t = (g.time % Game.DAY_LENGTH) / Game.DAY_LENGTH;
+        return stall && residents() >= 2 && g.day() % 3 == 0 && t < 0.6;
+    }
+
+    /** Ofertas de hoje: 3 em que a feira compra e 4 em que ela vende. */
+    public int[][] fairOffers() {
+        int[][] r = new int[7][];
+        int a = (int) (Noise.hash2(g.seed ^ 0xFE1AL, g.day(), 1) * 6), b = (int) (Noise.hash2(g.seed ^ 0xFE1AL, g.day(), 2) * 8);
+        for (int i = 0; i < 3; i++) r[i] = FAIR[(a + i) % 6];
+        for (int i = 0; i < 4; i++) r[3 + i] = FAIR[6 + (b + i * 3) % 8];
+        return r;
+    }
+
+    public boolean fairSold(int i) { return fairDay == g.day() && (fairDone >> i & 1) != 0; }
+
+    public String fairBuy(int i) {
+        if (!fairOpen()) return "A feira já fechou";
+        if (fairSold(i)) return "Já acabou: volte na próxima feira";
+        int[] o = fairOffers()[i];
+        if (!g.trade(o)) return "Faltam " + Items.name(o[0]);
+        if (fairDay != g.day()) fairDone = 0;
+        fairDay = g.day();
+        fairDone |= 1 << i;
+        save();
+        return "Troca feita: " + o[3] + " " + Items.name(o[2]);
+    }
+
+    public String fairWhen() {
+        if (!stall) return "Feira: coloque uma Barraca de feira (a cada 3 dias)";
+        if (residents() < 2) return "Feira: precisa de 2 moradores";
+        if (fairOpen()) return "Feira aberta agora! Use a barraca";
+        int d = g.day() + 1;
+        while (d % 3 != 0) d++;
+        return "Próxima feira: dia " + d + ", de manhã";
+    }
+
+    boolean openFair(int x, int y, int z) {
+        if (!stall) stallPlaced(x, y, z);
+        if (fairOpen()) return true;
+        g.say(fairWhen());
+        return false;
+    }
+
+    void stallPlaced(int x, int y, int z) {
+        stall = true;
+        stallX = x; stallY = y; stallZ = z;
+        save();
+        g.say(fairWhen());
+    }
+
+    void stallGone(int x, int y, int z) {
+        if (stall && x == stallX && y == stallY && z == stallZ) stall = false;
+    }
+
+    private void fairTick() {
+        boolean now = fairOpen() && g.world.loaded(stallX, stallZ);
+        if (now && !fairOn) {
+            g.sayAll("Hoje tem feira na vila! Os moradores estão indo para a barraca");
+            g.sfx(Audio.TRADE);
+        }
+        fairOn = now;
+    }
+
+    /** Passeio do morador: feira ou visita. Devolve true se ele tem para onde ir. */
+    private boolean outing(Home h, Mob m, float dt) {
+        double tx, tz;
+        int ty;
+        if (fairOn && dist2(h.hx, h.hz, stallX, stallZ) < 60 * 60) {
+            h.friend = -1;
+            // atras da barraca, do lado oposto ao jogador: ninguem tapa o balcao
+            Entity who = g.playerEntity(0);
+            int k = homes.indexOf(h);
+            double a = Math.atan2(stallZ + 0.5 - who.z, stallX + 0.5 - who.x) + (k % 2 == 0 ? 1 : -1) * (0.45 + (k / 2 % 3) * 0.4);
+            tx = stallX + 0.5 + Math.cos(a) * 2.6;
+            tz = stallZ + 0.5 + Math.sin(a) * 2.6;
+            ty = stallY;
+        } else {
+            if (h.friend < 0) {
+                h.visitT -= dt;
+                if (h.visitT > 0 || h.helper || g.isNight()) return false;
+                h.visitT = 50 + (h.id * 17) % 40;
+                for (int i = 1; i < homes.size(); i++) {
+                    Home o = homes.get((homes.indexOf(h) + i + g.day()) % homes.size());
+                    if (o == h || !o.lives || o.mob == null || o.mob.sleeping || o.friend >= 0 || dist2(h.hx, h.hz, o.hx, o.hz) > 48 * 48) continue;
+                    h.friend = o.id;
+                    h.outT = 0;
+                    h.met = false;
+                    break;
+                }
+                if (h.friend < 0) return false;
+            }
+            Home o = byId(h.friend);
+            h.visitT -= dt;
+            if (o == null || o.mob == null || g.isNight() || h.visitT < 10) {
+                h.friend = -1;
+                h.visitT = 60;
+                h.outT = 0;
+                return false;
+            }
+            tx = o.mob.x; tz = o.mob.z; ty = (int) Math.floor(o.mob.y + 0.1);
+        }
+        double dx = tx - m.x, dz = tz - m.z, d = Math.sqrt(dx * dx + dz * dz);
+        boolean there = d < 2.4 && Math.abs(m.y - ty) < 2;
+        m.working = !there;
+        m.workX = tx;
+        m.workZ = tz;
+        if (!there) {
+            h.outT += dt;
+            if (h.outT > 9) { // porta ou parede no caminho: da a volta
+                h.outT = 0;
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4, x = Math.floor(tx + Math.cos(a) * 1.5) + 0.5, z = Math.floor(tz + Math.sin(a) * 1.5) + 0.5;
+                    if (!m.boxFree(g.world, x, ty + 0.02, z) || !Blocks.SOLID[g.world.get((int) Math.floor(x), ty - 1, (int) Math.floor(z))]) continue;
+                    g.puff(m.x, m.y + 0.8, m.z, Tex.SMOKE, 0.6f);
+                    m.x = x; m.y = ty + 0.02; m.z = z;
+                    m.vx = m.vy = m.vz = 0;
+                    break;
+                }
+            }
+        } else {
+            h.outT = 0;
+            if (h.friend >= 0 && !h.met) {
+                h.met = true;
+                Home o = byId(h.friend);
+                g.puff(m.x, m.y + 2.1, m.z, Tex.HEART_FULL, 0.7f);
+                g.puff(o.mob.x, o.mob.y + 2.1, o.mob.z, Tex.HEART_FULL, 0.7f);
+                if (near(h, 18)) g.say(h.name + " foi visitar " + o.name);
+            }
+        }
+        return true;
+    }
+
+    private static double dist2(double x, double z, double a, double b) { return (x - a) * (x - a) + (z - b) * (z - b); }
+
+    public int visitsNow() {
+        int n = 0;
+        for (Home h : homes) if (h.friend >= 0 && h.met) n++;
+        return n;
+    }
+
+    /** Usado nos testes: ninguem espera para visitar ou pedir. */
+    public void hurryTest() {
+        for (Home h : homes) h.visitT = h.friend >= 0 ? h.visitT : 0;
+        jobT = 30;
+    }
+
+    public void jobTest(int kind) { job = kind; jobHome = homes.get(0).id; jobT = 9; }
 
     private final Game g;
     private final File file;
@@ -66,6 +332,14 @@ public final class Village {
             String line;
             while ((line = r.readLine()) != null && homes.size() < MAX) {
                 v = line.trim().split(" ");
+                if (v[0].equals("F") && v.length >= 12) { // 4.3: feira e pedidos
+                    int[] q = new int[11];
+                    for (int i = 0; i < 11; i++) q[i] = Integer.parseInt(v[i + 1]);
+                    stall = q[0] == 1; stallX = q[1]; stallY = q[2]; stallZ = q[3];
+                    job = q[4] >= 1 && q[4] < JOB.length ? q[4] : -1;
+                    jobHome = q[5]; jobDay = q[6]; built = q[7]; fairDay = q[8]; fairDone = q[9];
+                    continue;
+                }
                 if (v.length < 12) continue;
                 Home h = new Home();
                 h.x = Integer.parseInt(v[0]); h.y = Integer.parseInt(v[1]); h.z = Integer.parseInt(v[2]);
@@ -89,11 +363,13 @@ public final class Village {
     }
 
     void save() {
-        if (file == null || homes.isEmpty() && !file.exists()) return;
+        if (file == null || homes.isEmpty() && !stall && !file.exists()) return;
         Writer w = null;
         try {
             w = new OutputStreamWriter(new FileOutputStream(file), "UTF-8");
             w.write(nextId + " " + prized + "\n");
+            w.write("F " + (stall ? 1 : 0) + " " + stallX + " " + stallY + " " + stallZ + " " + job + " " + jobHome + " " + jobDay + " " + built + " "
+                    + fairDay + " " + fairDone + " 0\n");
             for (Home h : homes)
                 w.write(h.x + " " + h.y + " " + h.z + " " + h.id + " " + h.name + " " + h.job + " " + h.rooms + " " + h.thanked + " "
                         + ((h.lives ? 1 : 0) | (h.helper ? 2 : 0) | (h.ok ? 4 : 0)) + " " + h.hx + " " + h.hy + " " + h.hz + "\n");
@@ -299,6 +575,12 @@ public final class Village {
                 check(h);
             }
         }
+        fairT += dt;
+        if (fairT > 1) {
+            fairT = 0;
+            fairTick();
+        }
+        jobTick(dt);
         for (int i = 0; i < homes.size(); i++) home(homes.get(i), dt);
     }
 
@@ -345,11 +627,13 @@ public final class Village {
         Mob m = h.mob;
         double dx = m.x - m.homeX, dz = m.z - m.homeZ, d = Math.sqrt(dx * dx + dz * dz);
         m.homeX = h.hx + 0.5; m.homeY = h.hy; m.homeZ = h.hz + 0.5;
-        if (d > 26 || m.sleeping && (d > 2 || Math.abs(m.y - h.hy) > 1.5)) {
+        boolean out = !m.sleeping && (fairOn || h.friend >= 0);
+        if (d > (out ? 64 : 26) || m.sleeping && (d > 2 || Math.abs(m.y - h.hy) > 1.5)) {
             m.x = m.homeX; m.y = m.homeY; m.z = m.homeZ;
             m.vx = m.vy = m.vz = 0;
         } else if (d > 12 && !m.working) m.yaw = (float) Math.atan2(dx, dz);
         thank(h, dt);
+        if (!m.sleeping && h.taskT < 0 && outing(h, m, dt)) return;
         if (h.helper && !m.sleeping) help(h, m, dt);
         else {
             m.working = false;

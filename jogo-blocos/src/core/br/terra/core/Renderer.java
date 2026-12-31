@@ -615,6 +615,11 @@ public final class Renderer {
         manageChunks(g, (loading ? 45_000_000L : 5_000_000L) / Math.max(1, views));
 
         float day = g.daylight();
+        boolean soft = softSky && fancy;
+        if (soft && !g.inAbyss()) { // a luz sobe e desce em curva, sem tranco no comeco e no fim
+            float k = Math.max(0f, Math.min(1f, (day - 0.25f) / 0.75f));
+            day = 0.25f + 0.75f * k * k * (3 - 2 * k);
+        }
         boolean under = g.headInWater();
         skyR = lerp(0.02f, 0.45f, (day - 0.25f) / 0.75f);
         skyG = lerp(0.03f, 0.72f, (day - 0.25f) / 0.75f);
@@ -1114,6 +1119,31 @@ public final class Renderer {
         return Mesher.quadPts(dyn, n, pts, tu + e, tv + e, tu + 1 * Tex.INV - e, tv + 1 * Tex.INV - e, sh, 15 * 16);
     }
 
+    /** 4.3: ceu em degrade e clarao suave em volta do sol. */
+    public static boolean softSky = true;
+    private static final int DOME = 20, HALO = 12, SEG = 16;
+
+    /** Faixa do ceu entre os angulos a0 e a1 (radianos) em volta da direcao (x,y,z). */
+    private int skyRing(int n, float x, float y, float z, float a0, float a1, float d, int tile) {
+        float ax = Math.abs(y) > 0.9f ? 1 : 0, ay = ax == 0 ? 1 : 0;
+        float ux = -z * ay, uy = z * ax, uz = x * ay - y * ax, ul = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
+        ux /= ul; uy /= ul; uz /= ul;
+        float vx = y * uz - z * uy, vy = z * ux - x * uz, vz = x * uy - y * ux;
+        float c0 = (float) Math.cos(a0) * d, s0 = (float) Math.sin(a0) * d, c1 = (float) Math.cos(a1) * d, s1 = (float) Math.sin(a1) * d;
+        float tu = (tile % Tex.PER_ROW + 0.5f) * Tex.INV, tv = (tile / Tex.PER_ROW + 0.5f) * Tex.INV;
+        for (int i = 0; i < SEG; i++) {
+            for (int k = 0; k < 4; k++) {
+                double t = (i + (k == 1 || k == 2 ? 1 : 0)) * 2 * Math.PI / SEG;
+                float c = k < 2 ? c0 : c1, s = k < 2 ? s0 : s1, p = (float) Math.cos(t) * s, q = (float) Math.sin(t) * s;
+                pts[k * 3] = x * c + ux * p + vx * q;
+                pts[k * 3 + 1] = y * c + uy * p + vy * q;
+                pts[k * 3 + 2] = z * c + uz * p + vz * q;
+            }
+            n = Mesher.quadPts(dyn, n, pts, tu, tv, tu, tv, 2f, 15 * 16);
+        }
+        return n;
+    }
+
     private void drawSky(Game g, float day, float far, double cx, double cy, double cz) {
         double th = sunAngle(g);
         float sx = (float) Math.cos(th), sy = (float) Math.sin(th), sz = 0.22f;
@@ -1121,9 +1151,17 @@ public final class Renderer {
         sx /= sl; sy /= sl; sz /= sl;
         float d = far * 0.8f;
         int n = 0;
+        boolean soft = softSky && fancy;
+        if (soft) {
+            n = ensureDyn(n, (DOME + HALO) * SEG * 4 * Mesher.FLOATS);
+            // do alto (azul forte) ate perto do horizonte, onde o ceu fica da cor da neblina
+            for (int i = 0; i < DOME; i++) n = skyRing(n, 0, 1, 0, i * 1.36f / DOME, (i + 1) * 1.36f / DOME, d, Tex.SKY_DEEP);
+            for (int i = 0; i < HALO; i++) n = skyRing(n, sx, sy, sz, i * 0.75f / HALO, (i + 1) * 0.75f / HALO, d, Tex.SKY_WARM);
+        }
+        int softEnd = n;
         // estrelas (giram com o ceu)
         float starA = Math.max(0f, Math.min(1f, (0.62f - day) / 0.3f));
-        int starsEnd = 0;
+        int starsEnd = softEnd;
         if (starA > 0.01f) {
             if (starDir == null) {
                 java.util.Random r = new java.util.Random(99);
@@ -1199,18 +1237,32 @@ public final class Renderer {
         gl.bindBuffer(GL.ARRAY_BUFFER, dynVbo);
         gl.bufferData(GL.ARRAY_BUFFER, floats(dyn, n), n * 4, GL.STREAM_DRAW);
         bindVertexArrays(0);
-        int starQuads = starsEnd / (Mesher.FLOATS * 4), all = skyEnd / (Mesher.FLOATS * 4), aurQuads = (n - skyEnd) / (Mesher.FLOATS * 4);
+        if (soft) {
+            float clear = (1f - 0.7f * g.rainLevel) * Math.max(0f, (day - 0.25f) / 0.75f);
+            for (int i = 0; i < DOME; i++) {
+                float k = 1f - i / (float) DOME;
+                gl.uniform1f(uAlpha, 0.62f * clear * k);
+                if (clear > 0.02f) gl.drawElements(GL.TRIANGLES, SEG * 6, GL.UNSIGNED_SHORT, i * SEG * 6 * 2);
+            }
+            float sunK = (0.16f + 0.6f * glow) * (1f - g.rainLevel) * Math.max(0f, Math.min(1f, (sy + 0.22f) * 4));
+            for (int i = 0; i < HALO; i++) {
+                float k = 1f - i / (float) HALO;
+                gl.uniform1f(uAlpha, sunK * k * k);
+                if (sunK > 0.02f) gl.drawElements(GL.TRIANGLES, SEG * 6, GL.UNSIGNED_SHORT, (DOME + i) * SEG * 6 * 2);
+            }
+        }
+        int base = softEnd / (Mesher.FLOATS * 4), starQuads = starsEnd / (Mesher.FLOATS * 4) - base, all = skyEnd / (Mesher.FLOATS * 4), aurQuads = (n - skyEnd) / (Mesher.FLOATS * 4);
         if (starQuads > 0) {
             gl.uniform1f(uAlpha, starA * 0.9f);
-            gl.drawElements(GL.TRIANGLES, starQuads * 6, GL.UNSIGNED_SHORT, 0);
+            gl.drawElements(GL.TRIANGLES, starQuads * 6, GL.UNSIGNED_SHORT, base * 6 * 2);
         }
         if (aurQuads > 0) {
             gl.uniform1f(uAlpha, 0.13f * aur);
             gl.drawElements(GL.TRIANGLES, aurQuads * 6, GL.UNSIGNED_SHORT, all * 6 * 2);
         }
-        if (all > starQuads) {
+        if (all > base + starQuads) {
             gl.uniform1f(uAlpha, 1f);
-            gl.drawElements(GL.TRIANGLES, (all - starQuads) * 6, GL.UNSIGNED_SHORT, starQuads * 6 * 2);
+            gl.drawElements(GL.TRIANGLES, (all - base - starQuads) * 6, GL.UNSIGNED_SHORT, (base + starQuads) * 6 * 2);
         }
         gl.uniform1f(uAlpha, 1f);
         gl.uniform1f(uFogStart, curFogS);

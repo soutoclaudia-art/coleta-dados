@@ -92,8 +92,8 @@ public final class Ui {
     private String toast = "";
     private float toastTime;
 
-    private static final int[] DIST = {3, 4, 5, 6};
-    private static final String[] DIST_NAME = {"Curta", "Média", "Longa", "Muito longa"};
+    private static final int[] DIST = {3, 4, 5, 6, 8};
+    private static final String[] DIST_NAME = {"Curta", "Média", "Longa", "Muito longa", "Máxima (pesada)"};
     private int distIdx = 1;
 
     private static int[] palette;
@@ -651,6 +651,7 @@ public final class Ui {
                 else if (k.equals("volsons")) { soundVol = Math.max(0, Math.min(4, Integer.parseInt(v))); soundsOn = soundVol > 0; }
                 else if (k.equals("linhas")) { int q = Integer.parseInt(v); for (int l : LINES) if (l == q) resLines = l; }
                 else if (k.equals("dividir")) sideBySide = v.equals("1");
+                else if (k.equals("ceu")) Renderer.softSky = v.equals("1");
                 else if (k.equals("festa")) partyOpt = Math.max(0, Math.min(Party.OPTION.length - 1, Integer.parseInt(v)));
                 else if (k.equals("medidor")) fpsOn = v.equals("1");
                 else if (k.equals("minimapa")) minimapOn = v.equals("1");
@@ -693,6 +694,7 @@ public final class Ui {
             w.write("volmusica=" + musicVol + "\n");
             w.write("volsons=" + soundVol + "\n");
             w.write("linhas=" + resLines + "\n");
+            w.write("ceu=" + (Renderer.softSky ? 1 : 0) + "\n");
             w.write("dividir=" + (sideBySide ? 1 : 0) + "\n");
             w.write("festa=" + partyOpt + "\n");
             w.write("medidor=" + (fpsOn ? 1 : 0) + "\n");
@@ -1473,6 +1475,7 @@ public final class Ui {
             Mesher.shadows = (Mesher.shadows + 1) % 3;
             renderer.requestRemesh();
         }
+        else if (s.startsWith("Céu e")) Renderer.softSky = !Renderer.softSky;
         else if (s.startsWith("Resolução")) resLines = resLines == 540 ? 720 : resLines == 720 ? 1080 : 540;
         else if (s.startsWith("Medidor")) fpsOn = !fpsOn;
         else if (s.startsWith("Tela dividida")) sideBySide = !sideBySide;
@@ -1546,7 +1549,7 @@ public final class Ui {
         }
         if (listKind == 5) {
             int n = game.marks.size();
-            String[] r = new String[n + 4];
+            String[] r = new String[n + 5];
             r[0] = n >= Game.MAX_MARKS ? "Limite de " + Game.MAX_MARKS + " lugares atingido" : "+ Marcar este lugar";
             for (int i = 0; i < n; i++) {
                 Game.Mark m = game.marks.get(i);
@@ -1556,7 +1559,16 @@ public final class Ui {
             }
             r[n + 1] = "Procurar a Torre dos Ventos mais perto";
             r[n + 2] = "Procurar o Altar das Dunas mais perto";
-            r[n + 3] = "Fechar";
+            r[n + 3] = "Procurar o Templo Gêmeo mais perto";
+            r[n + 4] = "Fechar";
+            return r;
+        }
+        if (listKind == 13) {
+            int[][] o = game.village.fairOffers();
+            String[] r = new String[o.length + 1];
+            for (int i = 0; i < o.length; i++) r[i] = game.village.fairSold(i) ? "Acabou por hoje ✓"
+                    : o[i][1] + " " + Items.name(o[i][0]) + "  →  " + o[i][3] + " " + Items.name(o[i][2]) + (game.inv.total(o[i][0]) >= o[i][1] ? "" : "   (falta)");
+            r[o.length] = "Fechar";
             return r;
         }
         if (listKind == 6) {
@@ -1579,6 +1591,11 @@ public final class Ui {
     private int markSel;
 
     private void listSelect37(int i) {
+        if (listKind == 13) {
+            if (i >= 7) closeList();
+            else showToast(game.village.fairBuy(i));
+            return;
+        }
         if (listKind == 9) {
             if (i > 2) closeList();
             else {
@@ -1632,8 +1649,8 @@ public final class Ui {
         }
         if (listKind == 5) {
             int extra = i - game.marks.size() - 1;
-            if (extra == 0 || extra == 1) {
-                String msg = game.adv.find(extra == 1);
+            if (extra >= 0 && extra <= 2) {
+                String msg = game.adv.find(extra);
                 go(PLAY);
                 showToast(msg);
             } else if (i > game.marks.size()) closeList();
@@ -1839,7 +1856,8 @@ public final class Ui {
                     "Tela dividida: " + (sideBySide ? "lado a lado" : "em cima e embaixo"),
                     "Medidor de fluidez: " + (fpsOn ? "ligado" : "desligado"),
                     "Sombras do sol: " + new String[]{"desligadas", "fixas", "seguem o sol (pesada)"}[Mesher.shadows],
-                    "Estações do ano: " + (seasonsOn ? "ligadas" : "desligadas"), "Voltar"};
+                    "Estações do ano: " + (seasonsOn ? "ligadas" : "desligadas"),
+                    "Céu e amanhecer: " + (Renderer.softSky ? "suaves" : "simples"), "Voltar"};
             case DEAD: return new String[]{"Renascer"};
             case LIST: return listItems();
         }
@@ -2437,6 +2455,9 @@ public final class Ui {
         } else if (u == Game.UI_ANVIL) {
             releaseAll();
             openList(4, PLAY);
+        } else if (u == Game.UI_FAIR) {
+            releaseAll();
+            openList(13, PLAY);
         } else if (u == Game.UI_CARE) {
             releaseAll();
             openList(12, PLAY);
@@ -2455,6 +2476,8 @@ public final class Ui {
     }
 
     /** Lista: 0 troca com morador, 1 encantamento, 2 conquistas. */
+    public int listKindTest() { return listKind; }
+
     private void openList(int kind, int ret) {
         if (state == PLAY) releaseAll();
         listKind = kind;
@@ -2544,6 +2567,7 @@ public final class Ui {
 
     private String listTitle() {
         if (listKind == 9) return "Expressões";
+        if (listKind == 13) return "Feira da vila · você tem " + game.inv.total(Items.EMERALD) + " esmeraldas";
         if (listKind == 11) return "Casas prontas";
         if (listKind == 12) return game.careMob == null ? "Bichinho" : (game.careMob.name.length() > 0 ? game.careMob.name : "Bichinho")
                 + "  ·  alegria " + Math.round(game.careMob.happy) + "%";
@@ -3045,6 +3069,18 @@ public final class Ui {
         int cols = ctSection == 0 ? topCols : 9;
         int rows = ctSection == 0 ? topRows : Inventory.MAIN / 9;
         int col = ctCursor % cols, row = ctCursor / cols;
+        if (wide()) { // bau e mochila lado a lado: esquerda e direita passam de um para o outro
+            if (nav == K_RIGHT && ctSection == 0 && col == cols - 1) {
+                ctSection = 1;
+                ctCursor = row * 9;
+                return;
+            }
+            if (nav == K_LEFT && ctSection == 1 && col == 0) {
+                ctSection = 0;
+                ctCursor = Math.min(row, topRows - 1) * topCols + topCols - 1;
+                return;
+            }
+        }
         if (nav == K_LEFT) col = (col + cols - 1) % cols;
         else if (nav == K_RIGHT) col = (col + 1) % cols;
         else if (nav == K_UP) {
@@ -3079,6 +3115,7 @@ public final class Ui {
     public float hintT;
     private boolean hintAim;
 
+    private final float[] holdT = new float[2];
     private float dDownT, lastThrowAt = -9;
     private boolean menuLt, menuRt;
     private boolean dDownAll;
@@ -3160,6 +3197,12 @@ public final class Ui {
             bindPlayer(i);
             if (toastTime > 0) toastTime -= dt;
             if (pausing(state)) paused = true;
+            // segurar o direcional para baixo joga o resto da pilha (cada jogador tem o seu relogio)
+            if (state != PLAY || !dDown) holdT[i] = 0;
+            else if (holdT[i] >= 0 && (holdT[i] += dt) > 0.6f) {
+                holdT[i] = -1;
+                game.throwSlot(game.selected, true);
+            }
         }
         if (!paused) {
             for (int i = 0; i < 2; i++) {
@@ -3415,11 +3458,11 @@ public final class Ui {
             case DEAD: p.rect(0, 0, p.width(), p.height(), 0x88600000); drawMenu(p, s, "Você morreu!", items(), p.height() * 0.4f); break;
             case HELP: drawHelp(p, s); break;
             case QUICK: drawQuick(p, s); break;
-            case INV: dim(p); drawInv(p, panel); break;
+            case INV: dim(p); if (wide()) drawWide(p, false); else drawInv(p, panel); break;
             case BOOK: dim(p); drawBook(p, s); break;
             case PAINT: dim(p); drawPaint(p, panel); break;
             case REMAP: drawRemap(p, s); break;
-            case CONTAINER: dim(p); drawContainer(p, panel); break;
+            case CONTAINER: dim(p); if (wide()) drawWide(p, true); else drawContainer(p, panel); break;
         }
         if (touchMode && state == PLAY && game != null && !photo) drawTouch(p, s);
         if (state == HELP || state == REMAP) hit(0, 0, p.width(), p.height(), H_PANEL, 0);
@@ -3911,6 +3954,152 @@ public final class Ui {
         hit(x, bottom - h, w, h, H_SCROLL, 1);
     }
 
+    // ---------------------------------------------------------------- 4.3: janelas largas (tela dividida em cima e embaixo)
+    private boolean wide() { return coop() && !sideBySide && !fullMenu; }
+
+    private void drawWide(Painter p, boolean box) {
+        lightUi = true;
+        try {
+            float s = Math.min(p.width() / 1256f, p.height() / 356f);
+            float pw = 1236 * s, ph = 340 * s, px = (p.width() - pw) / 2, py = (p.height() - ph) / 2;
+            whitePanel(p, s, px, py, pw, ph);
+            if (box) wideBox(p, s, px, py);
+            else wideInv(p, s, px, py);
+        } finally {
+            lightUi = false;
+        }
+    }
+
+    private static final float WS = 56, WG = 6;
+
+    private String itemLabel(Inventory inv, int i) {
+        int id = inv.id[i];
+        if (id == 0) return "(vazio)";
+        int max = Items.maxDurability(id);
+        return Items.name(id) + (inv.ench(i) > 0 ? enchLabel(inv, i) : "") + (max > 0 ? "  (" + (max - inv.wearOf(i)) + "/" + max + ")" : "");
+    }
+
+    private void lines(Painter p, float s, float x, float y, float size, float max, int color, String... t) {
+        for (int i = 0; i < t.length; i++) fit(p, t[i], x, y + i * size * 1.35f, size, max, color);
+    }
+
+    private void wideInv(Painter p, float s, float px, float py) {
+        Inventory inv = game.inv;
+        String[] tabs = {"Mochila", game.creative ? "Itens" : "Criar" + (craftOnly ? " ✓" : "")};
+        for (int i = 0; i < 2; i++) {
+            float ty = py + 12 * s + i * 50 * s;
+            boolean act = invTab == i;
+            p.rect(px + 12 * s, ty, 166 * s, 44 * s, act ? ACCENT : 0xFFDDDDDD);
+            if (act && invOnTabs) p.rectStroke(px + 12 * s, ty, 166 * s, 44 * s, 3 * s, 0xFF333333);
+            p.text(tabs[i], px + 95 * s, ty + 31 * s, 26 * s, act ? 0xFF1A1A1A : INK, 1);
+            hit(px + 12 * s, ty, 166 * s, 44 * s, H_TAB, i);
+        }
+        float ss = WS * s, st = (WS + WG) * s, sx = px + 192 * s, top = py + 11 * s, rx = sx + 9 * st + 16 * s, rw = px + 1226 * s - rx;
+        if (invTab == 0) {
+            float tx = px + 100 * s, ty = py;
+            for (int i = 0; i < Inventory.MAIN; i++) {
+                float x = sx + i % 9 * st, y = top + i / 9 * st + (i >= 9 ? 10 * s : 0);
+                boolean on = !invOnTabs && i == invCursor;
+                slot(p, s, x, y, ss, inv, i, on, i == heldSlot);
+                hit(x, y, ss, ss, H_SLOT, i);
+                if (on) { tx = x + ss / 2; ty = y + ss / 2; }
+            }
+            fit(p, itemLabel(inv, invCursor), rx, top + 30 * s, 28 * s, rw, INK);
+            if (!game.creative) {
+                String[] pc = {"Cabeça", "Peito", "Pernas", "Pés", "Mão esq."};
+                float step = rw / 5;
+                p.text("Armadura (" + game.armor() + ")", rx, top + 70 * s, 20 * s, INK_DIM, 0);
+                for (int c = 0; c < 5; c++) {
+                    int i = Inventory.ARMOR0 + c;
+                    float x = rx + c * step, y = top + 80 * s;
+                    boolean on = !invOnTabs && i == invCursor;
+                    slot(p, s, x, y, ss, inv, i, on, i == heldSlot);
+                    hit(x, y, ss, ss, H_SLOT, i);
+                    p.text(pc[c], x + ss / 2, y + ss + 19 * s, 17 * s, INK_DIM, 1);
+                    if (on) { tx = x + ss / 2; ty = y + ss / 2; }
+                }
+            }
+            drawDoll(p, s, px + 95 * s, py + 322 * s, 104 * s, tx, ty);
+            if (heldSlot >= 0) lines(p, s, rx, top + 200 * s, 22 * s, rw, 0xFFE65100, "Escolha onde colocar", "e aperte OK");
+            else if (gamepadMode) lines(p, s, rx, top + 188 * s, 20 * s, rw, INK_DIM, "R2: jogar 1 para o amigo", "L2: jogar a pilha toda", "X: mover   △: barra/mochila", "L3: organizar   Bola: fechar", "L1/R1: trocar de aba");
+            else lines(p, s, rx, top + 200 * s, 20 * s, rw, INK_DIM, "OK: mover o item", "Na aba: organizar", "Voltar: fechar");
+            return;
+        }
+        p.rect(px + 45 * s, py + 124 * s, 100 * s, 100 * s, 0xFFEDEDED);
+        if (game.creative) {
+            int cols = 8, vis = 5, cur = paletteCursor / cols, rows = (palette.length + cols - 1) / cols, first = Math.max(0, Math.min(cur - 2, rows - vis));
+            for (int i = first * cols; i < palette.length && i < (first + vis) * cols; i++) {
+                float x = sx + i % cols * (st + 8 * s), y = top + 5 * s + (i / cols - first) * st;
+                slot(p, s, x, y, ss, palette[i], 1, !invOnTabs && i == paletteCursor, false);
+                hit(x, y, ss, ss, H_PAL, i);
+            }
+            p.tile(Items.icon(palette[paletteCursor]), px + 53 * s, py + 132 * s, 84 * s);
+            fit(p, Items.name(palette[paletteCursor]), rx + 20 * s, top + 34 * s, 30 * s, rw - 20 * s, INK);
+            lines(p, s, rx + 20 * s, top + 90 * s, 21 * s, rw - 20 * s, INK_DIM, "X: colocar no espaço " + (game.selected + 1) + " da barra", "L1/R1: trocar de aba", "Bola: fechar");
+            return;
+        }
+        float bw = px + 1224 * s - sx, cw = (bw - (Recipes.CAT.length - 1) * 6 * s) / Recipes.CAT.length;
+        for (int i = 0; i < Recipes.CAT.length; i++) {
+            float x = sx + i * (cw + 6 * s);
+            p.rect(x, top, cw, 38 * s, i == craftCat ? 0xFF2E7D32 : 0xFFE4E4E4);
+            p.text(Recipes.CAT[i], x + cw / 2, top + 27 * s, 21 * s, i == craftCat ? 0xFFFFFFFF : INK, 1);
+            hit(x, top, cw, 38 * s, H_CAT, i);
+        }
+        Recipes.Recipe[] rs = recipes();
+        int n = rs.length, vis = 5;
+        if (craftCursor >= n) craftCursor = n - 1;
+        int first = Math.max(0, Math.min(craftCursor - 2, n - vis));
+        for (int k = 0; k < vis && first + k < n; k++) {
+            Recipes.Recipe r = rs[first + k];
+            boolean f = !invOnTabs && first + k == craftCursor, fix = r == REPAIR, ok = fix ? game.canRepairHeld() : r.can(inv);
+            float y = top + 45 * s + k * 55 * s, mid = sx + 440 * s;
+            p.rect(sx, y, bw, 51 * s, f ? 0xFFFFF0C0 : 0xFFF0F0F0);
+            if (f) p.rectStroke(sx, y, bw, 51 * s, 3 * s, ACCENT);
+            p.tile(fix ? Tex.XP_ORB : Items.icon(r.out), sx + 8 * s, y + 5 * s, 41 * s);
+            fit(p, fix ? "Consertar " + Items.name(game.selectedItem()) : r.outCount + " " + Items.name(r.out), sx + 60 * s, y + 34 * s, 25 * s, 370 * s, ok ? INK : INK_DIM);
+            fit(p, fix ? Game.REPAIR_LEVELS + " níveis (você tem " + game.xpLevel() + ")" : r.ingredients(), mid, y + 33 * s, 21 * s, bw - 450 * s, ok ? 0xFF2E7D32 : 0xFFC62828);
+            hit(sx, y, bw, 51 * s, H_CRAFT, first + k);
+        }
+        if (craftCursor >= 0 && craftCursor < n) p.tile(rs[craftCursor] == REPAIR ? Tex.XP_ORB : Items.icon(rs[craftCursor].out), px + 53 * s, py + 132 * s, 84 * s);
+        lines(p, s, px + 14 * s, py + 250 * s, 18 * s, 166 * s, INK_DIM, (craftCursor + 1) + " de " + n, game.nearTable ? "X: criar  △: vários" : "Falta a bancada", "◀ ▶: assunto");
+    }
+
+    private void wideBox(Painter p, float s, float px, float py) {
+        Container ct = game.openContainer;
+        if (ct == null) return;
+        float ss = WS * s, st = (WS + WG) * s, lx = px + 14 * s, rx = px + 1222 * s - 9 * st + WG * s, top = py + 12 * s, lw = 9 * st;
+        p.rect(px + 612 * s, py + 14 * s, 3 * s, 312 * s, 0xFFD0D0D0);
+        if (ct.chest()) {
+            for (int i = 0; i < 27; i++) {
+                float x = lx + i % 9 * st, y = top + i / 9 * st;
+                slot(p, s, x, y, ss, ct.inv, i, ctSection == 0 && ctCursor == i, false);
+                hit(x, y, ss, ss, H_CTTOP, i);
+            }
+        } else {
+            String[] lb = {"Para assar", "Combustível", "Pronto"};
+            for (int i = 0; i < 3; i++) {
+                float x = lx + 40 * s + i * 180 * s;
+                p.text(lb[i], x + 36 * s, top + 24 * s, 20 * s, INK_DIM, 1);
+                slot(p, s, x, top + 34 * s, 72 * s, ct.inv, i, ctSection == 0 && ctCursor == i, false);
+                hit(x, top + 34 * s, 72 * s, 72 * s, H_CTTOP, i);
+            }
+            float fire = ct.burnMax > 0 ? ct.burn / ct.burnMax : 0;
+            p.rect(lx + 40 * s, top + 126 * s, 432 * s, 16 * s, 0xFFD0D0D0);
+            p.rect(lx + 40 * s, top + 126 * s, 432 * s * ct.cook, 16 * s, 0xFF424242);
+            p.rect(lx + 40 * s, top + 150 * s, 432 * s, 12 * s, 0xFFD0D0D0);
+            p.rect(lx + 40 * s, top + 150 * s, 432 * s * fire, 12 * s, 0xFFFF8020);
+        }
+        for (int i = 0; i < Inventory.MAIN; i++) {
+            float x = rx + i % 9 * st, y = top + i / 9 * st + (i >= 9 ? 8 * s : 0);
+            slot(p, s, x, y, ss, game.inv, i, ctSection == 1 && ctCursor == i, false);
+            hit(x, y, ss, ss, H_CTINV, i);
+        }
+        Inventory si = ctSection == 0 ? ct.inv : game.inv;
+        fit(p, (ct.chest() ? Blocks.NAME[ct.type] : Blocks.NAME[ct.type] + (ct.burn > 0 ? ": acesa" : ": apagada")) + "  |  sua mochila à direita", lx, top + 214 * s, 21 * s, lw, INK_DIM);
+        fit(p, ctCursor < si.size() ? itemLabel(si, ctCursor) : "", lx, top + 252 * s, 28 * s, lw, INK);
+        fit(p, (gamepadMode ? "X" : "OK") + ": passar a pilha para o outro lado   " + (gamepadMode ? "Bola" : "Voltar") + ": fechar", lx, top + 292 * s, 20 * s, lw, INK_DIM);
+    }
+
     private void drawContainer(Painter p, float s) {
         lightUi = true;
         try { drawContainerBody(p, s); } finally { lightUi = false; }
@@ -4069,6 +4258,18 @@ public final class Ui {
                     "  Esqueleto de gelo (neve): flecha que deixa lento.",
                     "  Templo, iglu e gruta submersa têm baú.",
                     "",
+                    "NOVIDADES DA 4.3",
+                    "  Jogar itens: direcional p/ baixo joga 1; segure e",
+                    "  joga a pilha. L2 também joga esmeralda, diamante",
+                    "  e barras. Mire no amigo: o item vai direto a ele.",
+                    "  Templo Gêmeo: masmorra para dois, com 4 salas.",
+                    "  Pausa > Lugares marcados > Procurar o Templo.",
+                    "  Amuleto Gêmeo: leva até o amigo (ou para casa).",
+                    "  Vila: vizinhos se visitam e pedem obras. Veja o",
+                    "  pedido em Pausa > Livro da aventura > Vila.",
+                    "  Barraca de feira: a cada 3 dias, de manhã, os",
+                    "  moradores compram e vendem barato.",
+                    "  Opções > Imagem: distância máxima e céu suave.",
                     "NOVIDADES DA 4.2",
                     "  Pausa > Livro da aventura: coleções com prêmio,",
                     "  3 desafios por dia, adesivos, vila e fotos.",
@@ -4197,6 +4398,12 @@ public final class Ui {
         p.rect(x, y, w * Math.max(0, Math.min(1, k)), h, k >= 1 ? 0xFF2E9E44 : 0xFFE09A2C);
     }
 
+    /** Texto que encolhe para caber em max. */
+    private static void fit(Painter p, String t, float x, float y, float fs, float max, int color) {
+        float w = p.textWidth(t, fs);
+        p.text(t, x, y, w > max ? fs * max / w : fs, color, 0);
+    }
+
     private void drawBook(Painter p, float s) {
         final int INK = 0xFF3A2A18, SOFT = 0xFF7A6850;
         Album a = game.album;
@@ -4259,7 +4466,7 @@ public final class Ui {
                 String[] t = {"Sua vila ainda não tem casas.", "", "1. Construa uma casa com telhado", "2. Ponha porta, cama e luz", "3. Prenda a Placa de casa na parede", "    do lado de dentro", "4. Espere: um morador vem morar!", "", "Placa: 4 tábuas + 1 graveto na bancada"};
                 for (int i = 0; i < t.length; i++) p.text(t[i], x + 50 * s, top + 50 * s + i * 36 * s, 23 * s, INK, 0);
             }
-            for (int i = 0; i < v.homes.size() && i < 9; i++) {
+            for (int i = 0; i < v.homes.size() && i < 7; i++) {
                 Village.Home h = v.homes.get(i);
                 float ry = top + 26 * s + i * 52 * s;
                 p.text(h.lives ? h.name + ", " + Game.JOB_NAME[h.job] + (h.helper ? " (ajudante)" : "") : "Casa vazia", x + 50 * s, ry + 20 * s, 21 * s, INK, 0);
@@ -4268,7 +4475,16 @@ public final class Ui {
                 if (w > lw - 60 * s) fs *= (lw - 60 * s) / w;
                 p.text(d, x + 50 * s, ry + 41 * s, fs, h.ok ? 0xFF2E7D32 : 0xFFC05020, 0);
             }
-            if (v.homes.size() > 9) p.text("e mais " + (v.homes.size() - 9) + " casas", x + 50 * s, top + 510 * s, 18 * s, SOFT, 0);
+            if (v.homes.size() > 7) p.text("e mais " + (v.homes.size() - 7) + " casas", x + 50 * s, top + 404 * s, 18 * s, SOFT, 0);
+            if (!v.homes.isEmpty()) {
+                float qy = top + 414 * s;
+                p.rect(x + 40 * s, qy, lw - 40 * s, 92 * s, 0xFFFFE9B8);
+                String j = v.jobText(), l2 = j == null ? "Obras entregues: " + v.built + ". Amanhã tem outro!" : "Precisa: " + v.jobHint();
+                if (j == null) j = "Nenhum pedido de obra agora";
+                fit(p, j, x + 52 * s, qy + 28 * s, 20 * s, lw - 64 * s, INK);
+                fit(p, l2, x + 52 * s, qy + 53 * s, 17 * s, lw - 64 * s, 0xFF2E7D32);
+                fit(p, v.fairWhen(), x + 52 * s, qy + 79 * s, 17 * s, lw - 64 * s, SOFT);
+            }
             float rx = x + lw + 30 * s;
             p.rect(rx - 16 * s, top + 16 * s, lw - 50 * s, 490 * s, 0xFFFFFFFF);
             p.text("Cômodos que rendem presente", rx, top + 48 * s, 22 * s, INK, 0);

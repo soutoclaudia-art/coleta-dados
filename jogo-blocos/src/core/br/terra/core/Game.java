@@ -17,7 +17,7 @@ public final class Game {
     public static final float DAY_LENGTH = 600f; // segundos por ciclo dia+noite
     public static final float EYE = 1.62f;
     public static final int CREATIVE = 0, SURVIVAL = 1, PARKOUR = 2;
-    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3, UI_TRADE = 4, UI_ENCHANT = 5, UI_SIGN = 6, UI_BREW = 7, UI_ANVIL = 8, UI_CARE = 9, UI_PAINT = 10;
+    public static final int UI_NONE = 0, UI_TABLE = 1, UI_CHEST = 2, UI_FURNACE = 3, UI_TRADE = 4, UI_ENCHANT = 5, UI_SIGN = 6, UI_BREW = 7, UI_ANVIL = 8, UI_CARE = 9, UI_PAINT = 10, UI_FAIR = 11;
 
     /** Morador com quem o jogador esta negociando. */
     public Mob tradeMob;
@@ -577,10 +577,20 @@ public final class Game {
         double cp = Math.cos(pitch);
         double dx = -Math.sin(p.yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(p.yaw) * cp;
         Drop d = new Drop(item, n, wear, p.x + dx * 0.4, eyeY() - 0.3, p.z + dz * 0.4);
-        d.vx = (float) (dx * 6);
-        d.vy = (float) (dy * 6 + 2);
-        d.vz = (float) (dz * 6);
-        d.pickupDelay = 1.0f; // quem jogou nao pega de volta na hora
+        d.vx = (float) (dx * 8);
+        d.vy = (float) (dy * 6 + 2.5);
+        d.vz = (float) (dz * 8);
+        d.pickupDelay = 0.25f;
+        d.from = cur;
+        // mirando mais ou menos no amigo: o item vai direto para ele
+        if (players > 1 && !playerOut(1 - cur)) {
+            Entity o = ps[1 - cur].e;
+            double ox = o.x - p.x, oy = o.y + 0.9 - eyeY(), oz = o.z - p.z, od = Math.sqrt(ox * ox + oy * oy + oz * oz);
+            if (od < 14 && (od < 1.5 || (ox * dx + oy * dy + oz * dz) / od > 0.8)) {
+                d.to = 1 - cur;
+                say("Jogou " + n + " " + Items.name(item) + " para o jogador " + (2 - cur));
+            }
+        }
         drops.add(d);
         if (drops.size() > 160) drops.remove(0);
         sfx(Audio.PLACE);
@@ -668,6 +678,7 @@ public final class Game {
             bind(i);
             if (story != null) story.tick(i == 0 ? dt : 0.5f);
             adv.tick(dt);
+            twin.tick(dt);
             if (!parkour) album.tick(dt, i == 0);
         }
         bind(0);
@@ -1393,6 +1404,7 @@ public final class Game {
         if (b == Blocks.SIGN) signs.remove(key(x, y, z));
         if (b == Blocks.CANVAS) canvases.remove(key(x, y, z));
         if (b == Blocks.PLAQUE) village.removed(x, y, z);
+        if (b == Blocks.STALL) village.stallGone(x, y, z);
         // cama: remove a outra metade
         if (b == Blocks.BED || b == Blocks.TUB) {
             int bf = meta & 3, sgn = (meta & 4) != 0 ? -1 : 1;
@@ -1834,6 +1846,15 @@ public final class Game {
     // ---------------------------------------------------------------- 4.0: caixa de musica, fogos, laco, lanca, expressoes
     public final MiniGames mini = new MiniGames(this);
     public final Adventure adv = new Adventure(this);
+    /** 4.3 */
+    public final TwinTemple twin = new TwinTemple(this);
+
+    void leaveVehicle() { leaveMount(); }
+
+    void goHome() {
+        teleportSpawn();
+        fallStartY = p.y;
+    }
     public Story story;
     /** 4.2: livro da aventura, vila do jogador, festa de hoje e quadros pintados (16x16 cores). */
     public Album album;
@@ -2370,7 +2391,7 @@ public final class Game {
     private void useItem(int held) {
         if (dead) return;
         if (hasHit && targetMob == null && (hit.block == Blocks.AQUARIUM || hit.block == Blocks.GIFT || hit.block == Blocks.CAKE
-                || hit.block == Blocks.CANVAS || hit.block == Blocks.PLAQUE) && interact()) return;
+                || hit.block == Blocks.CANVAS || hit.block == Blocks.PLAQUE || hit.block == Blocks.STALL) && interact()) return;
         if (held == Items.FISHING_ROD) {
             useRod();
             return;
@@ -2389,7 +2410,7 @@ public final class Game {
         }
         if (targetMob != null && useOnMob(targetMob, held)) return;
         if (targetMob != null && feedAnimal(targetMob, held)) return;
-        if (!(hasHit && Blocks.usable(hit.block)) && adv.useItem(held)) return;
+        if (!(hasHit && Blocks.usable(hit.block)) && (adv.useItem(held) || twin.useItem(held))) return;
         if (hasHit && hit.block == Blocks.SINK && interact()) return;
         if (useSpecial(held)) return;
         if (held == Items.IGNITER) {
@@ -2527,6 +2548,11 @@ public final class Game {
             sfx(Audio.PLACE);
             say(held == Items.MASK ? "Máscara: enxerga mais longe e tem mais ar embaixo d'água"
                     : held == Items.FLIPPERS ? "Nadadeiras: nada bem mais rápido" : Items.name(held) + " equipado");
+            return;
+        }
+        // 4.3: o que nao tem uso na mao (esmeralda, diamante, barras...) e jogado para a frente
+        if (held != 0 && !Items.isBlock(held) && held != Items.SEEDS && Items.maxStack(held) > 1) {
+            throwSlot(selected, false);
             return;
         }
         if (!hasHit) return;
@@ -3249,6 +3275,7 @@ public final class Game {
         }
         if (held == Blocks.CANVAS) openCanvas(x, y, z);
         if (held == Blocks.PLAQUE) village.placed(x, y, z);
+        if (held == Blocks.STALL) village.stallPlaced(x, y, z);
         if (Blocks.falls(held)) settle(x, y, z);
         sfx(Audio.placeFor(held));
         if (!creative) inv.takeOne(selected);
@@ -3754,6 +3781,13 @@ public final class Game {
                 sfx(Audio.CHEST);
                 return true;
             }
+            case Blocks.TWIN_LEVER:
+                twin.use(hit.x, hit.y, hit.z);
+                return true;
+            case Blocks.STALL:
+                if (village.openFair(hit.x, hit.y, hit.z)) openUi = UI_FAIR;
+                sfx(Audio.CLICK);
+                return true;
             case Blocks.WIND_LEVER:
             case Blocks.WIND_CORE:
             case Blocks.SAND_ALTAR:
@@ -4105,6 +4139,8 @@ public final class Game {
                 a.count -= mv;
                 b.age = Math.min(a.age, b.age);
                 b.pickupDelay = Math.max(a.pickupDelay, b.pickupDelay);
+                b.from = a.from;
+                b.to = a.to;
                 if (a.count <= 0) {
                     drops.remove(i);
                     break;
@@ -4123,7 +4159,8 @@ public final class Game {
         }
         for (int i = drops.size() - 1; i >= 0; i--) {
             Drop d = drops.get(i);
-            if (players > 1) bind(nearestPlayer(d.x, d.y, d.z));
+            if (players > 1) bind(d.to >= 0 && d.age < 4 && !playerOut(d.to) ? d.to : d.from >= 0 && d.age < 6 && !playerOut(1 - d.from) ? 1 - d.from : nearestPlayer(d.x, d.y, d.z));
+            boolean aimed = d.to == cur && d.age < 4, mine = d.from == cur && !aimed;
             double cx = p.x, cy = p.y + 0.8, cz = p.z;
             d.age += dt;
             d.spin += dt * 2;
@@ -4134,11 +4171,12 @@ public final class Game {
             }
             double dx = cx - d.x, dy = cy - d.y, dz = cz - d.z;
             double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (!dead && d.pickupDelay <= 0 && dist < 3.2) {
-                if (dist < 0.9) {
+            // o proprio item jogado so volta depois de um tempo e passando por cima dele
+            if (!dead && d.pickupDelay <= 0 && (mine ? d.age > 2.5f && dist < 1.3 : dist < (aimed ? 20 : 3.2))) {
+                if (dist < (mine ? 1.3 : 0.9)) {
                     // com fome, a comida pega e comida na hora; o que sobrar vai para a mochila
                     int fv = Items.food(d.item);
-                    if (!creative && fv > 0 && food < 20 && d.item != Items.GOLDEN_APPLE && d.item != Items.BUCKET_MILK) {
+                    if (!creative && d.from < 0 && fv > 0 && food < 20 && d.item != Items.GOLDEN_APPLE && d.item != Items.BUCKET_MILK) {
                         int ate = 0;
                         while (d.count > 0 && food < 20) {
                             food = Math.min(20, food + fv);
@@ -4152,7 +4190,7 @@ public final class Game {
                             continue;
                         }
                     }
-                    int left = creative ? 0 : inv.add(d.item, d.count, d.wear);
+                    int left = creative && d.from < 0 ? 0 : inv.add(d.item, d.count, d.wear);
                     if (left < d.count) {
                         sfx(Audio.PICKUP);
                         if (left == 0) {
@@ -4162,9 +4200,10 @@ public final class Game {
                         d.count = left;
                     }
                 } else {
-                    d.vx = dx / dist * 6;
-                    d.vy = dy / dist * 6;
-                    d.vz = dz / dist * 6;
+                    double pull = aimed ? 11 : 6;
+                    d.vx = dx / dist * pull;
+                    d.vy = dy / dist * pull;
+                    d.vz = dz / dist * pull;
                     d.x += d.vx * dt;
                     d.y += d.vy * dt;
                     d.z += d.vz * dt;
@@ -5713,6 +5752,7 @@ public final class Game {
     public void respawn() {
         dead = false;
         double[] floor = adv.respawnAt();
+        if (floor == null) floor = twin.respawnAt();
         p.health = 20;
         food = 20;
         p.air = maxAir();
@@ -7418,12 +7458,12 @@ public final class Game {
     public static final int ACH_WOOD = 0, ACH_TABLE = 1, ACH_PICK = 2, ACH_IRON = 3, ACH_DIAMOND = 4, ACH_NIGHT = 5,
             ACH_HUNTER = 6, ACH_FARMER = 7, ACH_DOG = 8, ACH_BOAT = 9, ACH_TRADE = 10, ACH_ENCHANT = 11,
             ACH_DUNGEON = 12, ACH_WOOL = 13, ACH_FISH = 14, ACH_BOSS = 15, ACH_ABYSS = 16,
-            ACH_GLIDE = 17, ACH_DECOR = 18, ACH_POTION = 19, ACH_SNOW = 20, ACH_SEA = 21, ACH_FRIEND = 22, ACH_STORY = 23, ACH_LASSO = 24, ACH_TOWER = 25, ACH_SERPENT = 26, ACH_CARE = 27, ACH_HOUSE = 28, ACH_VILLAGE = 29, ACH_BOOK = 30;
+            ACH_GLIDE = 17, ACH_DECOR = 18, ACH_POTION = 19, ACH_SNOW = 20, ACH_SEA = 21, ACH_FRIEND = 22, ACH_STORY = 23, ACH_LASSO = 24, ACH_TOWER = 25, ACH_SERPENT = 26, ACH_CARE = 27, ACH_HOUSE = 28, ACH_VILLAGE = 29, ACH_BOOK = 30, ACH_TWIN = 31;
     public static final String[] ACH_NAME = {"Primeira madeira", "Mão na massa", "Hora de minerar", "Ferro!",
             "Diamante!", "Primeira noite", "Caçador de sombras", "Fazendeiro", "Melhor amigo", "Marinheiro",
             "Bom negócio", "Encantador", "Explorador de masmorras", "Lã colorida", "Pescador", "Herói do reino", "Além do portal",
             "Asas de pano", "Casa bonita", "Alquimista", "Guerra de neve", "Tesouro do mar", "Mão amiga",
-            "Contador de histórias", "Laço certeiro", "Senhor dos ventos", "Domador da serpente", "Melhor cuidador", "Casa própria", "Bem-vindo, vizinho", "Página completa"};
+            "Contador de histórias", "Laço certeiro", "Senhor dos ventos", "Domador da serpente", "Melhor cuidador", "Casa própria", "Bem-vindo, vizinho", "Página completa", "Dupla imbatível"};
     public static final String[] ACH_HINT = {"Pegue um tronco", "Crie uma bancada de trabalho", "Crie uma picareta",
             "Consiga uma barra de ferro", "Ache um diamante", "Sobreviva até o dia 2", "Derrote um monstro",
             "Colha trigo", "Dome um cachorro com osso", "Ande de barco", "Negocie com um morador",
@@ -7432,7 +7472,7 @@ public final class Game {
             "Plane de asa-delta", "Coloque um quadro, moldura ou suporte", "Beba uma poção",
             "Acerte uma criatura com bola de neve", "Abra o baú de um naufrágio", "Levante um amigo caído",
             "Complete uma história dos moradores", "Lace um animal",
-            "Vença o Colosso no alto da Torre dos Ventos", "Vença a Serpente das Dunas", "Cuide de um bicho com carinho e banho", "Coloque uma casa pronta", "Traga um morador para a sua vila", "Complete uma página do livro da aventura"};
+            "Vença o Colosso no alto da Torre dos Ventos", "Vença a Serpente das Dunas", "Cuide de um bicho com carinho e banho", "Coloque uma casa pronta", "Traga um morador para a sua vila", "Complete uma página do livro da aventura", "Abra o cofre do Templo Gêmeo"};
 
     public boolean hasAch(int i) { return (achievements & (1 << i)) != 0; }
 

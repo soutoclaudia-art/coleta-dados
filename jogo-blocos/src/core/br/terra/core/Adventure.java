@@ -152,6 +152,12 @@ public final class Adventure {
         return lx < 1.9 || lz < 1.9 || lx > 14.1 || lz > 14.1 ? -1 : floorOf(g.p.y, b);
     }
 
+    boolean inTower(Entity e) {
+        int cx = (int) Math.floor(e.x) >> 4, cz = (int) Math.floor(e.z) >> 4, b = tower(cx, cz);
+        double lx = e.x - cx * 16, lz = e.z - cz * 16;
+        return b >= 0 && lx >= 1.9 && lz >= 1.9 && lx <= 14.1 && lz <= 14.1 && floorOf(e.y, b) >= 0;
+    }
+
     private boolean open(int cx, int cz, int b, int k) {
         int q = corner(k);
         return g.world.get(cx * 16 + q, b + 6 * (k + 1), cz * 16 + q) != Blocks.WIND_SEAL;
@@ -565,9 +571,17 @@ public final class Adventure {
     }
 
     // ---------------------------------------------------------------- achar no mapa
-    private boolean exists(int cx, int cz, boolean altar) {
+    private static final int K_TOWER = 0, K_ALTAR = 1, K_TWIN = 2;
+    private static final String[] PLACE = {TOWER, ALTAR, TwinTemple.NAME};
+
+    private boolean exists(int cx, int cz, int kind) {
         WorldGen w = g.world.gen;
-        if (!(altar ? w.hasAltar(cx, cz) : w.hasTower(cx, cz))) return false;
+        boolean altar = kind == K_ALTAR;
+        if (!(altar ? w.hasAltar(cx, cz) : kind == K_TWIN ? w.hasTwin(cx, cz) : w.hasTower(cx, cz))) return false;
+        if (kind == K_TWIN) {
+            int q = g.world.peek(cx * 16 + 1, w.structBase(cx, cz) - 3, cz * 16 + 2);
+            return q < 0 || q == Blocks.TWIN_BRICK;
+        }
         int b = w.structBase(cx, cz);
         int now = altar ? g.world.peek(cx * 16 + 8, b + 2, cz * 16 + 8) : g.world.peek(cx * 16 + 1, b + 2, cz * 16 + 2);
         return now < 0 || now == (altar ? Blocks.SAND_ALTAR : Blocks.WIND_BRICK);
@@ -578,12 +592,12 @@ public final class Adventure {
         return false;
     }
 
-    private boolean mark(int cx, int cz, boolean altar) {
+    private boolean mark(int cx, int cz, int kind) {
         int x = cx * 16 + 8, z = cz * 16 + 8;
         if (marked(x, z)) return true;
         if (g.marks.size() >= Game.MAX_MARKS) return false;
         Game.Mark m = new Game.Mark();
-        m.name = altar ? ALTAR : TOWER;
+        m.name = PLACE[kind];
         m.x = x;
         m.y = g.world.gen.structBase(cx, cz) + 1;
         m.z = z;
@@ -592,8 +606,10 @@ public final class Adventure {
         return true;
     }
 
-    /** Marca a torre ou o altar mais perto que ainda nao esta na lista. */
-    public String find(boolean altar) {
+    public String find(boolean altar) { return find(altar ? K_ALTAR : K_TOWER); }
+
+    /** Marca a torre (0), o altar (1) ou o templo gemeo (2) mais perto que ainda nao esta na lista. */
+    public String find(int altar) {
         if (g.inAbyss()) return "Procure na superfície, fora do Abismo";
         if (g.marks.size() >= Game.MAX_MARKS) return "Apague um lugar da lista para marcar outro";
         int px = curCx(), pz = curCz(), bx = 0, bz = 0;
@@ -607,10 +623,10 @@ public final class Adventure {
                     bx = px + dx;
                     bz = pz + dz;
                 }
-        if (best > 1e17) return altar ? "Nenhum altar por perto. Procure um deserto" : "Nenhuma torre por perto. Explore mais longe";
+        if (best > 1e17) return altar == K_ALTAR ? "Nenhum altar por perto. Procure um deserto" : (altar == K_TWIN ? "Nenhum templo" : "Nenhuma torre") + " por perto. Explore mais longe";
         mark(bx, bz, altar);
         seen.add(Chunk.key(bx, bz));
-        return (altar ? ALTAR : TOWER) + " a " + (int) (Math.sqrt(best) * 16) + " blocos: siga a seta";
+        return PLACE[altar] + " a " + (int) (Math.sqrt(best) * 16) + " blocos: siga a seta";
     }
 
     private void spot() {
@@ -618,12 +634,13 @@ public final class Adventure {
         for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++) {
             int cx = px + dx, cz = pz + dz;
             if (seen.contains(Chunk.key(cx, cz)) || !g.world.loaded(cx * 16, cz * 16)) continue;
-            boolean t = exists(cx, cz, false), a = !t && exists(cx, cz, true);
-            if (!t && !a) continue;
+            int kind = -1;
+            for (int i = 0; i < 3 && kind < 0; i++) if (exists(cx, cz, i)) kind = i;
+            if (kind < 0) continue;
             seen.add(Chunk.key(cx, cz));
             if (marked(cx * 16 + 8, cz * 16 + 8)) continue;
-            boolean ok = mark(cx, cz, a);
-            g.say((t ? "Uma torre enorme! Procure a porta" : "Um altar antigo no deserto...") + (ok ? " (marcado nos seus lugares)" : ""));
+            boolean ok = mark(cx, cz, kind);
+            g.say((kind == K_TOWER ? "Uma torre enorme! Procure a porta" : kind == K_ALTAR ? "Um altar antigo no deserto..." : "Um templo de dois sóis! Desça pela escada") + (ok ? " (marcado nos seus lugares)" : ""));
         }
     }
 }

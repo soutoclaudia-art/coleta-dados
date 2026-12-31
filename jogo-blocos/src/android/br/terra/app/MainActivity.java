@@ -202,7 +202,9 @@ public final class MainActivity extends Activity {
         if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return true;
         if (action == KeyEvent.ACTION_DOWN && e.getRepeatCount() > 0) return true;
         boolean down = action == KeyEvent.ACTION_DOWN;
-        boolean pad = fromPad(e.getSource());
+        // alguns controles mandam o direcional como teclado: vale o que o aparelho e, nao so a tecla
+        InputDevice src = e.getDevice();
+        boolean pad = fromPad(e.getSource()) || src != null && fromPad(src.getSources());
         int dev = e.getDeviceId();
         synchronized (lock) {
             int dir = 0;

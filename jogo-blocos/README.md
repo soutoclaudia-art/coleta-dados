@@ -1,7 +1,7 @@
 # Terra de Blocos
 
 Jogo de blocos em 3D (construir, minerar, sobreviver) para Fire TV Stick 4K e Mi TV Stick 4K.
-Versão 4.2. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
+Versão 4.3. Funciona na TV (controle remoto ou controle de PlayStation) e no celular (toque na tela ou controle Bluetooth). Dois modos, cada um com seu mundo salvo:
 
 - **Criativo:** blocos infinitos, voo, sem dano, paleta com todos os blocos e itens.
 - **Sobrevivência:** vida, fome, armadura, Capivaras de dia e Sombras à noite e em cavernas escuras.
@@ -54,6 +54,11 @@ Novidades da 4.2:
 - Livro da aventura: coleções com prêmio, três desafios por dia, adesivos, vila e álbum de fotos (modo foto agora fotografa).
 - Balão e carrinho para dois, tela de pintura, aquário, bolo, presente e enfeites de festa (junina, Natal e aniversário).
 - Receitas por assunto, tela dividida lado a lado, textos maiores e ajuda individual na dupla.
+
+Novidades da 4.3: jogar itens corrigido (o item não volta para quem jogou, vai direto ao amigo mirado, L2 joga o que
+não tem uso na mão, e no Criativo quem pega recebe); mochila, baú, fornalha e receitas em janela larga na tela dividida;
+Templo Gêmeo (masmorra para dois, 4 salas) e Amuleto Gêmeo; visitas entre moradores, feira a cada 3 dias e pedidos de obra;
+distância de visão máxima e céu suave opcionais.
 
 Mecânicas: cavernas, minérios (carvão, ferro, ouro, diamante), tochas com iluminação real,
 bancada de trabalho, fornalha (funde e cozinha), baú, cama (dorme à noite e marca onde você

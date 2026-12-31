@@ -127,6 +127,9 @@ public final class Tex {
             ALTAR_SIDE = 619, COLOSSUS = 620, COLOSSUS_FACE = 621, COLOSSUS_REST = 622, SERP_SKIN = 623, SERP_BELLY = 624,
             SERP_FACE = 625, SERP_OPEN = 626, I_FURN = 627; // ate 636
     /** 4.2: 16 cores da pintura, tela, festas, veiculos e icones. */
+    /** 4.3 */
+    public static final int TWIN_BRICK = 679, TWIN_LAMP = 680, TWIN_GATE = 681, TWIN_SEAL = 682, TWIN_TILE = 683, TWIN_MARK = 684, TWIN_CORE = 685,
+            AWNING = 686, I_STALL = 687, I_TWIN = 688, SKY_DEEP = 689, SKY_WARM = 690;
     public static final int AQUA_GLASS = 678, PAL0 = 637, CANVAS_BLANK = 653, PLAQUE = 654, BUNTING = 655, FAIRY = 656, FLAME = 657, CAKE_SIDE = 658,
             CAKE_TOP = 659, GIFT_SIDE = 660, PINE = 661, SNOW_FACE = 662, WICKER = 663, WHEEL = 664, I_B42 = 665, I_ITEMS42 = 676;
     /** Cores do pintor (0xRRGGBB). */
@@ -1571,6 +1574,7 @@ public final class Tex {
         generate40();
         generate41();
         generate42();
+        generate43();
     }
 
     private void fill(int t, int c) { rect(t, 0, 0, 15, 15, c, 0.02f); }
@@ -1726,6 +1730,54 @@ public final class Tex {
     }
 
     private static int hex(int c) { return rgb(c >> 16 & 255, c >> 8 & 255, c & 255); }
+
+    /** Dois sois iguais, um dourado e um azul: o sinal do Templo Gemeo. */
+    private void twinSuns(int t, int a, int b) {
+        disc(t, 4.5f, 7.5f, 2.6f, 2.6f, a, 0.03f);
+        disc(t, 10.5f, 7.5f, 2.6f, 2.6f, b, 0.03f);
+        rect(t, 7, 7, 8, 8, rgb(255, 250, 230), 0);
+    }
+
+    private void generate43() {
+        int stone = rgb(204, 182, 158), dark = rgb(138, 114, 100), gold = rgb(250, 200, 80), teal = rgb(84, 206, 206), white = rgb(250, 248, 240),
+                wood = rgb(140, 98, 56), red = rgb(206, 58, 62), ink = rgb(44, 36, 40);
+        noise(TWIN_BRICK, stone, 0.05f);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+            if (y % 8 == 7 || (x + (y / 8) * 4) % 8 == 7) set(TWIN_BRICK, x, y, dark);
+        noise(TWIN_LAMP, rgb(255, 226, 150), 0.04f);
+        twinSuns(TWIN_LAMP, rgb(255, 176, 40), rgb(60, 190, 200));
+        for (int i = 0; i < 16; i++) { set(TWIN_LAMP, i, 0, dark); set(TWIN_LAMP, i, 15, dark); set(TWIN_LAMP, 0, i, dark); set(TWIN_LAMP, 15, i, dark); }
+        noise(TWIN_GATE, rgb(92, 104, 128), 0.05f);
+        for (int x = 1; x < 16; x += 4) rect(TWIN_GATE, x, 0, x + 1, 15, rgb(150, 164, 190), 0.03f);
+        rect(TWIN_GATE, 0, 3, 15, 4, gold, 0.04f); rect(TWIN_GATE, 0, 11, 15, 12, teal, 0.04f);
+        noise(TWIN_SEAL, rgb(112, 92, 86), 0.05f);
+        twinSuns(TWIN_SEAL, gold, teal);
+        for (int i = 0; i < 16; i++) for (int e = 0; e < 16; e += 15) { set(TWIN_SEAL, i, e, gold); set(TWIN_SEAL, e, i, teal); }
+        noise(TWIN_TILE, rgb(186, 178, 176), 0.05f);
+        noise(TWIN_MARK, rgb(120, 240, 200), 0.03f);
+        for (int i = 0; i < 16; i++) for (int e = 0; e < 16; e += 15) {
+            set(TWIN_TILE, i, e, dark); set(TWIN_TILE, e, i, dark);
+            set(TWIN_MARK, i, e, rgb(40, 140, 120)); set(TWIN_MARK, e, i, rgb(40, 140, 120));
+        }
+        noise(TWIN_CORE, rgb(80, 66, 70), 0.05f);
+        rect(TWIN_CORE, 1, 1, 14, 14, rgb(120, 96, 92), 0.04f);
+        twinSuns(TWIN_CORE, gold, teal);
+        rect(TWIN_CORE, 0, 0, 15, 1, gold, 0.04f); rect(TWIN_CORE, 0, 14, 15, 15, gold, 0.04f);
+        for (int x = 0; x < 16; x++) rect(AWNING, x, 0, x, 15, (x / 4) % 2 == 0 ? red : white, 0.02f);
+        int t = I_STALL;
+        clear(t);
+        for (int x = 1; x <= 14; x++) rect(t, x, 2, x, 5, ((x - 1) / 2) % 2 == 0 ? red : white, 0.02f);
+        rect(t, 2, 6, 2, 14, wood, 0); rect(t, 13, 6, 13, 14, wood, 0); rect(t, 1, 10, 14, 14, wood, 0.05f);
+        disc(t, 5, 9, 1.4f, 1.4f, red, 0); disc(t, 8, 9, 1.4f, 1.4f, gold, 0); disc(t, 11, 9, 1.4f, 1.4f, rgb(90, 180, 80), 0);
+        outline(t, ink);
+        t = I_TWIN;
+        clear(t);
+        line(t, 3, 1, 7, 5, 0, gold); line(t, 12, 1, 8, 5, 0, gold);
+        disc(t, 5, 9, 3.4f, 3.4f, gold, 0.03f); disc(t, 10, 9, 3.4f, 3.4f, teal, 0.03f); rect(t, 7, 8, 8, 9, white, 0);
+        outline(t, ink);
+        rect(SKY_DEEP, 0, 0, 15, 15, rgb(40, 84, 176), 0);
+        rect(SKY_WARM, 0, 0, 15, 15, rgb(255, 196, 120), 0);
+    }
 
     private void generate42() {
         int ink = rgb(44, 36, 40), wood = rgb(140, 98, 56), white = rgb(244, 244, 240), red = rgb(206, 58, 62), blue = rgb(60, 110, 210),

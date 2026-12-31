@@ -40,7 +40,10 @@ public final class Blocks {
     /** 4.2: placa de casa, tela de pintura, aquario e festas. */
     public static final int PLAQUE = 298, CANVAS = 299, AQUARIUM = 300, BUNTING = 301, FAIRY = 302, BONFIRE = 303, CAKE = 304,
             PARTY = 305, SNOWMAN = 306, XMAS = 307, GIFT = 308;
-    public static final int COUNT = 309;
+    /** 4.3: barraca de feira e Templo Gemeo. Os itens recomecam em 320: so cabe mais um bloco aqui. */
+    public static final int STALL = 309, TWIN_BRICK = 310, TWIN_LAMP = 311, TWIN_GATE = 312, TWIN_SEAL = 313, TWIN_PLATE = 314,
+            TWIN_LEVER = 315, TWIN_TILE = 316, TWIN_MARK = 317, TWIN_CORE = 318;
+    public static final int COUNT = 319;
     /** 3.7: fundo do mar (ids acima de 255, gravados com um byte a mais no chunk). */
     public static final int SEAGRASS = 256, KELP = 257, CORAL = 258, CORAL_BLOCK = 261, ANEMONE = 264;
     /** 3.9: agua corrente (meta = distancia 1..5 da fonte; 8 = caindo) e moveis. */
@@ -363,6 +366,23 @@ public final class Blocks {
         EMIT[BONFIRE] = 15;
         EMIT[XMAS] = 8;
         EMIT[AQUARIUM] = 7;
+        // 4.3
+        def(STALL, "Barraca de feira", Tex.PLANKS, 1f, TOOL_AXE, 0);
+        shape(STALL, S_FURN, true);
+        def(TWIN_BRICK, "Tijolo Gêmeo", Tex.TWIN_BRICK, -1f, TOOL_NONE, -1);
+        def(TWIN_LAMP, "Luz Gêmea", Tex.TWIN_LAMP, -1f, TOOL_NONE, -1);
+        EMIT[TWIN_LAMP] = 15;
+        def(TWIN_GATE, "Portão Gêmeo", Tex.TWIN_GATE, -1f, TOOL_NONE, -1);
+        def(TWIN_SEAL, "Selo Gêmeo", Tex.TWIN_SEAL, -1f, TOOL_NONE, -1);
+        def(TWIN_PLATE, "Placa Gêmea", Tex.TWIN_LAMP, -1f, TOOL_NONE, -1);
+        shape(TWIN_PLATE, S_PLATE, false);
+        def(TWIN_LEVER, "Alavanca Gêmea", Tex.TWIN_LAMP, -1f, TOOL_NONE, -1);
+        shape(TWIN_LEVER, S_LEVER, false);
+        def(TWIN_TILE, "Piso Falso", Tex.TWIN_TILE, -1f, TOOL_NONE, -1);
+        def(TWIN_MARK, "Piso do Mapa", Tex.TWIN_MARK, -1f, TOOL_NONE, -1);
+        EMIT[TWIN_MARK] = 12;
+        def(TWIN_CORE, "Cofre Gêmeo", Tex.TWIN_CORE, -1f, TOOL_NONE, -1);
+        EMIT[TWIN_CORE] = 10;
         for (int i = SEAGRASS; i <= ANEMONE; i++)
             if (seaPlant(i)) {
                 shape(i, S_CROSS, false);
@@ -429,9 +449,9 @@ public final class Blocks {
     public static boolean seat(int b) { return b == CHAIR || b == SOFA || b == TUB; }
 
     /** Partes da Torre dos Ventos e do altar: nao se carregam na mochila. */
-    public static boolean adventure(int b) { return b >= WIND_BRICK && b <= SAND_ALTAR; }
+    public static boolean adventure(int b) { return b >= WIND_BRICK && b <= SAND_ALTAR || b >= TWIN_BRICK && b <= TWIN_CORE; }
 
-    public static boolean emissive(int b) { return b == WIND_LAMP || b == WIND_SEAL || b == WIND_CORE || b == LAMP || b == CHECKPOINT || b == GOAL; }
+    public static boolean emissive(int b) { return b == WIND_LAMP || b == TWIN_LAMP || b == TWIN_MARK || b == TWIN_CORE || b == WIND_SEAL || b == WIND_CORE || b == LAMP || b == CHECKPOINT || b == GOAL; }
 
     /** Plantas, tochas e escadas de mao: caem quando o bloco de baixo some. */
     public static boolean needsSupport(int b) {
@@ -448,7 +468,7 @@ public final class Blocks {
                 || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL
                 || b == PAINTING || b == ITEM_FRAME || b == ARMOR_STAND || b == CHAIR || b == WARDROBE
                 || b == TRAPDOOR || b == MUSIC_BOX || (b >= SOFA && b <= SHELF) || b == WIND_LEVER || b == WIND_CORE || b == SAND_ALTAR
-                || b == PLAQUE || b == CANVAS || b == AQUARIUM || b == CAKE || b == GIFT;
+                || b == PLAQUE || b == CANVAS || b == AQUARIUM || b == CAKE || b == GIFT || b == STALL || b == TWIN_LEVER;
     }
 
     /** Enfeites de festa (para o salao de festas e a lista de receitas). */

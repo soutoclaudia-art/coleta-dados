@@ -102,6 +102,14 @@ final class Furniture {
                 n = put(o, n, 0, 0.1875f, 0.4375f, 0.1875f, 0.8125f, 0.6875f, 0.8125f);
                 n = put(o, n, 0, 0.3125f, 0.6875f, 0.3125f, 0.6875f, 0.875f, 0.6875f);
                 return put(o, n, 0, 0.4375f, 0.875f, 0.4375f, 0.5625f, 1, 0.5625f);
+            case Blocks.STALL:
+                n = put(o, 0, f, 0, 0, 0.1f, 1, 0.8125f, 0.75f);
+                n = put(o, n, f, 0, 0.8125f, 0.85f, 0.09f, 1.75f, 0.94f);
+                n = put(o, n, f, 0.91f, 0.8125f, 0.85f, 1, 1.75f, 0.94f);
+                n = put(o, n, f, 0, 1.75f, 0, 1, 1.875f, 1);
+                n = put(o, n, f, 0, 1.5625f, 0, 1, 1.75f, 0.05f);
+                n = put(o, n, f, 0.1f, 0.8125f, 0.2f, 0.38f, 0.98f, 0.6f);
+                return put(o, n, f, 0.6f, 0.8125f, 0.2f, 0.9f, 0.95f, 0.6f);
             case Blocks.GIFT:
                 n = put(o, 0, 0, 0.1875f, 0, 0.1875f, 0.8125f, 0.5f, 0.8125f);
                 n = put(o, n, 0, 0.125f, 0.5f, 0.125f, 0.875f, 0.65f, 0.875f);
@@ -130,6 +138,7 @@ final class Furniture {
             case Blocks.PARTY: return box == 0 ? Tex.C_WHITE : box == 1 ? Tex.C_RED : box == 2 ? Tex.C_YELLOW : Tex.C_BLUE;
             case Blocks.SNOWMAN: return box == 2 && f == front ? Tex.SNOW_FACE : box > 2 ? Tex.LOG_SIDE : Tex.SNOW;
             case Blocks.XMAS: return box == 0 ? Tex.LOG_SIDE : box == 4 ? Tex.C_YELLOW : Tex.PINE;
+            case Blocks.STALL: return box < 3 ? Tex.PLANKS : box < 5 ? Tex.AWNING : box == 5 ? Tex.C_RED : Tex.C_YELLOW;
             case Blocks.GIFT: return box == 0 ? Tex.GIFT_SIDE : Tex.C_YELLOW;
         }
         return Tex.PLANKS;

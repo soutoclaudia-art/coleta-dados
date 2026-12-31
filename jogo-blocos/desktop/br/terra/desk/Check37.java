@@ -218,7 +218,8 @@ public final class Check37 extends Harness {
         shot("b5_ferramentas");
         key(Ui.K_BACK, false);
         expect(ui.state == Ui.PAUSE, "ferramentas voltam para a pausa");
-        // lugares
+        // lugares (o templo perto do inicio ja entra sozinho na lista)
+        g.marks.clear();
         pick("Lugares marcados");
         key(Ui.K_OK, false);
         key(Ui.K_OK, false);

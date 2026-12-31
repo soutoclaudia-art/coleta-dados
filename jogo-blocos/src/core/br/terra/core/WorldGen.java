@@ -296,6 +296,7 @@ public final class WorldGen {
         dungeon(c);
         mine(c);
         if (hasTower(c.cx, c.cz)) Adventure.buildTower(c, structBase(c.cx, c.cz));
+        else if (hasTwin(c.cx, c.cz)) TwinTemple.build(c, structBase(c.cx, c.cz));
         else if (hasAltar(c.cx, c.cz)) Adventure.buildAltar(c, structBase(c.cx, c.cz));
         c.recomputeMaxY();
     }
@@ -621,10 +622,19 @@ public final class WorldGen {
         return !(hasRuin(cx, cz) || hasTemple(cx, cz) || hasIgloo(cx, cz) || hasSwampHut(cx, cz) || hasHouse(cx, cz));
     }
 
+    /** 4.3: Templo Gemeo, em terreno plano e alto o bastante para as quatro salas caberem embaixo. */
+    public boolean hasTwin(int cx, int cz) {
+        if (parkour != null || Noise.hash2(seed ^ 0x2717L, cx, cz) >= 0.02 || isAbyss(cx * 16)) return false;
+        int x = cx * 16, z = cz * 16, b = structBase(cx, cz);
+        if (b < SEA + 3 || b > SEA + 16) return false;
+        for (int k = 0; k < 4; k++) if (Math.abs(height(x + (k & 1) * 15, z + (k >> 1) * 15) - b) > 2) return false;
+        return !(hasTower(cx, cz) || hasRuin(cx, cz) || hasTemple(cx, cz) || hasIgloo(cx, cz) || hasSwampHut(cx, cz) || hasHouse(cx, cz));
+    }
+
     public boolean hasAltar(int cx, int cz) {
         if (parkour != null || Noise.hash2(seed ^ 0xA17AL, cx, cz) >= 0.04 || isAbyss(cx * 16)) return false;
         int x = cx * 16 + 8, z = cz * 16 + 8, h = height(x, z);
-        return h > SEA + 1 && h < 44 && biome(x, z) == DESERT && !hasTemple(cx, cz) && !hasRuin(cx, cz) && !hasTower(cx, cz) && !hasHouse(cx, cz);
+        return h > SEA + 1 && h < 44 && biome(x, z) == DESERT && !hasTemple(cx, cz) && !hasRuin(cx, cz) && !hasTower(cx, cz) && !hasTwin(cx, cz) && !hasHouse(cx, cz);
     }
 
     public boolean hasTemple(int cx, int cz) {

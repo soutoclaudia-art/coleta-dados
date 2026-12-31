@@ -4,7 +4,7 @@ import br.terra.core.*;
 import java.io.File;
 
 /** Testes da 4.2: vila, livro, desafios, receitas por assunto, tela dividida, ajuda, veiculos, pintura, fotos, festas, ajudante e aquario. */
-public final class Check42 extends Check41 {
+public class Check42 extends Check41 {
     static int saved;
 
     static void put(int id, int x, int y, int z) { // poe olhando para o chao em (x, z)
