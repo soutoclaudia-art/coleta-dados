@@ -2012,7 +2012,7 @@ public final class Renderer {
                 // cerca de 7 blocos: cabeca larga, corpo que afina e cauda deitada que sobe e desce
                 int s = Tex.WHALE_BACK, v = Tex.WHALE_BELLY;
                 float t = (float) Math.sin(clock * 1.3f) * 0.16f, e = (float) Math.sin(clock * 1.3f + 1) * 0.3f;
-                lt = glowLt(lt, 8);
+                lt = glowLt(lt, 13);
                 n = mbox(n, ox, oy, oz, y, -1.05f, 0.55f, -2.9f, 1.05f, 1.8f, -0.9f, s, Tex.WHALE_FACE, light, lt);
                 n = mbox(n, ox, oy, oz, y, -0.98f, 0.1f, -2.8f, 0.98f, 0.56f, -0.9f, v, v, light, lt);
                 n = mbox(n, ox, oy, oz, y, -1.15f, 0.5f, -0.9f, 1.15f, 1.9f, 1.1f, s, s, light, lt);

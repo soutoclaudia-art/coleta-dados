@@ -279,7 +279,7 @@ public final class Check45 extends Check44 {
         noon();
         goTo(at[0] + 0.5, WorldGen.SEA - 2, at[1] + 0.5);
         int seen = -1;
-        for (int i = 0; i < 9000 && mob(Mob.WHALE) == null; i++) { stand(at[0] + 0.5, WorldGen.SEA + 0.6, at[1] + 0.5); frame(); seen = i; }
+        for (int i = 0; i < 2400 && mob(Mob.WHALE) == null; i++) { stand(at[0] + 0.5, WorldGen.SEA + 0.6, at[1] + 0.5); frame(); seen = i; }
         Mob b = mob(Mob.WHALE);
         expect(b != null, "a baleia aparece (" + seen / 60 + " s)");
         if (b == null) { b = new Mob(Mob.WHALE, at[0] + 8, WorldGen.SEA - 2.6, at[1] + 0.5); g.mobs.add(b); }

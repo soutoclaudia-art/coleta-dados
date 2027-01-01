@@ -1932,7 +1932,7 @@ public final class Ui {
             p.rect((W - mw) / 2, H * 0.72f - 22 * s, mw, 32 * s, 0xA0102030);
             p.text(m, W / 2f, H * 0.72f, 18 * s, TEXT, 1);
         }
-        if (g.headInWater() && g.p.waterBreath <= 0 && !g.creative && state == PLAY) {
+        if (g.headInWater() && g.p.waterBreath <= 0 && !g.creative && state == PLAY && (g.messageTime <= 0 || g.message.length() == 0)) {
             if (g.p.air < 5) p.text(touchMode ? "Pouco ar! Segure Subir" : gamepadMode ? "Pouco ar! Segure X para subir" : "Pouco ar! Suba", W / 2f, H * 0.3f, 26 * s, 0xFFFFD0D0, 1);
             else if (g.p.air < g.maxAir() - 1 && g.nearAirPlant()) p.text("Respirando nas bolhas da anêmona", W / 2f, H * 0.3f, 20 * s, TEXT, 1);
         }

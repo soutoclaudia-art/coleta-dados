@@ -6804,11 +6804,11 @@ public final class Game {
         if (parrots < 2 && day > 0.6f && bio == WorldGen.PLAINS && rnd.nextFloat() < 0.1f) trySpawnFlier(Mob.PARROT);
         if (bats < 3 && rnd.nextFloat() < 0.3f) trySpawnCave(Mob.BAT);
         if (crabs < 3 && day > 0.4f && bio != WorldGen.SNOWY) trySpawnCrab();
+        if (bio != WorldGen.SNOWY && rnd.nextFloat() < 0.35f) trySpawnWhale(); // nao depende de quantos peixes ha
         if (water < 14) {
             float r = rnd.nextFloat();
             int before = mobs.size();
             if (rnd.nextFloat() < 0.12f) trySpawnWater(Mob.BIGFISH);
-            if (bio != WorldGen.SNOWY && rnd.nextFloat() < 0.35f) trySpawnWhale();
             trySpawnWater(r < 0.62f ? Mob.FISH : r < 0.72f ? Mob.SQUID : r < 0.8f ? Mob.DOLPHIN : r < 0.9f ? Mob.RAY : Mob.JELLY);
             if (r < 0.4f && mobs.size() > before && bio != WorldGen.SNOWY) shoal(mobs.get(before));
         }
@@ -7047,8 +7047,8 @@ public final class Game {
     /** 4.5: uma baleia por vez, so onde o mar e fundo e largo. */
     private void trySpawnWhale() {
         for (int i = 0; i < mobs.size(); i++) if (mobs.get(i).type == Mob.WHALE) return;
-        for (int k = 0; k < 6; k++) {
-            double a = rnd.nextDouble() * Math.PI * 2, d = 16 + rnd.nextDouble() * 24;
+        for (int k = 0; k < 24; k++) {
+            double a = rnd.nextDouble() * Math.PI * 2, d = 7 + rnd.nextDouble() * 30;
             int x = (int) Math.floor(p.x + Math.cos(a) * d), z = (int) Math.floor(p.z + Math.sin(a) * d);
             if (!deepSea(x, z, 4) || !deepSea(x + 6, z, 3) || !deepSea(x - 6, z, 3) || !deepSea(x, z + 6, 3) || !deepSea(x, z - 6, 3)) continue;
             Mob m = new Mob(Mob.WHALE, x + 0.5, WorldGen.SEA - 2.6, z + 0.5);
