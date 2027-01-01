@@ -579,13 +579,19 @@ public final class Adventure {
     }
 
     // ---------------------------------------------------------------- achar no mapa
-    private static final int K_TOWER = 0, K_ALTAR = 1, K_TWIN = 2, K_ISLE = 3, K_RUIN = 4, K_VOLC = 5;
-    private static final String[] PLACE = {TOWER, ALTAR, TwinTemple.NAME, Lands.ISLE, Lands.RUIN, Lands.VOLCANO};
+    private static final int K_TOWER = 0, K_ALTAR = 1, K_TWIN = 2, K_ISLE = 3, K_RUIN = 4, K_VOLC = 5, K_SKY = 6;
+    private static final String[] PLACE = {TOWER, ALTAR, TwinTemple.NAME, Lands.ISLE, Lands.RUIN, Lands.VOLCANO, SkyIsles.NAME};
     private static final String[] FOUND = {"Uma torre enorme! Procure a porta", "Um altar antigo no deserto...", "Um templo de dois sóis! Desça pela escada",
-            "Uma ilha no céu! Vá de balão", "Há ruínas no fundo do mar! Vá de submarino", "Um vulcão! Procure o túnel na encosta"};
+            "Uma ilha no céu! Vá de balão", "Há ruínas no fundo do mar! Vá de submarino", "Um vulcão! Procure o túnel na encosta",
+            "Ilhas enormes no céu, com um farol! Vá de balão"};
 
     private boolean exists(int cx, int cz, int kind) {
         WorldGen w = g.world.gen;
+        if (kind == K_SKY) {
+            if (!w.hasSky(cx, cz)) return false;
+            int q = g.world.peek(cx * 16 + 8, SkyIsles.Y + 2, cz * 16 + 8);
+            return q < 0 || q == Blocks.SKY_LIGHT;
+        }
         if (kind >= K_ISLE) {
             int[] v = kind == K_VOLC ? w.volcanoNear(cx * 16 + 8, cz * 16 + 8) : null;
             if (!(kind == K_ISLE ? w.hasIsle(cx, cz) : kind == K_RUIN ? w.hasSeaRuin(cx, cz) : w.hasVolcano(cx, cz))) return false;
@@ -616,7 +622,7 @@ public final class Adventure {
         Game.Mark m = new Game.Mark();
         m.name = PLACE[kind];
         m.x = x;
-        m.y = kind == K_ISLE ? Lands.ISLE_Y + 1 : g.world.gen.structBase(cx, cz) + 1;
+        m.y = kind == K_ISLE || kind == K_SKY ? Lands.ISLE_Y + 1 : g.world.gen.structBase(cx, cz) + 1;
         m.z = z;
         if (kind == K_VOLC) {
             // a seta leva para a boca do tunel
@@ -626,6 +632,27 @@ public final class Adventure {
         g.marks.add(m);
         g.saveMarks();
         return true;
+    }
+
+    /** 4.5: marca o ponto de mar fundo mais perto (onde a baleia pode nadar). */
+    public String findDeep() {
+        if (g.inAbyss()) return "Procure na superfície, fora do Abismo";
+        if (g.marks.size() >= Game.MAX_MARKS) return "Apague um lugar da lista para marcar outro";
+        WorldGen w = g.world.gen;
+        int x0 = (int) Math.floor(g.p.x), z0 = (int) Math.floor(g.p.z), top = WorldGen.SEA - 4;
+        for (int r = 0; r < 75; r++) for (int i = -r; i <= r; i++) for (int k = 0; k < (r == 0 ? 1 : 4); k++) {
+            int x = x0 + 14 * (k == 0 ? i : k == 1 ? -i : k == 2 ? r : -r), z = z0 + 14 * (k == 0 ? -r : k == 1 ? r : i);
+            if (w.height(x, z) > top || w.height(x + 6, z) > top + 1 || w.height(x - 6, z) > top + 1 || w.height(x, z + 6) > top + 1 || w.height(x, z - 6) > top + 1
+                    || w.hasIsle(x >> 4, z >> 4) || w.isAbyss(x) || w.biome(x, z) == WorldGen.SNOWY || marked(x, z)) continue;
+            g.addMark("Mar fundo");
+            Game.Mark m = g.marks.get(g.marks.size() - 1);
+            m.x = x;
+            m.y = WorldGen.SEA;
+            m.z = z;
+            g.saveMarks();
+            return "Mar fundo a " + (int) Math.hypot(x - x0, z - z0) + " blocos. Espere um pouco na água: a baleia aparece";
+        }
+        return "Nada por perto. Explore mais longe e procure de novo";
     }
 
     public String find(boolean altar) { return find(altar ? K_ALTAR : K_TOWER); }

@@ -61,7 +61,7 @@ final class Furniture {
                 n = put(o, n, f, 0.0625f, 0.125f, 0.625f, 0.625f, 0.5f, 0.9375f);
                 n = put(o, n, f, 0.7f, 0.125f, 0.65f, 0.9f, 0.375f, 0.85f);
                 return put(o, n, f, 0.375f, 0.625f, 0.625f, 0.9375f, 1, 0.9375f);
-            case Blocks.TROPHY_WIND: case Blocks.TROPHY_SAND: case Blocks.TROPHY_VOLC: case Blocks.TROPHY_FAMILY:
+            case Blocks.TROPHY_WIND: case Blocks.TROPHY_SAND: case Blocks.TROPHY_VOLC: case Blocks.TROPHY_FAMILY: case Blocks.TROPHY_THREE:
                 n = put(o, 0, 0, 0.25f, 0, 0.25f, 0.75f, 0.1875f, 0.75f);
                 n = put(o, n, 0, 0.4375f, 0.1875f, 0.4375f, 0.5625f, 0.4375f, 0.5625f);
                 n = put(o, n, 0, 0.3125f, 0.4375f, 0.3125f, 0.6875f, 0.75f, 0.6875f);
@@ -168,6 +168,42 @@ final class Furniture {
                 n = put(o, n, 0, 0.34f, 0.1875f, 0.34f, 0.66f, 1.1f, 0.66f);
                 n = put(o, n, 0, 0.2f, 0.1875f, 0.5f, 0.4f, 0.7f, 0.7f);
                 return put(o, n, 0, 0.58f, 0.1875f, 0.25f, 0.78f, 0.6f, 0.45f);
+            case Blocks.COASTER:
+                n = put(o, 0, f, 0, 0, 0, 1, 0.6f, 1);
+                n = put(o, n, f, 0, 0.6f, 0.9f, 0.08f, 2.2f, 0.98f);
+                n = put(o, n, f, 0.92f, 0.6f, 0.9f, 1, 2.2f, 0.98f);
+                return put(o, n, f, 0, 2f, 0.88f, 1, 2.3f, 1);
+            case Blocks.COASTER_POST:
+                n = put(o, 0, 0, 0.36f, 0, 0.36f, 0.64f, 1, 0.64f);
+                return put(o, n, 0, 0.28f, 0.42f, 0.28f, 0.72f, 0.58f, 0.72f);
+            case Blocks.BUMPER_BOX:
+                n = put(o, 0, f, 0.05f, 0, 0.1f, 0.95f, 0.8f, 0.95f);
+                n = put(o, n, f, 0, 0.8f, 0, 1, 0.9f, 1);
+                n = put(o, n, f, 0.08f, 0.9f, 0.8f, 0.16f, 1.5f, 0.88f);
+                n = put(o, n, f, 0.84f, 0.9f, 0.8f, 0.92f, 1.5f, 0.88f);
+                return put(o, n, f, 0, 1.45f, 0, 1, 1.6f, 1);
+            case Blocks.TARGET_STAND:
+                n = put(o, 0, f, 0, 0, 0.1f, 1, 0.7f, 0.9f);
+                n = put(o, n, f, 0, 0.7f, 0, 1, 0.8f, 1);
+                n = put(o, n, f, 0.1f, 0.8f, 0.3f, 0.28f, 0.98f, 0.48f);
+                n = put(o, n, f, 0.4f, 0.8f, 0.3f, 0.58f, 0.98f, 0.48f);
+                return put(o, n, f, 0.7f, 0.8f, 0.3f, 0.88f, 0.98f, 0.48f);
+            case Blocks.DONATION:
+                n = put(o, 0, f, 0.12f, 0, 0.12f, 0.88f, 0.75f, 0.88f);
+                n = put(o, n, f, 0.06f, 0.75f, 0.06f, 0.94f, 0.87f, 0.94f);
+                return put(o, n, f, 0.3f, 0.87f, 0.4f, 0.7f, 0.9f, 0.6f);
+            case Blocks.PLUSH:
+                n = put(o, 0, f, 0.28f, 0, 0.3f, 0.72f, 0.42f, 0.85f);
+                n = put(o, n, f, 0.3f, 0.34f, 0.08f, 0.7f, 0.72f, 0.45f);
+                n = put(o, n, f, 0.3f, 0.72f, 0.3f, 0.4f, 0.8f, 0.4f);
+                n = put(o, n, f, 0.6f, 0.72f, 0.3f, 0.7f, 0.8f, 0.4f);
+                n = put(o, n, f, 0.3f, 0, 0.14f, 0.42f, 0.1f, 0.32f);
+                n = put(o, n, f, 0.58f, 0, 0.14f, 0.7f, 0.1f, 0.32f);
+                return put(o, n, f, 0.26f, 0.3f, 0.26f, 0.74f, 0.36f, 0.5f);
+            case Blocks.SKY_LIGHT:
+                n = put(o, 0, 0, 0.1f, 0, 0.1f, 0.9f, 0.25f, 0.9f);
+                n = put(o, n, 0, 0.25f, 0.25f, 0.25f, 0.75f, 1.2f, 0.75f);
+                return put(o, n, 0, 0.15f, 1.2f, 0.15f, 0.85f, 1.35f, 0.85f);
             case Blocks.GIFT:
                 n = put(o, 0, 0, 0.1875f, 0, 0.1875f, 0.8125f, 0.5f, 0.8125f);
                 n = put(o, n, 0, 0.125f, 0.5f, 0.125f, 0.875f, 0.65f, 0.875f);
@@ -195,6 +231,14 @@ final class Furniture {
             case Blocks.COOKPOT: return box == 2 ? Tex.POT_SOUP : box == 3 || box == 4 || box == 6 ? Tex.LOG_SIDE : box == 5 ? Tex.FLAME : Tex.POT_IRON;
             case Blocks.TILL: return box == 0 && f == front ? Tex.TILL_FRONT : box < 2 ? Tex.PLANKS : box == 2 ? Tex.GOLD_BLOCK : Tex.C_RED;
             case Blocks.PEDESTAL: return Tex.STONE_BRICK;
+            case Blocks.COASTER: return box == 0 ? Tex.PLANKS : box == 3 ? Tex.BUNTING45 : Tex.C_RED;
+            case Blocks.COASTER_POST: return box == 0 ? Tex.C_RED : Tex.C_WHITE;
+            case Blocks.BUMPER_BOX: return box == 0 && f == front ? Tex.BUMP_FRONT : box == 0 ? Tex.C_BLUE : box == 4 ? Tex.AWNING : box == 1 ? Tex.PLANKS : Tex.C_YELLOW;
+            case Blocks.TARGET_STAND: return box == 0 ? (f == front ? Tex.TARGET_T : Tex.PLANKS) : box == 1 ? Tex.AWNING : Tex.C_YELLOW;
+            case Blocks.DONATION: return box == 0 && f == front ? Tex.DONATE_FRONT : box == 2 ? Tex.C_BLACK : Tex.PLANKS;
+            case Blocks.PLUSH: return box == 1 && f == front ? Tex.PLUSH_FACE : box == 6 ? Tex.C_RED : Tex.CAPY_FUR45;
+            case Blocks.SKY_LIGHT: return box == 1 ? Tex.CRYST_B : Tex.GOLD_BLOCK;
+            case Blocks.TROPHY_THREE: return box == 0 ? Tex.CRYST_V : box < 3 ? Tex.GOLD_BLOCK : Tex.CRYST_B;
             case Blocks.VOLC_GEM: return box == 0 ? Tex.BASALT_SIDE : Tex.CRYST_B;
             case Blocks.TROPHY_VOLC: return box == 0 ? Tex.BASALT_SIDE : box < 3 ? Tex.GOLD_BLOCK : Tex.LAVA;
             case Blocks.TROPHY_FAMILY: return box == 0 ? Tex.LOG_SIDE : box < 3 ? Tex.GOLD_BLOCK : Tex.C_RED;
@@ -215,7 +259,8 @@ final class Furniture {
     }
 
     static boolean bright(int b, int m, int box, int f, int front) {
-        if (b == Blocks.VOLC_GEM && box > 0 || b == Blocks.COOKPOT && box == 5 || b == Blocks.TROPHY_VOLC && box == 3) return true;
+        if (b == Blocks.VOLC_GEM && box > 0 || b == Blocks.COOKPOT && box == 5 || b == Blocks.TROPHY_VOLC && box == 3
+                || b == Blocks.TROPHY_THREE && box == 3 || b == Blocks.SKY_LIGHT && box == 1) return true;
         if (b == Blocks.FAIRY || b == Blocks.BONFIRE && box > 1 || b == Blocks.XMAS && box == 4 || b == Blocks.AQUARIUM && box == 3) return true;
         return b == Blocks.SHADE && box == 2 && (m & 1) != 0 || b == Blocks.TV && box == 2 && f == front && (m & 4) != 0
                 || (b == Blocks.TROPHY_WIND) && box == 3;

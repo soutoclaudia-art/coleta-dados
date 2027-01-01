@@ -60,7 +60,7 @@ public final class MiniGames {
         }
         for (int j = 0; j < 2; j++) {
             g.bind(j);
-            if (g.ridingBoat() != null) g.leaveMount();
+            g.leaveMount();
             double sx = cx + (j == 0 ? -1.3 : 1.3), sz = cz;
             int top = g.world.top((int) Math.floor(sx), (int) Math.floor(sz));
             start[j][0] = sx;

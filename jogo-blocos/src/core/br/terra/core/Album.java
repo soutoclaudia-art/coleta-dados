@@ -23,7 +23,7 @@ public final class Album {
                     {Mob.FROG, Tex.FROG_FACE}, {Mob.TURTLE, Tex.TURTLE_FACE}, {Mob.ARMADILLO, Tex.ARMA_FACE}, {Mob.GIRAFFE, Tex.GIRAFFE_FACE},
                     {Mob.ELEPHANT, Tex.ELEPHANT_FACE}, {Mob.SHROOMLING, Tex.SHROOM_FACE}},
             {{Mob.FISH, Tex.I_FISH_RAW}, {Items.SALMON_RAW, Tex.I_SALMON_RAW}, {Items.PUFFERFISH, Tex.I_PUFFER}, {Mob.SQUID, Tex.SQUID_FACE},
-                    {Mob.DOLPHIN, Tex.DOLPHIN_FACE}, {Mob.RAY, Tex.RAY_FACE}, {Mob.JELLY, Tex.JELLY}, {Mob.CRAB, Tex.CRAB_FACE}},
+                    {Mob.DOLPHIN, Tex.DOLPHIN_FACE}, {Mob.RAY, Tex.RAY_FACE}, {Mob.JELLY, Tex.JELLY}, {Mob.CRAB, Tex.CRAB_FACE}, {Mob.BIGFISH, Tex.BIG0}, {Mob.WHALE, Tex.WHALE_FACE}},
             {{Items.COAL, Tex.I_COAL}, {Items.RAW_COPPER, Tex.I_RAW_COPPER}, {Items.RAW_IRON, Tex.I_RAW_IRON}, {Items.RAW_GOLD, Tex.I_RAW_GOLD},
                     {Items.DIAMOND, Tex.I_DIAMOND}, {Items.EMERALD, Tex.I_EMERALD}, {Items.EMBER_CRYSTAL, Tex.I_EMBER}, {Items.CLAY_BALL, Tex.I_CLAY_BALL}},
             {{0, Tex.GRASS_TOP}, {1, Tex.SAND}, {2, Tex.SNOW}, {3, Tex.LEAVES}, {4, Tex.I_EMBER}, {5, Tex.LOG_SIDE}, {6, Tex.DIRT}, {7, Tex.I_MUSHROOM},
@@ -34,7 +34,7 @@ public final class Album {
     private static final String[][] NAME = {null,
             {"Capivara", "Galinha", "Vaca", "Porco", "Ovelha", "Cavalo", "Burro", "Cachorro", "Gato", "Raposa", "Lobo", "Coelho", "Cabra", "Lhama", "Camelo",
                     "Panda", "Urso polar", "Papagaio", "Abelha", "Morcego", "Sapo", "Tartaruga", "Tatu", "Girafa", "Elefante", "Cogumelinho"},
-            {"Peixe", "Salmão", "Baiacu", "Lula", "Golfinho", "Arraia", "Água-viva", "Caranguejo"},
+            {"Peixe", "Salmão", "Baiacu", "Lula", "Golfinho", "Arraia", "Água-viva", "Caranguejo", "Peixão", "Baleia"},
             {"Carvão", "Cobre", "Ferro", "Ouro", "Diamante", "Esmeralda", "Brasa", "Argila"},
             {"Campos", "Deserto", "Neve", "Pântano", "Abismo", "Bétulas", "Savana", "Cogumelos", "Ruína", "Templo", "Iglu", "Naufrágio", "Vila antiga", "Torre dos Ventos",
                     "Altar das Dunas", "Gruta do mar", "Templo Gêmeo"},
@@ -211,7 +211,7 @@ public final class Album {
         for (int i = 0; i < g.mobs.size(); i++) {
             Mob m = g.mobs.get(i);
             double mx = m.x - g.p.x, my = m.y + m.h * 0.5 - ey, mz = m.z - g.p.z, q = Math.sqrt(mx * mx + my * my + mz * mz);
-            if (q > 9 || q > 1.5 && (mx * lx + my * ly + mz * lz) / q < 0.85) continue;
+            if (q > (m.type == Mob.WHALE ? 18 : 9) || q > 1.5 && (mx * lx + my * ly + mz * lz) / q < 0.85) continue;
             int a = find(ANIMALS, m.type), s = find(SEA, m.type);
             if (a >= 0) discover(ANIMALS, a);
             else if (s >= 0) discover(SEA, s);

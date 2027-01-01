@@ -31,6 +31,8 @@ public class Entity {
     /** 3.8 nado: mergulhando por vontade propria (fica embaixo ate subir), saida da agua e corpo deitado (0..1). */
     public boolean diving;
     public float exitT, swimK, swimPitch;
+    /** 4.5: direcao do trilho no quadro anterior (montanha-russa). */
+    double turn;
     /** 3.9: sentado na cadeira deste bloco. */
     public boolean seated;
     public int seatX, seatY, seatZ;

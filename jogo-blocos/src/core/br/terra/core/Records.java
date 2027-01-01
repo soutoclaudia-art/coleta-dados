@@ -4,10 +4,12 @@ import java.io.File;
 
 /** 4.4: recordes da familia. Valem para todos os mundos deste aparelho. */
 public final class Records {
-    public static final int HORSE = 0, PETS = 1, SEEK = 2, CHESTS = 3, SNOW = 4, BOUNCE = 5, ZIP = 6, SALES = 7;
+    public static final int HORSE = 0, PETS = 1, SEEK = 2, CHESTS = 3, SNOW = 4, BOUNCE = 5, ZIP = 6, SALES = 7,
+            COASTER = 8, BUMPER = 9, TARGET = 10;
     public static final String[] NAME = {"Corrida de cavalo", "Corrida de bichos", "Achou no esconde-esconde", "Caça ao tesouro", "Guerra de neve",
-            "Pulo no trampolim", "Tirolesa mais comprida", "Vendas da lojinha num dia"};
-    private static final boolean[] LOW = {true, true, true, true, true, false, false, false};
+            "Pulo no trampolim", "Tirolesa mais comprida", "Vendas da lojinha num dia",
+            "Montanha-russa", "Bate-bate", "Tiro ao alvo"};
+    private static final boolean[] LOW = {true, true, true, true, true, false, false, false, false, false, false};
     public static final int TOP = 3;
 
     /** Nomes dos dois jogadores (ajustes do aparelho). */
@@ -43,6 +45,8 @@ public final class Records {
 
     public static String text(int c, float v) {
         if (c == SALES) return (int) v + ((int) v == 1 ? " venda" : " vendas");
+        if (c == BUMPER) return (int) v + ((int) v == 1 ? " batida" : " batidas");
+        if (c == TARGET) return (int) v + ((int) v == 1 ? " ponto" : " pontos");
         String n = String.valueOf(Math.round(v * 10) / 10f).replace('.', ',');
         return n + (LOW[c] ? " s" : " blocos");
     }

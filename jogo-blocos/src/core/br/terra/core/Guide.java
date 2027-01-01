@@ -50,6 +50,9 @@ public final class Guide {
         if (next != null) l.add(new Tip(next));
         if (g.story != null && g.story.goal() != null)
             l.add(g.story.hasTarget() ? new Tip("História: " + g.story.goal(), "História", g.story.tx + 0.5, g.story.tz + 0.5) : new Tip("História: " + g.story.goal()));
+        else if (g.story != null && (g.story.done >> Story.GREAT & 1) == 0 && g.story.cur < 0 && Integer.bitCount(g.story.done) >= 2)
+            l.add(new Tip("Peça a um morador a grande história: As Três Terras"));
+        if (g.shop.wishText() != null) l.add(new Tip(g.shop.wishText() + " (ponha no balcão)"));
         if (g.village != null && g.village.jobText() != null) l.add(new Tip(g.village.jobText() + " (" + g.village.jobHint() + ")"));
         Game.Mark best = null;
         double bd = 1e18;
@@ -72,7 +75,9 @@ public final class Guide {
         if (!g.creative && g.kitchen.count() < 3) l.add(new Tip("Faça um Panelão (5 ferros) e invente pratos novos"));
         if (g.park.zips.isEmpty() && g.park.wheels.isEmpty()) l.add(new Tip("Monte um parque: trampolim, escorregador, tirolesa ou roda-gigante"));
         String[] free = {"Procure uma Ilha do Céu em Lugares marcados e vá de balão", "Monte um submarino e explore as ruínas do mar", "Ache fósseis e monte o museu",
-                "Junte 2 moradores e abra uma lojinha", "Grave uma música no piano"};
+                "Junte 2 moradores e abra uma lojinha", "Grave uma música no piano",
+                "Monte uma montanha-russa: estação e postes, ou agache e use a estação", "Use um submarino e siga uma baleia de perto", "Enfeite a lojinha: mais estrelas trazem mais gente",
+                "Ponha a Caixa do museu perto dos esqueletos e quadros"};
         l.add(new Tip(free[(g.day() + g.cur) % free.length]));
         while (l.size() > 6) l.remove(l.size() - 2);
         return l;

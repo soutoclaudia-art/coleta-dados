@@ -544,11 +544,21 @@ public final class Ui {
         }
         if (state != PLAY) return;
         MiniGames mg = g.mini;
+        String fair = mg.on() ? null : g.fair.status(g.cur) != null ? g.fair.status(g.cur) : g.lands.whaleText(g.cur);
+        if (fair != null) {
+            float fs = 22 * s, w = p.textWidth(fair, fs) + 32 * s;
+            if (w > W * 0.9f) { fs *= W * 0.9f / w; w = W * 0.9f; }
+            float y0 = free(W / 2f - w / 2, 34 * s, w, 34 * s, 4 * s);
+            p.rect(W / 2f - w / 2, y0, w, 34 * s, 0xB0102030);
+            p.text(fair, W / 2f, y0 + 24 * s, fs, TEXT, 1);
+        }
+        if (g.fair.busy()) return;
         if (mg.on()) {
             String t = MiniGames.NAME[mg.kind] + "   ·   " + mg.status(g.cur);
             float w = p.textWidth(t, 22 * s) + 32 * s;
-            p.rect(W / 2f - w / 2, 34 * s, w, 34 * s, 0xB0102030);
-            p.text(t, W / 2f, 58 * s, 22 * s, TEXT, 1);
+            float y0 = free(W / 2f - w / 2, 34 * s, w, 34 * s, 4 * s);
+            p.rect(W / 2f - w / 2, y0, w, 34 * s, 0xB0102030);
+            p.text(t, W / 2f, y0 + 24 * s, 22 * s, TEXT, 1);
             if (mg.count > 0) {
                 int c = (int) mg.count;
                 p.text(c > 0 ? String.valueOf(c) : "JÁ!", W / 2f, H * 0.6f, 90 * s, ACCENT, 1);
@@ -569,16 +579,10 @@ public final class Ui {
             if (q != null) pointer(p, s, mg.kind >= MiniGames.HIDE ? mg.extra.targetName(g.cur) : "Portão", q[0], q[2], ACCENT, 100 * s);
         } else if (g.guide.pin[g.cur] != null) {
             Guide.Tip q = g.guide.pin[g.cur];
-            float fs = 17 * s, w = p.textWidth(q.text, fs), max = W * 0.55f;
-            if (w > max) { fs *= max / w; w = max; }
-            p.rect(24 * s, H * 0.3f, w + 24 * s, 28 * s, 0x90203040);
-            p.text(q.text, 36 * s, H * 0.3f + 20 * s, fs, 0xFFC8F7A8, 0);
+            note(p, s, q.text, 100 * s, 17 * s, 0x90203040, 0xFFC8F7A8);
             if (q.place != null) pointer(p, s, q.place, q.x, q.z, 0xFFC8F7A8, 88 * s);
         } else if (g.story != null && g.story.goal() != null) {
-            String t = "História: " + g.story.goal();
-            float w = p.textWidth(t, 17 * s) + 24 * s;
-            p.rect(24 * s, H * 0.3f, w, 28 * s, 0x90203040);
-            p.text(t, 36 * s, H * 0.3f + 20 * s, 17 * s, 0xFFBFE4FF, 0);
+            note(p, s, "História: " + g.story.goal(), 100 * s, 17 * s, 0x90203040, 0xFFBFE4FF);
             if (g.story.hasTarget()) pointer(p, s, "História", g.story.tx + 0.5, g.story.tz + 0.5, 0xFFBFE4FF, 88 * s);
         }
         if (g.pasting && g.cur == g.pasteBy) {
@@ -591,6 +595,80 @@ public final class Ui {
     }
 
     /** Etiqueta na direcao de um lugar; de costas, uma seta na borda. */
+    // ---- 4.5: cada aviso do placar pega um lugar livre, para nada ficar em cima de nada
+    private final java.util.ArrayList<float[]> used = new java.util.ArrayList<float[]>();
+
+    private void reserve(float x, float y, float w, float h) { used.add(new float[]{x, y, w, h}); }
+
+    /** Primeira altura livre a partir de y para uma caixa; ja reserva o lugar. */
+    private float free(float x, float y, float w, float h, float gap) {
+        for (int k = 0; k < 40; k++) {
+            float ny = y;
+            for (float[] b : used) if (x < b[0] + b[2] + gap && x + w + gap > b[0] && y < b[1] + b[3] + gap && y + h + gap > b[1]) ny = Math.max(ny, b[1] + b[3] + gap);
+            if (ny <= y) break;
+            y = ny + 0.5f;
+        }
+        reserve(x, y, w, h);
+        return y;
+    }
+
+    /** Largura que sobra a esquerda do minimapa (e da seta do amigo). */
+    private float leftRoom(Painter p, float s) { return p.width() - (minimapOn ? 200 : 110) * s; }
+
+    /** Etiqueta encostada a esquerda; encolhe a letra se nao couber. */
+    private void note(Painter p, float s, String t, float y, float fs, int back, int col) {
+        float max = Math.min(leftRoom(p, s), p.width() * 0.7f) - 60 * s, w = p.textWidth(t, fs);
+        if (w > max) { fs = Math.max(fs * 0.72f, fs * max / w); w = p.textWidth(t, fs); }
+        String cut = t;
+        while (w > max && cut.length() > 8) { cut = cut.substring(0, cut.length() - 2); w = p.textWidth(cut + "…", fs); }
+        if (cut != t) t = cut + "…";
+        float h = fs * 1.6f;
+        y = free(24 * s, y, w + 24 * s, h, 4 * s);
+        p.rect(24 * s, y, w + 24 * s, h, back);
+        p.text(t, 36 * s, y + h * 0.72f, fs, col, 0);
+    }
+
+    private float miniY(float W, float s) { return (W < 900 * s ? 146 : touchMode ? 106 : 34) * s; }
+
+    /** Lugares fixos do placar, antes de qualquer aviso. */
+    private void startHud(Painter p, float s) {
+        used.clear();
+        int W = p.width(), H = p.height(), held = game.selectedItem();
+        reserve(W / 2f - 30 * s, H / 2f - 26 * s, 60 * s, 60 * s);
+        reserve(W / 2f - 290 * s, H - 170 * s, 580 * s, 170 * s);
+        if (held == Items.MAP) reserve(W - 265 * s, 20 * s, 265 * s, 290 * s);
+        else if (held == Items.CLOCK || held == Items.COMPASS) reserve(W - 250 * s, 30 * s, 250 * s, 160 * s);
+        else if (minimapOn && state == PLAY) reserve(W - 154 * s, miniY(W, s) - 22 * s, 154 * s, 156 * s);
+        if (coop() && !game.parkour && game.mini.kind != MiniGames.HIDE) {
+            float[] c = partnerAt(p, s);
+            reserve(c[0] - 44 * s, c[1] - 34 * s, 88 * s, 92 * s);
+        }
+        if (state == PLAY && game.messageTime > 0 && game.message.length() > 0) reserve(W * 0.12f, H * 0.32f - 34 * s, W * 0.76f, 46 * s);
+    }
+
+    /** Centro da bussola do amigo: ao lado do minimapa. */
+    private float[] partnerAt(Painter p, float s) {
+        int W = p.width(), held = game.selectedItem();
+        if (held == Items.MAP) return new float[]{W - 310 * s, 66 * s};
+        if (held == Items.CLOCK || held == Items.COMPASS) return new float[]{W - 295 * s, 66 * s};
+        return minimapOn && state == PLAY ? new float[]{W - 200 * s, miniY(W, s) + 32 * s} : new float[]{W - 70 * s, 100 * s};
+    }
+
+    private void drawEnding(Painter p, float s) {
+        float t = game.story.endT;
+        if (t <= 0) return;
+        int W = p.width(), H = p.height();
+        float a = Math.min(1, Math.min(t / 1.5f, (16 - t) / 1.5f)), q = Math.min(s, H / 420f);
+        int al = (int) (a * 255);
+        p.rect(0, H * 0.2f, W, 210 * q, (int) (a * 190) << 24 | 0x0A1030);
+        p.text("O Farol das Três Terras está aceso!", W / 2f, H * 0.2f + 62 * q, 40 * q, al << 24 | 0xFFE08A, 1);
+        String l = t > 10.5f ? "O vento do céu, a lente do mar e a brasa do vulcão" : t > 5.5f ? "agora brilham juntos sobre o mundo de vocês." : "FIM... e a aventura continua!";
+        p.text(l, W / 2f, H * 0.2f + 118 * q, 27 * q, al << 24 | 0xFFFFFF, 1);
+        p.text(players2() ? Records.PLAYER[0] + "  e  " + Records.PLAYER[1] : Records.PLAYER[0], W / 2f, H * 0.2f + 168 * q, 24 * q, al << 24 | 0xBFE4FF, 1);
+    }
+
+    private boolean players2() { return game.players > 1; }
+
     private void pointer(Painter p, float s, String name, double x, double z, int col, float y) {
         Game g = game;
         int W = p.width(), H = p.height();
@@ -601,7 +679,9 @@ public final class Ui {
         if (sx >= W * 0.93f) t += " ▶";
         else if (sx <= W * 0.07f) t = "◀ " + t;
         float w = p.textWidth(t, 18 * s) + 14 * s;
-        sx = Math.max(w / 2 + 8 * s, Math.min(W - w / 2 - (minimapOn ? 190 : 8) * s, sx));
+        sx = Math.max(w / 2 + 8 * s, Math.min(W - w / 2 - 8 * s, sx));
+        y = free(sx - w / 2, y - 18 * s, w, 25 * s, 3 * s) + 18 * s;
+        if (y > H * 0.62f) return; // sem lugar: melhor nao mostrar do que embolar
         p.rect(sx - w / 2, y - 18 * s, w, 25 * s, 0x90000000);
         p.text(t, sx, y, 18 * s, col, 1);
     }
@@ -1600,7 +1680,7 @@ public final class Ui {
         }
         if (listKind == 5) {
             int n = game.marks.size();
-            String[] r = new String[n + 8];
+            String[] r = new String[n + 10];
             r[0] = n >= Game.MAX_MARKS ? "Limite de " + Game.MAX_MARKS + " lugares atingido" : "+ Marcar este lugar";
             for (int i = 0; i < n; i++) {
                 Game.Mark m = game.marks.get(i);
@@ -1614,7 +1694,9 @@ public final class Ui {
             r[n + 4] = "Procurar a Ilha do Céu mais perto";
             r[n + 5] = "Procurar a Ruína do Mar mais perto";
             r[n + 6] = "Procurar o Vulcão mais perto";
-            r[n + 7] = "Fechar";
+            r[n + 7] = "Procurar o Arquipélago do Céu mais perto";
+            r[n + 8] = "Procurar mar fundo, onde vive a baleia";
+            r[n + 9] = "Fechar";
             return r;
         }
         if (listKind == 13) {
@@ -1741,8 +1823,8 @@ public final class Ui {
         }
         if (listKind == 5) {
             int extra = i - game.marks.size() - 1;
-            if (extra >= 0 && extra <= 5) {
-                String msg = game.adv.find(extra);
+            if (extra >= 0 && extra <= 7) {
+                String msg = extra == 7 ? game.adv.findDeep() : game.adv.find(extra);
                 go(PLAY);
                 showToast(msg);
             } else if (i > game.marks.size()) closeList();
@@ -1828,23 +1910,7 @@ public final class Ui {
     private void drawHud37(Painter p, float s) {
         Game g = game;
         int W = p.width(), H = p.height();
-        if (state == PLAY && !g.parkour)
-            for (int i = 0; i < g.marks.size(); i++) {
-                Game.Mark m = g.marks.get(i);
-                if (!m.show || !g.markHere(m)) continue;
-                double dx = m.x + 0.5 - g.p.x, dz = m.z + 0.5 - g.p.z, d = Math.sqrt(dx * dx + dz * dz);
-                if (d < 6) continue;
-                // direcao na tela: na faixa de cima, so quando esta a frente
-                double f = -Math.sin(g.p.yaw) * dx - Math.cos(g.p.yaw) * dz, r = Math.cos(g.p.yaw) * dx - Math.sin(g.p.yaw) * dz;
-                if (f <= d * 0.45) continue;
-                float x = (float) (W / 2f + r / f * (H / 2f) / Math.tan(Math.toRadians(renderer.fovY / 2)));
-                if (x < 40 * s || x > W - 40 * s) continue;
-                int col = Game.markColor(m);
-                float y = 112 * s + (i % 3) * 24 * s;
-                String t = m.name + " " + (int) d + "m";
-                p.rect(x - p.textWidth(t, 17 * s) / 2 - 6 * s, y - 17 * s, p.textWidth(t, 17 * s) + 12 * s, 23 * s, 0x80000000);
-                p.text(t, x, y, 17 * s, col, 1);
-            }
+        marksLater = state == PLAY && !g.parkour && !g.fair.busy();
         if (g.p.downT > 0) {
             p.rect(0, 0, W, H, 0x55600000);
             p.text("Você caiu!", W / 2f, H * 0.36f, 40 * s, TEXT, 1);
@@ -1873,14 +1939,46 @@ public final class Ui {
         String t = state == PLAY && g.p.downT <= 0 ? tip() : null;
         tipShown = t != null;
         if (t != null) {
-            float y = (!gamepadMode && !touchMode && hintT < HINT_TIME + 1f ? 100 : 64) * s, w = p.textWidth(t, 18 * s) + 50 * s;
-            p.rect(24 * s, y, w, 32 * s, 0xA0203018);
-            p.text("➤", 34 * s, y + 22 * s, 18 * s, ACCENT, 0);
-            p.text(t, 60 * s, y + 22 * s, 18 * s, TEXT, 0);
+            note(p, s, "➤  " + t, (!gamepadMode && !touchMode && hintT < HINT_TIME + 1f ? 100 : 64) * s, 18 * s, 0xA0203018, TEXT);
         }
     }
 
-    private boolean tipShown;
+    private boolean tipShown, marksLater;
+    private float bossX, bossW;
+
+    /** Setas dos lugares marcados: so as mais perto (2 em dupla, 3 sozinho) e so onde houver espaco. */
+    private void drawMarks(Painter p, float s) {
+        Game g = game;
+        int W = p.width(), H = p.height();
+        boolean[] did = new boolean[g.marks.size()];
+        for (int k = 0; k < (coop() ? 2 : 3); k++) {
+            int at = -1;
+            double bd = 1e18;
+            float ax = 0;
+            for (int i = 0; i < did.length; i++) {
+                Game.Mark m = g.marks.get(i);
+                if (did[i] || !m.show || !g.markHere(m)) continue;
+                double dx = m.x + 0.5 - g.p.x, dz = m.z + 0.5 - g.p.z, d = Math.sqrt(dx * dx + dz * dz);
+                double f = -Math.sin(g.p.yaw) * dx - Math.cos(g.p.yaw) * dz, r = Math.cos(g.p.yaw) * dx - Math.sin(g.p.yaw) * dz;
+                if (d < 6 || d >= bd || f <= d * 0.45) continue;
+                float x = (float) (W / 2f + r / f * (H / 2f) / Math.tan(Math.toRadians(renderer.fovY / 2)));
+                if (x < 40 * s || x > W - 40 * s) continue;
+                at = i;
+                bd = d;
+                ax = x;
+            }
+            if (at < 0) return;
+            did[at] = true;
+            Game.Mark m = g.marks.get(at);
+            String t = m.name + " " + (int) bd + "m";
+            float w = p.textWidth(t, 17 * s) + 12 * s, x = Math.max(w / 2 + 4 * s, Math.min(W - w / 2 - 4 * s, ax));
+            float y = free(x - w / 2, 95 * s, w, 23 * s, 3 * s);
+            if (y > H * 0.42f) { used.remove(used.size() - 1); continue; }
+            p.rect(x - w / 2, y, w, 23 * s, 0x80000000);
+            p.text(t, x, y + 17 * s, 17 * s, Game.markColor(m), 1);
+        }
+    }
+
     private float swimHint;
 
     private void reviveBar(Painter p, float s, float t) {
@@ -3007,15 +3105,15 @@ public final class Ui {
         // aviso de conquista (so jogando, para nao cobrir o titulo dos menus)
         if (state == PLAY && g.lastAchTime > 0 && g.lastAch.length() > 0) {
             String t = "Conquista: " + g.lastAch;
-            float w = p.textWidth(t, 26 * s) + 90 * s, x = (W - w) / 2, y = boss != null ? 84 * s : 20 * s;
+            float w = p.textWidth(t, 26 * s) + 90 * s, x = (W - w) / 2, y = free(x, 20 * s, w, 56 * s, 4 * s);
             p.rect(x, y, w, 56 * s, 0xE0202838);
             p.rectStroke(x, y, w, 56 * s, 3 * s, 0xFFFFD84A);
             p.tile(Tex.I_TOTEM, x + 12 * s, y + 8 * s, 40 * s);
             p.text(t, x + 62 * s, y + 38 * s, 26 * s, 0xFFFFD84A, 0);
         }
         if (boss != null) {
-            float bw = 600 * s, bx = (W - bw) / 2, by = 14 * s;
-            p.text(Adventure.bossName(boss), W / 2f, by + 22 * s, 24 * s, boss.type == Mob.BOSS ? 0xFFE070FF : 0xFFFFFFFF, 1);
+            float bw = bossW, bx = bossX, by = 14 * s;
+            p.text(Adventure.bossName(boss), bx + bw / 2, by + 22 * s, 24 * s, boss.type == Mob.BOSS ? 0xFFE070FF : 0xFFFFFFFF, 1);
             p.rect(bx, by + 32 * s, bw, 16 * s, 0xAA000000);
             p.rect(bx, by + 32 * s, bw * Math.max(0, boss.health / boss.maxHealth), 16 * s, Adventure.bossColor(boss));
             p.rectStroke(bx, by + 32 * s, bw, 16 * s, 2 * s, 0xFFFFFFFF);
@@ -3036,13 +3134,14 @@ public final class Ui {
         }
         // efeitos de pocao ativos
         {
-            float ey = (tipShown ? 158 : 120) * s;
+            float ey = 120 * s;
             float[] tm = {g.p.nightVision, g.p.jumpBoost, g.p.speedBoost, g.p.strength, g.p.waterBreath, g.p.fireResist};
             String[] nm = {"Visão noturna", "Salto", "Velocidade", "Força", "Respirar na água", "Resistência ao fogo"};
             int[] col = {0xFF8090FF, 0xFF70E070, 0xFF90D8FF, 0xFFFF8060, 0xFF60D0E0, 0xFFFFB040};
             for (int k = 0; k < tm.length; k++) {
                 if (tm[k] <= 0) continue;
                 int sec = (int) tm[k];
+                ey = free(20 * s, ey - 24 * s, 250 * s, 32 * s, 4 * s) + 24 * s;
                 p.rect(20 * s, ey - 24 * s, 250 * s, 32 * s, 0x90000000);
                 p.text(nm[k] + "  " + sec / 60 + ":" + (sec % 60 < 10 ? "0" : "") + sec % 60, 32 * s, ey, 20 * s, col[k], 0);
                 ey += 38 * s;
@@ -3080,7 +3179,7 @@ public final class Ui {
                         col[j * 21 + i] = ty < 0 ? 0xFF101418 : mapColor(g.world.get(wx, ty, wz));
                     }
             }
-            float cs = 6 * s, size = 21 * cs, mx = W - size - 20 * s, my = (W < 900 * s ? 146 : touchMode ? 106 : 34) * s; // tela estreita: embaixo dos textos
+            float cs = 6 * s, size = 21 * cs, mx = W - size - 20 * s, my = miniY(W, s); // tela estreita: embaixo dos textos
             p.rect(mx - 4 * s, my - 4 * s, size + 8 * s, size + 8 * s, 0xC0302418);
             for (int j = 0; j < 21; j++)
                 for (int i = 0; i < 21; i++) p.rect(mx + i * cs, my + j * cs, cs, cs, col[j * 21 + i]);
@@ -3639,9 +3738,13 @@ public final class Ui {
     private void dim(Painter p) { p.rect(0, 0, p.width(), p.height(), 0x99000000); }
 
     private void banner(Painter p, float s, String t, float y) {
-        float w = Math.min(p.width(), p.textWidth(t, 26 * s) + 40 * s);
+        float fs = 26 * s, max = p.width() * 0.96f;
+        // tela baixa (dupla): nao passa por cima do minimapa e da bussola do amigo
+        if (state == PLAY && y - 34 * s < miniY(p.width(), s) + 140 * s) max = Math.min(max, p.width() - 2 * (coop() && minimapOn ? 250 : 160) * s);
+        float w = p.textWidth(t, fs) + 40 * s;
+        if (w > max) { fs *= (max - 40 * s) / (w - 40 * s); w = max; }
         p.rect((p.width() - w) / 2, y - 34 * s, w, 46 * s, 0xC0000000);
-        p.text(t, p.width() / 2f, y, 26 * s, TEXT, 1);
+        p.text(t, p.width() / 2f, y, fs, TEXT, 1);
     }
 
     private void drawTitle(Painter p, float s) {
@@ -3765,6 +3868,27 @@ public final class Ui {
         }
     }
 
+    private String hudInfo() {
+        Game g = game;
+        String who = coop() ? "Jogador " + (ucur + 1) + "  •  " : "";
+        return who + (g.parkour? "Parkour  •  Checkpoint " + g.cpIndex + "/" + (g.cpTotal - 1)
+                : (g.creative ? "Criativo" : "Sobrevivência") + "  •  " + (g.inAbyss() ? "Brasa" : g.isNight() ? "Noite" : "Dia")
+                + (g.flying ? "  •  Voando" : "")
+                + "  •  " + WorldGen.BIOME_NAME[g.biomeHere()]
+                + (g.rainLevel > 0.5f ? (g.biomeHere() == WorldGen.SNOWY ? "  •  Nevando" : g.biomeHere() == WorldGen.DESERT ? "" : "  •  Chuva") : "")
+                + (g.p.sprinting ? "  •  Correndo" : g.p.sneaking ? "  •  Agachado" : ""));
+    }
+
+    private Mob bossNear() {
+        Game g = game;
+        Mob boss = null;
+        for (int i = 0; i < g.mobs.size(); i++) {
+            Mob m = g.mobs.get(i);
+            if ((m.type == Mob.BOSS || m.bigBoss()) && Math.abs(m.x - g.p.x) < 64 && Math.abs(m.z - g.p.z) < 64) boss = m;
+        }
+        return boss;
+    }
+
     private void drawHud(Painter p, float s) {
         Game g = game;
         int W = p.width(), H = p.height();
@@ -3791,9 +3915,25 @@ public final class Ui {
         p.rect(cx - 1 * s, cy - 11 * s, 2 * s, 22 * s, cc);
         if (remoteAim && state == PLAY) p.rectStroke(cx - 22 * s, cy - 22 * s, 44 * s, 44 * s, 2 * s, ACCENT);
 
-        drawHud37(p, s);
-        drawHud40(p, s);
-        drawHud26(p, s);
+        startHud(p, s);
+        String info = hudInfo();
+        float iw = p.textWidth(info, 20 * s) + 24 * s, is20 = 20 * s, room = leftRoom(p, s) - 76 * s;
+        if (coop() && iw > room) { is20 *= room / iw; iw = room; }
+        reserve(24 * s, 20 * s, iw + 12 * s, 40 * s);
+        Mob boss = bossNear();
+        if (boss != null) {
+            // entre a faixa de informacoes e a bussola do amigo
+            bossX = Math.max(W / 2f - 300 * s, 24 * s + iw + 22 * s);
+            bossW = Math.min(W / 2f + 300 * s, W - (coop() && minimapOn ? 255 : 165) * s) - bossX;
+            reserve(bossX, 12 * s, bossW, 52 * s);
+        }
+        boolean end = state == PLAY && g.story != null && g.story.endT > 0;
+        if (!end) {
+            drawHud37(p, s);
+            drawHud40(p, s);
+            drawHud26(p, s);
+        }
+        if (!end && marksLater) drawMarks(p, s);
 
         if (g.breakProgress > 0) {
             float bw = 90 * s;
@@ -3852,16 +3992,8 @@ public final class Ui {
             p.text(Items.name(g.selectedItem()), W / 2f, iy, 24 * s, TEXT, 1);
 
         // canto superior: modo e hora
-        String who = coop() ? "Jogador " + (ucur + 1) + "  •  " : "";
-        String info = who + (g.parkour ? "Parkour  •  Checkpoint " + g.cpIndex + "/" + (g.cpTotal - 1)
-                : (g.creative ? "Criativo" : "Sobrevivência") + "  •  " + (g.inAbyss() ? "Brasa" : g.isNight() ? "Noite" : "Dia")
-                + (g.flying ? "  •  Voando" : "")
-                + "  •  " + WorldGen.BIOME_NAME[g.biomeHere()]
-                + (g.rainLevel > 0.5f ? (g.biomeHere() == WorldGen.SNOWY ? "  •  Nevando" : g.biomeHere() == WorldGen.DESERT ? "" : "  •  Chuva") : "")
-                + (g.p.sprinting ? "  •  Correndo" : g.p.sneaking ? "  •  Agachado" : ""));
-        p.rect(30 * s, 24 * s, p.textWidth(info, 20 * s) + 24 * s, 34 * s,
-                coop() ? (ucur == 0 ? 0xCC1E7FA0 : 0xCCC06A14) : 0x88000000);
-        p.text(info, 42 * s, 48 * s, 20 * s, TEXT, 0);
+        p.rect(30 * s, 24 * s, iw, 34 * s, coop() ? (ucur == 0 ? 0xCC1E7FA0 : 0xCCC06A14) : 0x88000000);
+        p.text(info, 42 * s, 48 * s, is20, TEXT, 0);
 
         if (g.parkour) {
             String t = Game.formatTime(g.runTime);
@@ -3883,14 +4015,15 @@ public final class Ui {
             p.text(hint, 36 * s, 83 * s, 18 * s, ((int) (((DIM >>> 24) & 255) * ha) << 24) | (DIM & 0xFFFFFF), 0);
         }
 
-        if (g.messageTime > 0 && g.message.length() > 0 && state == PLAY) banner(p, s, g.message, H * 0.32f);
+        if (g.messageTime > 0 && g.message.length() > 0 && state == PLAY && (g.story == null || g.story.endT <= 0)) banner(p, s, g.message, H * 0.32f);
+        if (state == PLAY && g.story != null) drawEnding(p, s);
     }
 
     /** Bussola que aponta para o outro jogador, com a distancia. */
     private void partnerPointer(Painter p, float s, Game g) {
         Entity me = g.p, o = g.ps[1 - ucur].e;
         double dx = o.x - me.x, dz = o.z - me.z, d = Math.sqrt(dx * dx + dz * dz);
-        float r = 26 * s, cx = p.width() - 70 * s, cy = (p.width() < 900 * s && minimapOn ? 212 : 100) * s;
+        float r = 26 * s, cx = partnerAt(p, s)[0], cy = partnerAt(p, s)[1];
         p.circle(cx, cy, r + 4 * s, 0, 0x88000000);
         p.circle(cx, cy, r, 2 * s, ucur == 0 ? 0xFFF0A040 : 0xFF40B0E0);
         if (d > 1.5) {
@@ -4256,7 +4389,13 @@ public final class Ui {
         float ss = (ct.chest() ? 48 : 52) * s, gap = 8 * s, tw = 9 * ss + 8 * gap, sx = (W - tw) / 2;
         float y = py + 56 * s;
         if (ct.chest()) {
-            p.text(Blocks.NAME[ct.type], W / 2f, py + 40 * s, 30 * s, TEXT, 1);
+            String hd = game.shop.header(ct);
+            p.text(Blocks.NAME[ct.type], W / 2f, py + (hd == null ? 40 : 30) * s, (hd == null ? 30 : 24) * s, TEXT, 1);
+            if (hd != null) {
+                float fs = 18 * s, hw = p.textWidth(hd, fs);
+                if (hw > pw - 60 * s) fs *= (pw - 60 * s) / hw;
+                p.text(hd, W / 2f, py + 51 * s, fs, 0xFF2E7D32, 1);
+            }
             for (int r = 0; r < 3; r++)
                 for (int c = 0; c < 9; c++) {
                     int i = r * 9 + c;
@@ -4398,6 +4537,18 @@ public final class Ui {
                     "  Aranhas sobem paredes; afogados vêm da água.",
                     "  Esqueleto de gelo (neve): flecha que deixa lento.",
                     "  Templo, iglu e gruta submersa têm baú.",
+                    "",
+                    "NOVIDADES DA 4.5",
+                    "  História grande: As Três Terras. Peça a um",
+                    "  morador: ilha, ruína, vulcão e um farol no fim.",
+                    "  Montanha-russa: estação + postes (empilhe para",
+                    "  subir). Use a estação para fechar e embarcar.",
+                    "  Agache e use a estação: monta uma volta pronta.",
+                    "  Bate-bate e tiro ao alvo: use e brinque. Com 20",
+                    "  pontos no tiro você ganha uma pelúcia.",
+                    "  Lojinha: encomendas e enfeites (estrelas).",
+                    "  Caixa do museu: visitantes pagam para ver.",
+                    "  Siga a baleia de submarino e ela canta!",
                     "",
                     "NOVIDADES DA 4.4",
                     "  Perdido? Pausa > O que eu faço agora?",
@@ -4617,7 +4768,7 @@ public final class Ui {
         } else if (bookPage == Album.PAGE.length) {
             p.text(game.records.champion(), cx, top, 26 * s, INK, 1);
             for (int c = 0; c < Records.NAME.length; c++) {
-                float qx = x + 40 * s + (c % 2) * (pw - 80 * s) / 2, qy = top + 24 * s + (c / 2) * 122 * s, qw = (pw - 80 * s) / 2 - 12 * s;
+                float qx = x + 30 * s + (c % 3) * (pw - 60 * s) / 3, qy = top + 24 * s + (c / 3) * 122 * s, qw = (pw - 60 * s) / 3 - 10 * s;
                 p.rect(qx, qy, qw, 112 * s, 0xFFFFFFFF);
                 p.text(Records.NAME[c], qx + 14 * s, qy + 26 * s, 20 * s, 0xFF2E7D32, 0);
                 for (int i = 0; i < Records.TOP; i++) {

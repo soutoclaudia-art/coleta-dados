@@ -11,6 +11,9 @@ public final class Lands {
     /** Recarga de cada cristal de gelo e quando foi usado. */
     public final float[] gemCd = new float[2];
     private float hintCd, awayT;
+    /** 4.5: quanto ja seguiu a baleia (0..1), por jogador. */
+    public final float[] whale = new float[2];
+    static final float WHALE_TIME = 25;
 
     Lands(Game g) { this.g = g; }
 
@@ -156,6 +159,14 @@ public final class Lands {
             ct.inv.add(Items.GOLDEN_APPLE, 1);
             return "Tesouro da ilha do céu!";
         }
+        int[] sky = w.skyNear(x, z);
+        if (y > ISLE_Y && sky != null) {
+            ct.inv.add(Items.DIAMOND, 3);
+            ct.inv.add(Items.EMERALD, 6);
+            ct.inv.add(Items.SKY_FEATHER, 2);
+            ct.inv.add(Blocks.COASTER_POST, 16);
+            return "Tesouro do arquipélago!";
+        }
         if (w.hasSeaRuin(cx, cz)) {
             ct.inv.add(Items.FOSSIL + (int) (g.random() * 9) % 9, 1);
             ct.inv.add(Items.DIAMOND, 2);
@@ -172,9 +183,42 @@ public final class Lands {
         return null;
     }
 
+    /** Seguir a baleia de perto por um tempo: ela mostra onde ha uma ruina. */
+    private void whales(float dt) {
+        for (int j = 0; j < 2; j++) {
+            boolean near = false;
+            if (j < g.players) for (int i = 0; i < g.mobs.size(); i++) {
+                Mob m = g.mobs.get(i);
+                if (m.type != Mob.WHALE) continue;
+                m.health = m.maxHealth; // protegida: ninguem machuca a baleia
+                if (m.tamed) continue;
+                Entity e = g.ps[j].e;
+                double dx = e.x - m.x, dy = e.y - m.y, dz = e.z - m.z;
+                if (dx * dx + dy * dy + dz * dz > 14 * 14 || e.y > WorldGen.SEA + 1.5) continue;
+                near = true;
+                whale[j] += dt / WHALE_TIME;
+                if (whale[j] < 1) break;
+                whale[0] = whale[1] = 0;
+                m.tamed = true;
+                int was = g.cur;
+                g.bind(j);
+                g.giveAll(Items.EMERALD, 5);
+                String s = g.adv.find(4);
+                g.sayAll("A baleia cantou para vocês! +5 esmeraldas. " + (s.startsWith(RUIN) ? s : "Boa viagem!"));
+                g.sfx(Audio.ACHIEVE);
+                g.bind(was);
+                return;
+            }
+            if (!near) whale[j] = Math.max(0, whale[j] - dt / 20);
+        }
+    }
+
+    public String whaleText(int j) { return whale[j] <= 0.02f ? null : "Siga a baleia   ·   " + (int) (whale[j] * 100) + "%"; }
+
     void tick(float dt) {
         for (int i = 0; i < 2; i++) if (gemCd[i] > 0) gemCd[i] -= dt;
         if (hintCd > 0) hintCd -= dt;
+        whales(dt);
         spawnT += dt;
         if (spawnT < 3 || g.inAbyss()) return;
         spawnT = 0;
@@ -183,6 +227,18 @@ public final class Lands {
         if (n >= 4) return;
         for (int j = 0; j < g.players; j++) {
             int px = (int) Math.floor(g.ps[j].e.x) >> 4, pz = (int) Math.floor(g.ps[j].e.z) >> 4;
+            int[] sky = g.world.gen.skyNear((int) Math.floor(g.ps[j].e.x), (int) Math.floor(g.ps[j].e.z));
+            if (sky != null) {
+                int[] q = SkyIsles.isles(sky)[(int) (g.random() * 3) % 3];
+                if (g.world.loaded(q[0], q[1])) {
+                    Mob m = new Mob(Mob.SKYLING, q[0] + 6.5, ISLE_Y + 4, q[1] + 2.5);
+                    if (m.boxFree(g.world, m.x, m.y, m.z)) {
+                        m.homeX = q[0] + 6; m.homeY = ISLE_Y + 2; m.homeZ = q[1] + 2;
+                        g.mobs.add(m);
+                        return;
+                    }
+                }
+            }
             for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++) {
                 int cx = px + dx, cz = pz + dz;
                 if (!g.world.gen.hasIsle(cx, cz) || !g.world.loaded(cx * 16, cz * 16)) continue;

@@ -301,6 +301,8 @@ public final class WorldGen {
         int[] v = volcanoNear(x0 + 8, z0 + 8);
         if (v != null) Lands.volcano(c, seed, v[0], v[1], v[2]);
         else if (hasIsle(c.cx, c.cz)) Lands.isle(c, seed);
+        int[] sky = skyNear(x0 + 8, z0 + 8);
+        if (sky != null) SkyIsles.build(c, seed, sky);
         if (hasSeaRuin(c.cx, c.cz)) Lands.seaRuin(c, seed, structBase(c.cx, c.cz));
         c.recomputeMaxY();
     }
@@ -660,6 +662,69 @@ public final class WorldGen {
             if (v != null) vOff.add(Chunk.key(v[0], v[1]));
         }
         vLast = null;
+        return saved;
+    }
+
+    // ---- 4.5: arquipelago do ceu, no maximo um por quadrado de 40x40 chunks
+    private static final int SC = 40;
+    private final java.util.concurrent.ConcurrentHashMap<Long, int[]> skyCells = new java.util.concurrent.ConcurrentHashMap<Long, int[]>();
+    private final java.util.HashSet<Long> skyOff = new java.util.HashSet<Long>();
+
+    /** {x, z da ilha do farol, 1 + lado, quadrado x, z}; lado 0 = nao ha. */
+    private int[] skyCell(int qx, int qz) {
+        Long k = Chunk.key(qx, qz);
+        int[] v = skyCells.get(k);
+        if (v == null) skyCells.put(k, v = skyFind(qx, qz));
+        return v;
+    }
+
+    private int[] skyFind(int qx, int qz) {
+        if (parkour == null && !skyOff.contains(Chunk.key(qx, qz))) for (int k = 0; k < 6; k++) {
+            int cx = qx * SC + 5 + (int) (Noise.hash3(seed ^ 0x5C1L, qx, k, qz) * (SC - 10)), cz = qz * SC + 5 + (int) (Noise.hash3(seed ^ 0x5C2L, qx, k, qz) * (SC - 10));
+            int x = cx * 16 + 8, z = cz * 16 + 8;
+            if (Math.hypot(x, z) < 360 || isAbyss(x + 80)) continue;
+            boolean ok = true;
+            for (int dz = -4; dz <= 4 && ok; dz++) for (int dx = -4; dx <= 4 && ok; dx++)
+                ok = !hasIsle(cx + dx, cz + dz) && !hasTower(cx + dx, cz + dz) && height(x + dx * 16, z + dz * 16) <= 36 && volcanoNear(x + dx * 16, z + dz * 16) == null;
+            if (ok) return new int[]{x, z, 1 + (int) (Noise.hash3(seed ^ 0x5C3L, qx, k, qz) * 4), qx, qz};
+        }
+        return new int[]{0, 0, 0, qx, qz};
+    }
+
+    /** O arquipelago que alcanca este ponto, ou null. */
+    public int[] skyNear(int x, int z) {
+        if (parkour != null || isAbyss(x)) return null;
+        int[] v = skyCell(Chunk.floorDiv(x >> 4, SC), Chunk.floorDiv(z >> 4, SC));
+        return v[2] > 0 && Math.abs(v[0] - x) < 64 && Math.abs(v[1] - z) < 64 ? v : null;
+    }
+
+    public boolean hasSky(int cx, int cz) {
+        int[] v = skyNear(cx * 16 + 8, cz * 16 + 8);
+        return v != null && v[0] >> 4 == cx && v[1] >> 4 == cz;
+    }
+
+    /** Mundos de antes da 4.5: nada de arquipelago em cima do que ja foi mexido. */
+    String keepSkyOff(String saved, String[] chunkFiles) {
+        if (chunkFiles != null) {
+            java.util.HashSet<String> q = new java.util.HashSet<String>();
+            for (String f : chunkFiles) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(-?\\d+)[_.,](-?\\d+)").matcher(f);
+                if (!m.find()) continue;
+                int cx = Integer.parseInt(m.group(1)), cz = Integer.parseInt(m.group(2));
+                for (int dz = -6; dz <= 6; dz += 6) for (int dx = -6; dx <= 6; dx += 6) {
+                    int[] v = skyCell(Chunk.floorDiv(cx + dx, SC), Chunk.floorDiv(cz + dz, SC));
+                    if (v[2] > 0 && Math.abs((v[0] >> 4) - cx) <= 6 && Math.abs((v[1] >> 4) - cz) <= 6) q.add(v[3] + "," + v[4]);
+                }
+            }
+            StringBuilder b = new StringBuilder();
+            for (String s : q) b.append(s).append(';');
+            saved = b.toString();
+        }
+        for (String s : saved.split(";")) {
+            int[] v = Extras.ints(s, 2);
+            if (v != null) skyOff.add(Chunk.key(v[0], v[1]));
+        }
+        skyCells.clear();
         return saved;
     }
 

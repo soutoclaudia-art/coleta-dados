@@ -455,6 +455,9 @@ public final class Game {
         if (!parkour) {
             String[] old = loaded && extra.fresh ? new File(dir, "chunks").list() : null;
             extra.put("semvulcao", world.gen.keepOff(extra.get("semvulcao"), old));
+            boolean before = loaded && extra.num("versao") < 45;
+            extra.put("semilhas", world.gen.keepSkyOff(extra.get("semilhas"), before ? new File(dir, "chunks").list() : null));
+            extra.put("versao", 45);
         }
         if (dir != null && !parkour && !fresh) {
             java.util.ArrayList<File> fb = new java.util.ArrayList<File>();
@@ -484,6 +487,7 @@ public final class Game {
         records = new Records(this);
         skills.load();
         park.load();
+        fair.load();
         shop.load();
         jam.load();
         kitchen.known = extra.num("pratos");
@@ -702,6 +706,7 @@ public final class Game {
             Party.tick(this, dt);
             lands.tick(dt);
             park.tick(dt);
+            fair.tick(dt);
             shop.tick(dt);
             jam.tick(dt);
             bind(0);
@@ -788,7 +793,7 @@ public final class Game {
             parkourTick(dt, c);
             c.secondaryPresses = 0;
         } else {
-            actions(dt, c);
+            if (!fair.busy()) actions(dt, c);
             eatTick(dt);
             if (!creative) survival(dt);
             tableScan -= dt;
@@ -909,6 +914,7 @@ public final class Game {
         }
         if (p.rodCd > 0) p.rodCd -= dt;
         if (p.featherT > 0) p.featherT -= dt;
+        if (fair.control(dt, c)) return;
         if (park.control(dt, c)) return;
         if (boatControl(dt, c, jump)) return;
 
@@ -1433,6 +1439,7 @@ public final class Game {
         if (b == Blocks.STALL) village.stallGone(x, y, z);
         if (b == Blocks.WHEEL || b == Blocks.ZIP_POST) park.removed(b, x, y, z);
         if (b == Blocks.PEDESTAL) shop.dropParts(meta, x, y, z);
+        if (b >= Blocks.COASTER && b <= Blocks.TARGET_STAND) fair.removed(b, x, y, z);
         // cama: remove a outra metade
         if (b == Blocks.BED || b == Blocks.TUB) {
             int bf = meta & 3, sgn = (meta & 4) != 0 ? -1 : 1;
@@ -1882,6 +1889,7 @@ public final class Game {
     public Records records;
     public final Skills skills = new Skills(this);
     public final Park park = new Park(this);
+    public final Fair fair = new Fair(this);
     public final Kitchen kitchen = new Kitchen(this);
     public final Shop shop = new Shop(this);
     public final Jam jam = new Jam(this);
@@ -1943,7 +1951,7 @@ public final class Game {
     }
 
     /** Camera atras do personagem: escolhida pelo jogador ou durante uma expressao. */
-    public boolean outside() { return thirdPerson || p.emoteT > 0 || mini.on() && mini.kind == MiniGames.PETS; }
+    public boolean outside() { return thirdPerson || p.emoteT > 0 || mini.on() && mini.kind == MiniGames.PETS || fair.ride[cur] == 2; }
 
     void resetFall() { fallStartY = p.y; }
 
@@ -2465,6 +2473,7 @@ public final class Game {
         if (dead) return;
         if (hasHit && targetMob == null && (hit.block == Blocks.AQUARIUM || hit.block == Blocks.GIFT || hit.block == Blocks.CAKE
                 || hit.block >= Blocks.ZIP_POST && hit.block <= Blocks.TROPHY_FAMILY && Blocks.usable(hit.block)
+                || hit.block >= Blocks.COASTER && hit.block <= Blocks.SKY_LIGHT && Blocks.usable(hit.block) && !(hit.block == Blocks.COASTER_POST && held == Blocks.COASTER_POST)
                 || hit.block == Blocks.VOLC_GEM || hit.block == Blocks.VOLC_CORE || hit.block == Blocks.CANVAS || hit.block == Blocks.PLAQUE || hit.block == Blocks.STALL) && interact()) return;
         if (held == Items.FISHING_ROD) {
             useRod();
@@ -3384,7 +3393,8 @@ public final class Game {
         if (held == Blocks.CANVAS) openCanvas(x, y, z);
         if (held == Blocks.PLAQUE) village.placed(x, y, z);
         if (held == Blocks.STALL) village.stallPlaced(x, y, z);
-        if (held >= Blocks.TRAMPOLINE) park.placed(held, x, y, z, meta);
+        if (held >= Blocks.COASTER && held < Blocks.COUNT) fair.placed(held, x, y, z, meta);
+        else if (held >= Blocks.TRAMPOLINE) park.placed(held, x, y, z, meta);
         skills.gain(Skills.BUILDER, 1);
         if (Blocks.falls(held)) settle(x, y, z);
         sfx(Audio.placeFor(held));
@@ -3927,6 +3937,26 @@ public final class Game {
             case Blocks.VOLC_CORE: case Blocks.VOLC_GEM:
                 lands.use(b, hit.x, hit.y, hit.z);
                 return true;
+            case Blocks.COASTER:
+                fair.useStation(hit.x, hit.y, hit.z);
+                return true;
+            case Blocks.COASTER_POST:
+                if (selectedItem() == Blocks.COASTER_POST) return false; // empilhar
+                fair.usePost(hit.x, hit.y, hit.z);
+                return true;
+            case Blocks.BUMPER_BOX:
+                fair.useBumper(hit.x, hit.y, hit.z);
+                return true;
+            case Blocks.TARGET_STAND:
+                fair.useStand(hit.x, hit.y, hit.z);
+                return true;
+            case Blocks.PLUSH:
+                say("Que fofura!");
+                sfx(Audio.CAPY);
+                return true;
+            case Blocks.SKY_LIGHT:
+                story.lighthouse(hit.x, hit.y, hit.z);
+                return true;
             case Blocks.ZIP_POST:
                 park.usePost(hit.x, hit.y, hit.z);
                 return true;
@@ -3966,6 +3996,7 @@ public final class Game {
                     swapOutfit(containerAt(hit.x, hit.y, hit.z, b));
                     return true;
                 }
+            case Blocks.DONATION:
             case Blocks.TILL:
                 if (b == Blocks.TILL) say("Ponha comida, flores ou móveis aqui. De dia os moradores compram com esmeraldas");
             case Blocks.CHEST:
@@ -4608,6 +4639,7 @@ public final class Game {
         world.set(x, y, z, b, meta);
         if (Blocks.isRail(b)) refreshRailsAround(x, y, z);
         refreshFencesAround(x, y, z);
+        if (b >= Blocks.COASTER && b <= Blocks.TARGET_STAND) fair.placed(b, x, y, z, meta);
     }
 
     public void removeTest(int x, int y, int z, boolean drops) { removeBlock(x, y, z, drops); }
@@ -5685,6 +5717,10 @@ public final class Game {
     }
 
     void attack(Mob m, float dmg, float knock) {
+        if (m.type == Mob.WHALE) {
+            say("A baleia é protegida. Nade perto dela!");
+            return;
+        }
         if (m.bigBoss()) {
             dmg = adv.bossDamage(m, dmg, p.x, p.z);
             if (dmg <= 0) return;
@@ -6328,6 +6364,9 @@ public final class Game {
                     swimVy = Math.max(-1.5, Math.min(1.5, (m.homeY + 1.2 - m.y) * 1.2)) + Math.sin(time * 3 + m.x) * 0.6;
                 }
             } else if (m.aquatic() && m.inWater) {
+                boolean big = m.type == Mob.WHALE || m.type == Mob.BIGFISH;
+                float facing = m.yaw;
+                if (big) m.yaw = m.want;
                 if (m.target != null && (m.target.health <= 0 || !mobs.contains(m.target))) m.target = null;
                 if (m.target != null) {
                     // cardume: acompanha o peixe da frente, cada um na sua altura
@@ -6341,13 +6380,21 @@ public final class Game {
                     m.walking = rnd.nextFloat() < 0.85f;
                     m.yaw = rnd.nextFloat() * 6.28f;
                     m.homeY = (rnd.nextFloat() - 0.5f) * 1.6f;
+                    if (big) {
+                        // nada reto por bastante tempo e muda pouco o rumo
+                        m.aiTimer = 5 + rnd.nextFloat() * 5;
+                        m.walking = true;
+                        m.yaw = m.want + (rnd.nextFloat() - 0.5f) * 1.4f;
+                        m.homeY *= 0.4f;
+                    }
                 }
+                if (m.fleeTime > 0 && m.type == Mob.WHALE) m.fleeTime = 0;
                 if (m.fleeTime > 0) {
                     m.fleeTime -= dt;
                     m.yaw = (float) Math.atan2(-dx, -dz) + (float) Math.PI;
                     m.walking = true;
                 }
-                speed = (m.type == Mob.FISH ? 2.2f : m.type == Mob.DOLPHIN ? 3.6f : m.type == Mob.RAY ? 1.8f : m.type == Mob.JELLY ? 0.35f : 1.3f)
+                speed = (m.type == Mob.WHALE ? 2.1f : m.type == Mob.BIGFISH ? 1.9f : m.type == Mob.FISH ? 2.2f : m.type == Mob.DOLPHIN ? 3.6f : m.type == Mob.RAY ? 1.8f : m.type == Mob.JELLY ? 0.35f : 1.3f)
                         * (m.fleeTime > 0 ? 2 : 1) * (m.target != null ? 1.12f : 1);
                 if (m.type == Mob.FISH && m.color >= 3 && p.inWater && dist < 2.2 && Math.abs(dy) < 3 && m.target == null) m.fleeTime = 1.2f; // o cardume foge
                 if (m.type == Mob.DOLPHIN && p.inWater && dist < 10 && !dead) {
@@ -6370,6 +6417,13 @@ public final class Game {
                 }
                 boolean waterUp = Blocks.wet(world.get((int) Math.floor(m.x), (int) Math.floor(m.y + m.h + 0.3), (int) Math.floor(m.z)));
                 swimVy = waterUp ? m.homeY : Math.min(m.homeY, -0.4);
+                if (big) {
+                    m.want = m.yaw;
+                    float turn = m.want - facing;
+                    while (turn > Math.PI) turn -= 2 * Math.PI;
+                    while (turn < -Math.PI) turn += 2 * Math.PI;
+                    m.yaw = facing + turn * Math.min(1, dt * (m.type == Mob.WHALE ? 0.9f : 2.5f));
+                }
                 if (m.type == Mob.RAY) swimVy = waterUp ? m.homeY * 0.5 - 0.25 : -0.6; // rente ao fundo
                 if (m.type == Mob.JELLY) {
                     swimVy = waterUp ? Math.sin(time * 1.3 + m.homeX) * 0.55 : -0.5;
@@ -6480,7 +6534,10 @@ public final class Game {
             if (m.type == Mob.RABBIT && m.walking && m.onGround) m.vy = 5.5; // coelho anda pulando
             if (m.type == Mob.FROG && m.walking && m.onGround && rnd.nextFloat() < 0.08f) m.vy = 6.5; // sapo salta
             if (m.walking) m.walkAnim += dt * speed * 3;
-            if (!chasing && m.hitH && rnd.nextFloat() < 0.02f) m.yaw += Math.PI / 2;
+            if (!chasing && m.hitH && rnd.nextFloat() < 0.02f) {
+                if (m.type == Mob.WHALE || m.type == Mob.BIGFISH) m.want += (float) Math.PI / 2;
+                else m.yaw += Math.PI / 2;
+            }
 
             if (m.health <= 0) {
                 if (story != null) story.killed(m.type);
@@ -6591,6 +6648,10 @@ public final class Game {
                         case Mob.CRAB:
                             spawnDrop(Items.CRAB_RAW, 1, 0, m.x, m.y + 0.2, m.z);
                             addXp(1);
+                            break;
+                        case Mob.BIGFISH:
+                            spawnDrop(Items.FISH_RAW, 3 + rnd.nextInt(2), 0, m.x, m.y + 0.3, m.z);
+                            addXp(3);
                             break;
                         case Mob.RAY:
                             spawnDrop(Items.FISH_RAW, 1 + rnd.nextInt(2), 0, m.x, m.y + 0.2, m.z);
@@ -6746,6 +6807,8 @@ public final class Game {
         if (water < 14) {
             float r = rnd.nextFloat();
             int before = mobs.size();
+            if (rnd.nextFloat() < 0.12f) trySpawnWater(Mob.BIGFISH);
+            if (bio != WorldGen.SNOWY && rnd.nextFloat() < 0.35f) trySpawnWhale();
             trySpawnWater(r < 0.62f ? Mob.FISH : r < 0.72f ? Mob.SQUID : r < 0.8f ? Mob.DOLPHIN : r < 0.9f ? Mob.RAY : Mob.JELLY);
             if (r < 0.4f && mobs.size() > before && bio != WorldGen.SNOWY) shoal(mobs.get(before));
         }
@@ -6975,10 +7038,30 @@ public final class Game {
         if (top - y < (type == Mob.DROWNED ? 2 : 1)) return;
         Mob m = new Mob(type, x + 0.5, y + (top - y) * rnd.nextFloat() * 0.6, z + 0.5);
         if (!m.boxFree(world, m.x, m.y, m.z)) return;
-        m.yaw = rnd.nextFloat() * 6.28f;
+        m.yaw = m.want = rnd.nextFloat() * 6.28f;
         m.color = rnd.nextInt(3);
         giveArmor(m);
         mobs.add(m);
+    }
+
+    /** 4.5: uma baleia por vez, so onde o mar e fundo e largo. */
+    private void trySpawnWhale() {
+        for (int i = 0; i < mobs.size(); i++) if (mobs.get(i).type == Mob.WHALE) return;
+        for (int k = 0; k < 6; k++) {
+            double a = rnd.nextDouble() * Math.PI * 2, d = 16 + rnd.nextDouble() * 24;
+            int x = (int) Math.floor(p.x + Math.cos(a) * d), z = (int) Math.floor(p.z + Math.sin(a) * d);
+            if (!deepSea(x, z, 4) || !deepSea(x + 6, z, 3) || !deepSea(x - 6, z, 3) || !deepSea(x, z + 6, 3) || !deepSea(x, z - 6, 3)) continue;
+            Mob m = new Mob(Mob.WHALE, x + 0.5, WorldGen.SEA - 2.6, z + 0.5);
+            if (!m.boxFree(world, m.x, m.y, m.z)) continue;
+            m.yaw = m.want = rnd.nextFloat() * 6.28f;
+            mobs.add(m);
+            return;
+        }
+    }
+
+    private boolean deepSea(int x, int z, int n) {
+        for (int y = WorldGen.SEA; y > WorldGen.SEA - n; y--) if (!Blocks.wet(world.get(x, y, z))) return false;
+        return true;
     }
 
     /** Abelhas surgem perto de flores. */
@@ -7952,6 +8035,7 @@ public final class Game {
             village.save();
             skills.store();
             park.store();
+            fair.store();
             shop.store();
             jam.store();
             extra.put("pratos", kitchen.known);

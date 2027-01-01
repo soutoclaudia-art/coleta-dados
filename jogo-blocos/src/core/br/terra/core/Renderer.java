@@ -1993,6 +1993,42 @@ public final class Renderer {
                 n = mbox(n, ox, oy, oz, y, -0.075f, 0.18f, -0.22f, 0.075f, 0.23f, -0.18f, Tex.C_BLACK, Tex.C_BLACK, light, lt);
                 break;
             }
+            case Mob.BIGFISH: {
+                int f = Tex.BIG0 + Math.max(0, Math.min(Tex.BIG_COLORS - 1, m.color)), k = Tex.C_BLACK;
+                float tw = (float) Math.sin(clock * 5 + m.maxHealth) * 0.1f;
+                lt = glowLt(lt, 9);
+                n = mbox(n, ox, oy, oz, y, -0.17f, 0.1f, -0.6f, 0.17f, 0.66f, 0.35f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.13f, 0.18f, -0.78f, 0.13f, 0.5f, -0.6f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.1f + tw * 0.4f, 0.22f, 0.35f, 0.1f + tw * 0.4f, 0.54f, 0.62f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.03f + tw, 0.06f, 0.62f, 0.03f + tw, 0.72f, 0.88f, f, f, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.03f, 0.66f, -0.3f, 0.03f, 0.84f, 0.25f, f, f, light, lt);
+                for (int i = -1; i <= 1; i += 2) {
+                    n = mbox(n, ox, oy, oz, y, i * 0.18f - 0.02f, 0.42f, -0.5f, i * 0.18f + 0.02f, 0.53f, -0.4f, k, k, light, lt);
+                    n = mbox(n, ox, oy, oz, y, i < 0 ? -0.34f : 0.17f, 0.22f + tw * 0.5f, -0.25f, i < 0 ? -0.17f : 0.34f, 0.27f + tw * 0.5f, 0.02f, f, f, light, lt);
+                }
+                break;
+            }
+            case Mob.WHALE: {
+                // cerca de 7 blocos: cabeca larga, corpo que afina e cauda deitada que sobe e desce
+                int s = Tex.WHALE_BACK, v = Tex.WHALE_BELLY;
+                float t = (float) Math.sin(clock * 1.3f) * 0.16f, e = (float) Math.sin(clock * 1.3f + 1) * 0.3f;
+                lt = glowLt(lt, 8);
+                n = mbox(n, ox, oy, oz, y, -1.05f, 0.55f, -2.9f, 1.05f, 1.8f, -0.9f, s, Tex.WHALE_FACE, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.98f, 0.1f, -2.8f, 0.98f, 0.56f, -0.9f, v, v, light, lt);
+                n = mbox(n, ox, oy, oz, y, -1.15f, 0.5f, -0.9f, 1.15f, 1.9f, 1.1f, s, s, light, lt);
+                n = mbox(n, ox, oy, oz, y, -1.05f, 0.1f, -0.9f, 1.05f, 0.5f, 0.9f, v, v, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.8f, 0.55f + t * 0.4f, 1.1f, 0.8f, 1.65f + t * 0.4f, 2.4f, s, s, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.42f, 0.75f + t, 2.4f, 0.42f, 1.35f + t, 3.5f, s, s, light, lt);
+                n = mbox(n, ox, oy, oz, y, -1.35f, 0.95f + t + e, 3.4f, -0.05f, 1.12f + t + e, 4.2f, s, s, light, lt);
+                n = mbox(n, ox, oy, oz, y, 0.05f, 0.95f + t + e, 3.4f, 1.35f, 1.12f + t + e, 4.2f, s, s, light, lt);
+                n = mbox(n, ox, oy, oz, y, -0.07f, 1.9f, 0.5f, 0.07f, 2.2f, 1.0f, s, s, light, lt);
+                for (int i = -1; i <= 1; i += 2) {
+                    n = mbox(n, ox, oy, oz, y, i < 0 ? -2.1f : 1.1f, 0.35f + t, -0.8f, i < 0 ? -1.1f : 2.1f, 0.5f + t, -0.1f, s, s, light, lt);
+                    n = mbox(n, ox, oy, oz, y, i * 1.06f - 0.03f, 0.85f, -2.3f, i * 1.06f + 0.03f, 1.05f, -2.1f, Tex.C_BLACK, Tex.C_BLACK, light, lt);
+                    n = mbox(n, ox, oy, oz, y, i * 1.08f - 0.03f, 0.97f, -2.26f, i * 1.08f + 0.03f, 1.03f, -2.2f, Tex.C_WHITE, Tex.C_WHITE, 1.3f, lt);
+                }
+                break;
+            }
             case Mob.RAY: {
                 int s = Tex.RAY_SKIN;
                 float fl = (float) Math.sin(clock * 3 + m.x) * 0.1f;
@@ -2653,6 +2689,7 @@ public final class Renderer {
                 for (int s = -1; s <= 1; s += 2) n = Mesher.box(dyn, n, qx, qy, qz, yaw, s * 0.46f - 0.03f, 0.4f, -0.03f, s * 0.46f + 0.03f, 1.95f, 0.03f, st, st, 1f, lt);
             }
         }
+        n = fair(g, n, cx, cy, cz);
         int px = (int) Math.floor(cx), pz = (int) Math.floor(cz);
         for (int[] q : pedestals(g, px, pz)) {
             int m = g.world.meta(q[0], q[1], q[2]), kind = m >> 2 & 3, parts = m >> 4 & 7;
@@ -2661,6 +2698,118 @@ public final class Renderer {
             n = skeleton(n, q[0] + 0.5 - cx, q[1] + 0.8 - cy, q[2] + 0.5 - cz, FACE_YAW[m & 3], kind, parts, lightAt(g, q[0] + 0.5, q[1] + 1.2, q[2] + 0.5));
         }
         return n;
+    }
+
+    /** 4.5: trilhos e trem da montanha-russa, bate-bate, alvos e a luz do farol. */
+    private int fair(Game g, int n, double cx, double cy, double cz) {
+        int per = 6 * 4 * Mesher.FLOATS;
+        Fair q = g.fair;
+        for (Fair.Track t : q.tracks) {
+            if (t.pts.isEmpty() || Math.hypot(t.x - cx, t.z - cz) > 110) continue;
+            if (t.mesh == null || clock - t.meshT > 3 || clock < t.meshT) rails(g, t);
+            float[] m = t.mesh;
+            n = ensureDyn(n, m.length);
+            double ox = t.x - cx, oy = t.y - cy, oz = t.z - cz;
+            for (int i = 0; i < m.length; i += Mesher.FLOATS) {
+                dyn[n] = (float) (m[i] + ox); dyn[n + 1] = (float) (m[i + 1] + oy); dyn[n + 2] = (float) (m[i + 2] + oz);
+                for (int k = 3; k < Mesher.FLOATS; k++) dyn[n + k] = m[i + k];
+                n += Mesher.FLOATS;
+            }
+            if (!t.closed) continue;
+            for (int s = 0; s < 2; s++) {
+                double d = t.at - s * Fair.GAP, x = t.px(d) - cx, y = t.py(d) - cy, z = t.pz(d) - cz;
+                float yaw = (float) t.yaw(d), lt = lightAt(g, x + cx, y + cy + 0.5, z + cz);
+                int c = s == 0 ? Tex.C_RED : Tex.C_BLUE;
+                n = ensureDyn(n, per * 8);
+                n = Mesher.box(dyn, n, x, y, z, yaw, -0.45f, 0.06f, -0.5f, 0.45f, 0.2f, 0.5f, c, c, 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, yaw, -0.48f, 0.2f, -0.5f, -0.38f, 0.55f, 0.5f, c, c, 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, yaw, 0.38f, 0.2f, -0.5f, 0.48f, 0.55f, 0.5f, c, c, 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, yaw, -0.45f, 0.2f, 0.4f, 0.45f, 0.95f, 0.5f, Tex.C_BLACK, Tex.C_BLACK, 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, yaw, -0.45f, 0.2f, -0.55f, 0.45f, 0.5f, -0.42f, Tex.C_YELLOW, Tex.C_YELLOW, 1f, lt);
+            }
+        }
+        if (q.arena != null) {
+            double y = q.arena[1] - cy;
+            n = ensureDyn(n, per * 90);
+            for (int k = 0; k < 32; k++) {
+                double a = k * Math.PI / 16, x = q.ax + Math.cos(a) * (Fair.ARENA + 0.15), z = q.az + Math.sin(a) * (Fair.ARENA + 0.15);
+                int c = (k & 1) == 0 ? Tex.C_RED : Tex.C_WHITE;
+                n = Mesher.box(dyn, n, x - cx, y, z - cz, (float) -a, -0.12f, 0f, -0.7f, 0.12f, 0.45f, 0.7f, c, c, 1f, lightAt(g, x, y + cy + 0.5, z));
+            }
+            int[] col = {Tex.C_BLUE, Tex.PAL0 + 7, Tex.C_GREEN, Tex.C_YELLOW};
+            for (int i = 0; i < q.cars.length; i++) {
+                Fair.Car c = q.cars[i];
+                double x = c.x - cx, z = c.z - cz;
+                float lt = lightAt(g, c.x, y + cy + 0.5, c.z);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, -0.7f, 0.08f, -0.8f, 0.7f, 0.28f, 0.8f, Tex.C_BLACK, Tex.C_BLACK, 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, -0.58f, 0.25f, -0.68f, 0.58f, 0.62f, -0.15f, col[i], col[i], 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, -0.58f, 0.25f, -0.15f, -0.42f, 0.62f, 0.68f, col[i], col[i], 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, 0.42f, 0.25f, -0.15f, 0.58f, 0.62f, 0.68f, col[i], col[i], 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, -0.45f, 0.25f, 0.5f, 0.45f, 0.95f, 0.68f, col[i], col[i], 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, -0.03f, 0.9f, 0.6f, 0.03f, 2.3f, 0.66f, Tex.C_WHITE, Tex.C_WHITE, 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, -0.42f, 0.4f, -0.7f, -0.22f, 0.54f, -0.66f, Tex.C_YELLOW, Tex.C_YELLOW, 1.6f, lt);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, 0.22f, 0.4f, -0.7f, 0.42f, 0.54f, -0.66f, Tex.C_YELLOW, Tex.C_YELLOW, 1.6f, lt);
+                if (i < 2 && q.ride[i] == 2) continue;
+                // robozinho ao volante
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, -0.22f, 0.3f, 0.05f, 0.22f, 0.85f, 0.4f, Tex.ANVIL, Tex.ANVIL, 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, -0.26f, 0.88f, 0f, 0.26f, 1.3f, 0.46f, Tex.C_WHITE, Tex.C_WHITE, 1f, lt);
+                n = Mesher.box(dyn, n, x, y, z, c.yaw, -0.18f, 1.06f, -0.03f, 0.18f, 1.16f, 0.02f, Tex.C_BLACK, Tex.C_BLACK, 1f, lt);
+            }
+        }
+        if (q.stand != null) {
+            float yaw = FACE_YAW[q.stand[3]];
+            n = ensureDyn(n, per * (Fair.TARGETS * 3 + q.balls.size()));
+            for (int i = 0; i < Fair.TARGETS; i++) {
+                double[] t = q.target(i);
+                float lt = Math.max(160, lightAt(g, t[0], t[1], t[2]));
+                boolean hit = q.down[i] > 0;
+                n = Mesher.box(dyn, n, t[0] - cx, q.stand[1] - cy, t[2] - cz, yaw, -0.04f, 0f, -0.04f, 0.04f, hit ? 0.2f : (float) (t[1] - q.stand[1]), 0.04f, Tex.C_WHITE, Tex.C_WHITE, 1f, lt);
+                if (hit) continue;
+                n = Mesher.box(dyn, n, t[0] - cx, t[1] - cy, t[2] - cz, yaw, -0.5f, -0.5f, -0.06f, 0.5f, 0.5f, 0.06f, Tex.TARGET_T, Tex.TARGET_T, 1.1f, lt);
+                int w = Fair.worth(i);
+                for (int k = 0; k < w; k++) n = Mesher.box(dyn, n, t[0] - cx, t[1] - cy, t[2] - cz, yaw, -0.3f + k * 0.24f, 0.54f, -0.05f, -0.16f + k * 0.24f, 0.68f, 0.05f, Tex.C_YELLOW, Tex.C_YELLOW, 1.5f, lt);
+            }
+            for (Fair.Ball b : q.balls)
+                n = Mesher.box(dyn, n, b.x - cx, b.y - cy, b.z - cz, (float) clock * 9, -0.12f, -0.12f, -0.12f, 0.12f, 0.12f, 0.12f, b.who == 0 ? Tex.C_YELLOW : Tex.C_BLUE, b.who == 0 ? Tex.C_YELLOW : Tex.C_BLUE, 1.2f, 200);
+        }
+        int[] l = g.inAbyss() ? null : Extras.ints(g.extra.get("farol.lugar"), 3);
+        if (l != null && Math.hypot(l[0] - cx, l[2] - cz) < 200) {
+            // facho do farol aceso: gira devagar
+            n = ensureDyn(n, per * 3);
+            double x = l[0] + 0.5 - cx, y = l[1] + 1 - cy, z = l[2] + 0.5 - cz, a = clock * 0.5;
+            n = Mesher.box(dyn, n, x, y, z, (float) a, -0.16f, 0.3f, -0.16f, 0.16f, 46, 0.16f, Tex.C_YELLOW, Tex.C_YELLOW, 2f, 15 * 16);
+            for (int k = 0; k < 2; k++) {
+                double b = a + k * Math.PI;
+                n = beam(n, x, y, z, x + Math.cos(b) * 34, y + 5, z + Math.sin(b) * 34, 0.12, Tex.C_YELLOW, 15 * 16);
+            }
+        }
+        return n;
+    }
+
+    /** Dois trilhos e os dormentes, em relacao ao canto da estacao. */
+    private void rails(Game g, Fair.Track t) {
+        float[] keep = dyn;
+        int n = 0, steps = Math.max(2, (int) (t.len / 0.8));
+        dyn = new float[steps * 3 * 4 * 4 * Mesher.FLOATS];
+        double[] a = null, b = null;
+        for (int i = 0; i <= steps; i++) {
+            double d = Math.min(t.len - 1e-6, t.len * i / steps), x = t.sx.length == 0 ? 0 : t.px(d) - t.x, y = t.py(d) - t.y, z = t.pz(d) - t.z, yaw = t.yaw(d);
+            if (!t.closed && (i == 0 || i == steps)) yaw = t.yaw(i == 0 ? Math.min(1, t.len / 2) : Math.max(t.len / 2, t.len - 1));
+            double rx = Math.cos(yaw) * 0.42, rz = -Math.sin(yaw) * 0.42;
+            float lt = lightAt(g, x + t.x, y + t.y + 0.5, z + t.z);
+            double[] p = {x - rx, y, z - rz}, q = {x + rx, y, z + rz};
+            n = ensureDyn(n, 12 * 4 * Mesher.FLOATS);
+            if (a != null) {
+                n = beam(n, a[0], a[1], a[2], p[0], p[1], p[2], 0.05, Tex.C_YELLOW, lt);
+                n = beam(n, b[0], b[1], b[2], q[0], q[1], q[2], 0.05, Tex.C_YELLOW, lt);
+            }
+            if (i % 2 == 0) n = beam(n, p[0], p[1] - 0.08, p[2], q[0], q[1] - 0.08, q[2], 0.05, Tex.ANVIL, lt);
+            a = p;
+            b = q;
+        }
+        t.mesh = java.util.Arrays.copyOf(dyn, n);
+        t.meshT = (float) clock;
+        dyn = keep;
     }
 
     private static final float[] FACE_YAW = {0, (float) -Math.PI / 2, (float) Math.PI, (float) Math.PI / 2};

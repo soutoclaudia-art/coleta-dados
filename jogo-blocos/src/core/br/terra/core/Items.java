@@ -246,6 +246,7 @@ public final class Items {
             if (id >= Blocks.SOFA && id <= Blocks.TROPHY_SAND && id != Blocks.STOVE) return Tex.I_FURN + (id - Blocks.SOFA);
             if (id == Blocks.STALL) return Tex.I_STALL;
             if (id >= Blocks.TRAMPOLINE && id <= Blocks.TROPHY_FAMILY) return Tex.I_B44 + (id - Blocks.TRAMPOLINE);
+            if (id >= Blocks.COASTER && id <= Blocks.TROPHY_THREE) return Tex.I_B45 + (id - Blocks.COASTER);
             if (id >= Blocks.PLAQUE && id <= Blocks.GIFT) return Tex.I_B42 + (id - Blocks.PLAQUE);
             if (id == Blocks.CHAIR) return Tex.I_CHAIR;
             if (id == Blocks.DINING) return Tex.I_DINING;

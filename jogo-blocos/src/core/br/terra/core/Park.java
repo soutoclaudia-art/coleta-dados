@@ -83,6 +83,7 @@ public final class Park {
 
     /** Solta do brinquedo (ao desmaiar, renascer ou sair). */
     void off(int j) {
+        g.fair.off(j);
         ride[j] = 0;
         bouncing[j] = false;
     }

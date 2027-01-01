@@ -4,7 +4,7 @@ import br.terra.core.*;
 import java.io.File;
 
 /** Testes da 4.4: lugares novos, submarino, chefe do vulcao, parque, panelao, lojinha, museu, musica, profissoes, guia e recordes. */
-public final class Check44 extends Check43 {
+public class Check44 extends Check43 {
     static int vx, vz, vb;
 
     static int[] find(String what, int skip) throws Exception {

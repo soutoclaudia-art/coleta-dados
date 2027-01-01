@@ -11,7 +11,9 @@ public final class Mob extends Entity {
             GIRAFFE = 39, ELEPHANT = 40, SHROOMLING = 41,
             RAY = 42, JELLY = 43, CRAB = 44, LAST_40 = 44,
             COLOSSUS = 45, SERPENT = 46,
-            BALLOON = 47, CAR = 48, SKYLING = 49, SUBMARINE = 50, MAGMA = 51;
+            BALLOON = 47, CAR = 48, SKYLING = 49, SUBMARINE = 50, MAGMA = 51, BIGFISH = 52, WHALE = 53;
+    /** 4.5: rumo desejado dos bichos grandes do mar (viram devagar). */
+    public float want;
     /** 4.2: passageiro dos veiculos; morador da vila do jogador (numero da casa) e tarefa do ajudante. */
     public int rider2 = -1, settler = -1;
     public double workX, workZ;
@@ -177,6 +179,12 @@ public final class Mob extends Entity {
             case FISH:
                 w = 0.45f; h = 0.35f; health = maxHealth = 3;
                 break;
+            case BIGFISH:
+                w = 0.9f; h = 0.8f; health = maxHealth = 14;
+                break;
+            case WHALE:
+                w = 2.2f; h = 1.9f; health = maxHealth = 200;
+                break;
             case SQUID:
                 w = 0.8f; h = 0.9f; health = maxHealth = 10;
                 break;
@@ -266,7 +274,7 @@ public final class Mob extends Entity {
     public boolean chestMount() { return type == LLAMA || type == DONKEY; }
 
     /** Vive na agua (peixe e lula): nada, nao anda. */
-    public boolean aquatic() { return type == FISH || type == SQUID || type == DOLPHIN || type == RAY || type == JELLY; }
+    public boolean aquatic() { return type == FISH || type == SQUID || type == DOLPHIN || type == RAY || type == JELLY || type == BIGFISH || type == WHALE; }
 
     /** Obedece comandos: seguir, ficar e buscar. */
     public boolean pet() { return type == DOG || type == CAT || type == PARROT; }

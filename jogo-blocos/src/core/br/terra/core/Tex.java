@@ -135,6 +135,9 @@ public final class Tex {
             FOSSIL_T = 698, CRYST_V = 699, CRYST_B = 700, VOLC_CORE_T = 701, CLOUD_T = 702, RUIN_T = 703, RUIN_LAMP_T = 704, SKYL_BODY = 705,
             SKYL_FACE = 706, SUB_HULL = 707, SUB_PORT = 708, MAGMA_SKIN = 709, MAGMA_FACE = 710, MAGMA_COOL = 711, FLUTE = 712,
             I_B44 = 713, I_ITEMS44 = 724; // ate 748
+    /** 4.5 */
+    public static final int BUNTING45 = 749, BUMP_FRONT = 750, TARGET_T = 751, DONATE_FRONT = 752, PLUSH_FACE = 753, CAPY_FUR45 = 754,
+            WHALE_BACK = 755, WHALE_BELLY = 756, WHALE_FACE = 757, BIG0 = 758, BIG_COLORS = 3, I_B45 = 761; // ate 767
     public static final int AQUA_GLASS = 678, PAL0 = 637, CANVAS_BLANK = 653, PLAQUE = 654, BUNTING = 655, FAIRY = 656, FLAME = 657, CAKE_SIDE = 658,
             CAKE_TOP = 659, GIFT_SIDE = 660, PINE = 661, SNOW_FACE = 662, WICKER = 663, WHEEL = 664, I_B42 = 665, I_ITEMS42 = 676;
     /** Cores do pintor (0xRRGGBB). */
@@ -1581,6 +1584,7 @@ public final class Tex {
         generate42();
         generate43();
         generate44();
+        generate45();
     }
 
     private void fill(int t, int c) { rect(t, 0, 0, 15, 15, c, 0.02f); }
@@ -1765,6 +1769,55 @@ public final class Tex {
             disc(t, 7.5f, 8.5f, 4.8f, 3.6f, food, 0.05f);
         }
         set(t, 5, 7, dots); set(t, 9, 7, dots); set(t, 7, 8, dots); set(t, 10, 8, dots); set(t, 6, deep ? 6 : 6, dots);
+    }
+
+    private void generate45() {
+        int ink = rgb(44, 30, 30), wood = rgb(140, 98, 56), white = rgb(250, 248, 240), red = rgb(214, 62, 62), yellow = rgb(250, 208, 70),
+                blue = rgb(66, 128, 226), green = rgb(92, 176, 84), fur = rgb(150, 104, 66);
+        int[] fl = {red, yellow, blue, green};
+        rect(BUNTING45, 0, 0, 15, 15, white, 0.02f);
+        for (int k = 0; k < 4; k++) rect(BUNTING45, k * 4, 4, k * 4 + 2, 11, fl[k], 0.03f);
+        rect(BUMP_FRONT, 0, 0, 15, 15, blue, 0.03f);
+        disc(BUMP_FRONT, 7.5f, 8, 5.5f, 4, yellow, 0.03f); rect(BUMP_FRONT, 2, 8, 13, 10, red, 0.03f); disc(BUMP_FRONT, 4, 12, 1.5f, 1.5f, ink, 0); disc(BUMP_FRONT, 11, 12, 1.5f, 1.5f, ink, 0);
+        rect(TARGET_T, 0, 0, 15, 15, wood, 0.04f);
+        disc(TARGET_T, 7.5f, 7.5f, 7, 7, white, 0.01f); disc(TARGET_T, 7.5f, 7.5f, 5.4f, 5.4f, red, 0.02f); disc(TARGET_T, 7.5f, 7.5f, 3.6f, 3.6f, white, 0.01f); disc(TARGET_T, 7.5f, 7.5f, 1.9f, 1.9f, red, 0);
+        copy(PLANKS, DONATE_FRONT);
+        rect(DONATE_FRONT, 2, 3, 13, 12, rgb(246, 238, 216), 0.02f); disc(DONATE_FRONT, 7.5f, 7.5f, 3, 3.6f, rgb(70, 206, 120), 0.04f);
+        noise(CAPY_FUR45, fur, 0.08f);
+        copy(CAPY_FUR45, PLUSH_FACE);
+        rect(PLUSH_FACE, 3, 5, 5, 7, ink, 0); rect(PLUSH_FACE, 10, 5, 12, 7, ink, 0); set(PLUSH_FACE, 3, 5, white); set(PLUSH_FACE, 10, 5, white);
+        rect(PLUSH_FACE, 5, 9, 10, 13, rgb(196, 152, 108), 0.03f); rect(PLUSH_FACE, 6, 9, 9, 10, ink, 0); rect(PLUSH_FACE, 7, 12, 8, 12, ink, 0);
+        rect(PLUSH_FACE, 1, 9, 3, 10, rgb(240, 150, 150), 0); rect(PLUSH_FACE, 12, 9, 14, 10, rgb(240, 150, 150), 0);
+        noise(WHALE_BACK, rgb(58, 92, 138), 0.05f);
+        for (int i = 0; i < 9; i++) set(WHALE_BACK, i * 7 % 16, i * 5 % 16, rgb(104, 142, 186));
+        rect(WHALE_BELLY, 0, 0, 15, 15, rgb(226, 234, 240), 0.02f);
+        for (int x = 1; x < 16; x += 3) rect(WHALE_BELLY, x, 0, x, 15, rgb(178, 194, 210), 0);
+        copy(WHALE_BACK, WHALE_FACE);
+        rect(WHALE_FACE, 0, 10, 15, 15, rgb(226, 234, 240), 0.02f); rect(WHALE_FACE, 0, 9, 15, 9, rgb(34, 54, 86), 0);
+        int[] big = {rgb(206, 96, 70), rgb(92, 150, 116), rgb(226, 178, 74)};
+        for (int k = 0; k < BIG_COLORS; k++) {
+            int t = BIG0 + k;
+            noise(t, big[k], 0.06f);
+            for (int y = 2; y < 12; y += 3) for (int x = (y & 1) * 2; x < 16; x += 4) set(t, x, y, white);
+            rect(t, 0, 13, 15, 15, rgb(240, 226, 200), 0.02f);
+        }
+        int t = I_B45;
+        clear(t);
+        line(t, 0, 13, 4, 4, 0.6f, red); line(t, 4, 4, 8, 12, 0.6f, red); line(t, 8, 12, 12, 2, 0.6f, red); line(t, 12, 2, 15, 9, 0.6f, red);
+        rect(t, 2, 1, 6, 3, yellow, 0); outline(t, ink); t++;
+        clear(t);
+        rect(t, 6, 3, 9, 15, red, 0.03f); rect(t, 4, 7, 11, 9, white, 0); rect(t, 2, 1, 13, 2, rgb(200, 206, 216), 0); outline(t, ink); t++;
+        clear(t);
+        disc(t, 7.5f, 8, 7, 4, blue, 0.03f); rect(t, 1, 9, 14, 11, ink, 0); rect(t, 6, 3, 10, 6, yellow, 0); line(t, 12, 0, 12, 6, 0, rgb(200, 206, 216)); set(t, 12, 0, red); outline(t, ink); t++;
+        clear(t);
+        disc(t, 7.5f, 7.5f, 6.5f, 6.5f, white, 0); disc(t, 7.5f, 7.5f, 5, 5, red, 0); disc(t, 7.5f, 7.5f, 3.2f, 3.2f, white, 0); disc(t, 7.5f, 7.5f, 1.5f, 1.5f, red, 0); outline(t, ink); t++;
+        copy(DONATE_FRONT, t); t++;
+        clear(t);
+        disc(t, 4, 4, 1.8f, 1.8f, fur, 0); disc(t, 11, 4, 1.8f, 1.8f, fur, 0); disc(t, 7.5f, 8.5f, 6, 5.6f, fur, 0.04f);
+        rect(t, 4, 7, 5, 8, ink, 0); rect(t, 10, 7, 11, 8, ink, 0); rect(t, 6, 9, 9, 12, rgb(196, 152, 108), 0); rect(t, 7, 9, 8, 9, ink, 0); outline(t, ink); t++;
+        clear(t);
+        rect(t, 4, 12, 11, 14, rgb(170, 96, 232), 0.04f); rect(t, 7, 9, 8, 11, yellow, 0); disc(t, 7.5f, 5.5f, 4, 4, yellow, 0.04f); rect(t, 1, 4, 3, 6, yellow, 0); rect(t, 12, 4, 14, 6, yellow, 0);
+        disc(t, 5.5f, 4.5f, 1, 1, rgb(226, 240, 255), 0); disc(t, 9.5f, 4.5f, 1, 1, rgb(92, 152, 148), 0); disc(t, 7.5f, 7.5f, 1, 1, rgb(255, 140, 40), 0); outline(t, ink);
     }
 
     private void generate44() {

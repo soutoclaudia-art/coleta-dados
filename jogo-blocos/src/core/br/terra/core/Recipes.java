@@ -237,6 +237,11 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.TILL, 1, Blocks.PLANKS, 6, Blocks.CHEST, 1, Blocks.WOOL, 1));
         l.add(new Recipe(true, Blocks.PEDESTAL, 1, Blocks.STONE_BRICK, 4));
         l.add(new Recipe(true, Blocks.TROPHY_FAMILY, 1, Items.GOLD_BAR, 3, Blocks.PLANKS, 1));
+        l.add(new Recipe(true, Blocks.COASTER, 1, Blocks.PLANKS, 6, Items.IRON_BAR, 4, Items.COPPER_BAR, 1));
+        l.add(new Recipe(true, Blocks.COASTER_POST, 16, Blocks.PLANKS, 4, Items.IRON_BAR, 1));
+        l.add(new Recipe(true, Blocks.BUMPER_BOX, 1, Blocks.PLANKS, 6, Items.IRON_BAR, 4, Blocks.WOOL, 2));
+        l.add(new Recipe(true, Blocks.TARGET_STAND, 1, Blocks.PLANKS, 6, Blocks.WOOL, 2, Items.STICK, 2));
+        l.add(new Recipe(true, Blocks.DONATION, 1, Blocks.PLANKS, 4, Items.COPPER_BAR, 1));
         // 3.7
         for (int i = 0; i < 3; i++) l.add(new Recipe(false, Blocks.CORAL_BLOCK + i, 1, Blocks.CORAL + i, 4));
         return l.toArray(new Recipe[0]);
@@ -252,7 +257,7 @@ public final class Recipes {
             return 1;
         }
         if (out == Blocks.CAKE) return 2;
-        if (Blocks.isMech(out) || Blocks.isRail(out) || out >= Blocks.TRAMPOLINE && out <= Blocks.WHEEL) return 5;
+        if (Blocks.isMech(out) || Blocks.isRail(out) || out >= Blocks.TRAMPOLINE && out <= Blocks.WHEEL || out >= Blocks.COASTER && out <= Blocks.TARGET_STAND) return 5;
         int s = Blocks.SHAPE[out];
         if (Blocks.festive(out) || Blocks.isCarpet(out) || out == Blocks.TABLE || out == Blocks.CHEST || out == Blocks.MUSIC_BOX || out == Blocks.WARDROBE
                 || out == Blocks.BOOKSHELF || out == Blocks.STOVE || out == Blocks.FURNACE || out == Blocks.LAMP || out == Blocks.PUMPKIN_LAMP
