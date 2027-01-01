@@ -306,11 +306,11 @@ public final class Adventure {
         g.sayAll("O Colosso dos Ventos acordou! Pule quando ele bater no chão");
     }
 
-    private void prepare(Mob m) {
+    void prepare(Mob m) {
         m.health = m.maxHealth = m.maxHealth * new float[]{0.6f, 1f, 1.4f}[g.difficulty] * (g.players > 1 ? 1.5f : 1f);
     }
 
-    private float power() { return new float[]{0.5f, 1f, 1.4f}[g.difficulty]; }
+    float power() { return new float[]{0.5f, 1f, 1.4f}[g.difficulty]; }
 
     private void altar(int x, int y, int z) {
         if (g.creative) {
@@ -340,14 +340,15 @@ public final class Adventure {
     }
 
     static String bossName(Mob m) {
-        return m.type == Mob.COLOSSUS ? "Colosso dos Ventos" : m.type == Mob.SERPENT ? "Serpente das Dunas" : "Guardião das Sombras";
+        return m.type == Mob.MAGMA ? "Titã de Magma" : m.type == Mob.COLOSSUS ? "Colosso dos Ventos" : m.type == Mob.SERPENT ? "Serpente das Dunas" : "Guardião das Sombras";
     }
 
-    static int bossColor(Mob m) { return m.type == Mob.COLOSSUS ? 0xFF50C8D8 : m.type == Mob.SERPENT ? 0xFFE0A040 : 0xFFB03CE0; }
+    static int bossColor(Mob m) { return m.type == Mob.MAGMA ? 0xFFFF6A28 : m.type == Mob.COLOSSUS ? 0xFF50C8D8 : m.type == Mob.SERPENT ? 0xFFE0A040 : 0xFFB03CE0; }
 
     // ---------------------------------------------------------------- chefes
     /** Dano que passa: cada chefe tem um ponto fraco. (px, pz) = quem bateu. */
     float bossDamage(Mob m, float dmg, double px, double pz) {
+        if (m.type == Mob.MAGMA) return g.lands.bossDamage(m, dmg);
         if (m.type == Mob.COLOSSUS) {
             double dx = px - m.x, dz = pz - m.z, l = Math.sqrt(dx * dx + dz * dz) + 1e-6;
             double front = (-Math.sin(m.yaw) * dx - Math.cos(m.yaw) * dz) / l;
@@ -374,6 +375,7 @@ public final class Adventure {
     boolean bossTick(Mob m, float dt) {
         if (g.creative) return true;
         if (m.hurtTime > 0) m.hurtTime -= dt;
+        if (m.type == Mob.MAGMA) return g.lands.bossTick(m, dt);
         m.phaseT -= dt;
         boolean near = false;
         for (int j = 0; j < g.players; j++) {
@@ -438,7 +440,7 @@ public final class Adventure {
     }
 
     /** Pancada em volta do chefe; se jumpable, quem esta no ar escapa. */
-    private void eachPlayer(Mob m, double r, boolean jumpable, float dmg, double push, double up) {
+    void eachPlayer(Mob m, double r, boolean jumpable, float dmg, double push, double up) {
         int was = g.cur;
         for (int j = 0; j < g.players; j++) {
             g.bind(j);
@@ -502,6 +504,12 @@ public final class Adventure {
     void defeated(Mob m) {
         g.addXp(100);
         g.sfx(Audio.FINISH);
+        g.skills.gain(Skills.FIGHTER, 20);
+        if (m.type == Mob.MAGMA) {
+            for (int i = 0; i < 4; i++) g.launchFirework(m.homeX, m.homeY + 24, m.homeZ, i);
+            g.lands.defeated(m);
+            return;
+        }
         for (int i = 0; i < 4; i++) g.launchFirework(m.x + (i % 2) * 2 - 1, m.type == Mob.COLOSSUS ? m.homeY + 32 : m.y + 1, m.z + (i / 2) * 2 - 1, i);
         g.sayAll(m.type == Mob.COLOSSUS ? "Você venceu o Colosso dos Ventos!" : "Você venceu a Serpente das Dunas!");
         int was = g.cur;
@@ -571,11 +579,20 @@ public final class Adventure {
     }
 
     // ---------------------------------------------------------------- achar no mapa
-    private static final int K_TOWER = 0, K_ALTAR = 1, K_TWIN = 2;
-    private static final String[] PLACE = {TOWER, ALTAR, TwinTemple.NAME};
+    private static final int K_TOWER = 0, K_ALTAR = 1, K_TWIN = 2, K_ISLE = 3, K_RUIN = 4, K_VOLC = 5;
+    private static final String[] PLACE = {TOWER, ALTAR, TwinTemple.NAME, Lands.ISLE, Lands.RUIN, Lands.VOLCANO};
+    private static final String[] FOUND = {"Uma torre enorme! Procure a porta", "Um altar antigo no deserto...", "Um templo de dois sóis! Desça pela escada",
+            "Uma ilha no céu! Vá de balão", "Há ruínas no fundo do mar! Vá de submarino", "Um vulcão! Procure o túnel na encosta"};
 
     private boolean exists(int cx, int cz, int kind) {
         WorldGen w = g.world.gen;
+        if (kind >= K_ISLE) {
+            int[] v = kind == K_VOLC ? w.volcanoNear(cx * 16 + 8, cz * 16 + 8) : null;
+            if (!(kind == K_ISLE ? w.hasIsle(cx, cz) : kind == K_RUIN ? w.hasSeaRuin(cx, cz) : w.hasVolcano(cx, cz))) return false;
+            int q = kind == K_ISLE ? g.world.peek(cx * 16 + 8, Lands.ISLE_Y - 1, cz * 16 + 9) : kind == K_RUIN ? g.world.peek(cx * 16 + 5, w.structBase(cx, cz), cz * 16 + 5)
+                    : g.world.peek(v[0] + 7, v[2] - 1, v[1]);
+            return q < 0 || q == (kind == K_ISLE ? Blocks.DIRT : kind == K_RUIN ? Blocks.RUIN_BRICK : Blocks.BASALT) || kind == K_ISLE && q == Blocks.STONE;
+        }
         boolean altar = kind == K_ALTAR;
         if (!(altar ? w.hasAltar(cx, cz) : kind == K_TWIN ? w.hasTwin(cx, cz) : w.hasTower(cx, cz))) return false;
         if (kind == K_TWIN) {
@@ -599,8 +616,13 @@ public final class Adventure {
         Game.Mark m = new Game.Mark();
         m.name = PLACE[kind];
         m.x = x;
-        m.y = g.world.gen.structBase(cx, cz) + 1;
+        m.y = kind == K_ISLE ? Lands.ISLE_Y + 1 : g.world.gen.structBase(cx, cz) + 1;
         m.z = z;
+        if (kind == K_VOLC) {
+            // a seta leva para a boca do tunel
+            m.y = g.world.gen.volcanoNear(x, z)[2] + 1;
+            m.z = z + Lands.VR + 4;
+        }
         g.marks.add(m);
         g.saveMarks();
         return true;
@@ -623,6 +645,7 @@ public final class Adventure {
                     bx = px + dx;
                     bz = pz + dz;
                 }
+        if (best > 1e17 && altar >= K_ISLE) return "Nada por perto. Explore mais longe e procure de novo";
         if (best > 1e17) return altar == K_ALTAR ? "Nenhum altar por perto. Procure um deserto" : (altar == K_TWIN ? "Nenhum templo" : "Nenhuma torre") + " por perto. Explore mais longe";
         mark(bx, bz, altar);
         seen.add(Chunk.key(bx, bz));
@@ -635,12 +658,16 @@ public final class Adventure {
             int cx = px + dx, cz = pz + dz;
             if (seen.contains(Chunk.key(cx, cz)) || !g.world.loaded(cx * 16, cz * 16)) continue;
             int kind = -1;
-            for (int i = 0; i < 3 && kind < 0; i++) if (exists(cx, cz, i)) kind = i;
+            for (int i = 0; i < PLACE.length && kind < 0; i++) if (exists(cx, cz, i)) kind = i;
             if (kind < 0) continue;
             seen.add(Chunk.key(cx, cz));
             if (marked(cx * 16 + 8, cz * 16 + 8)) continue;
+            // ilhas e ruinas sao comuns: so a primeira entra sozinha na lista
+            boolean again = false;
+            if (kind == K_ISLE || kind == K_RUIN) for (Game.Mark m : g.marks) again |= m.name.equals(PLACE[kind]);
+            if (again) continue;
             boolean ok = mark(cx, cz, kind);
-            g.say((kind == K_TOWER ? "Uma torre enorme! Procure a porta" : kind == K_ALTAR ? "Um altar antigo no deserto..." : "Um templo de dois sóis! Desça pela escada") + (ok ? " (marcado nos seus lugares)" : ""));
+            g.say(FOUND[kind] + (ok ? " (marcado nos seus lugares)" : ""));
         }
     }
 }

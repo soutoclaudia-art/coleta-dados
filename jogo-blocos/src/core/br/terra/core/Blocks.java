@@ -40,10 +40,14 @@ public final class Blocks {
     /** 4.2: placa de casa, tela de pintura, aquario e festas. */
     public static final int PLAQUE = 298, CANVAS = 299, AQUARIUM = 300, BUNTING = 301, FAIRY = 302, BONFIRE = 303, CAKE = 304,
             PARTY = 305, SNOWMAN = 306, XMAS = 307, GIFT = 308;
-    /** 4.3: barraca de feira e Templo Gemeo. Os itens recomecam em 320: so cabe mais um bloco aqui. */
+    /** 4.3: barraca de feira e Templo Gemeo. Os itens recomecam em 320: a faixa seguinte de blocos e a de 512. */
     public static final int STALL = 309, TWIN_BRICK = 310, TWIN_LAMP = 311, TWIN_GATE = 312, TWIN_SEAL = 313, TWIN_PLATE = 314,
             TWIN_LEVER = 315, TWIN_TILE = 316, TWIN_MARK = 317, TWIN_CORE = 318;
-    public static final int COUNT = 319;
+    /** 4.4: a faixa de blocos recomeca em 512 (os ids 320..511 sao itens). */
+    public static final int TRAMPOLINE = 512, SLIDE = 513, ZIP_POST = 514, WHEEL = 515, PIANO = 516, DRUM = 517, COOKPOT = 518, TILL = 519,
+            PEDESTAL = 520, TROPHY_VOLC = 521, TROPHY_FAMILY = 522,
+            FOSSIL = 523, CRYSTAL_V = 524, CRYSTAL_B = 525, VOLC_CORE = 526, VOLC_GEM = 527, CLOUD = 528, RUIN_BRICK = 529, RUIN_LAMP = 530;
+    public static final int COUNT = 531;
     /** 3.7: fundo do mar (ids acima de 255, gravados com um byte a mais no chunk). */
     public static final int SEAGRASS = 256, KELP = 257, CORAL = 258, CORAL_BLOCK = 261, ANEMONE = 264;
     /** 3.9: agua corrente (meta = distancia 1..5 da fonte; 8 = caindo) e moveis. */
@@ -367,6 +371,32 @@ public final class Blocks {
         EMIT[XMAS] = 8;
         EMIT[AQUARIUM] = 7;
         // 4.3
+        def(TRAMPOLINE, "Trampolim", Tex.TRAMP, 0.6f, TOOL_AXE, 0);
+        def(SLIDE, "Escorregador", Tex.C_YELLOW, 0.6f, TOOL_PICK, 0);
+        def(ZIP_POST, "Poste de tirolesa", Tex.LOG_SIDE, 0.8f, TOOL_AXE, 0);
+        def(WHEEL, "Roda-gigante", Tex.C_RED, 1f, TOOL_AXE, 0);
+        def(PIANO, "Piano", Tex.PIANO_WOOD, 0.8f, TOOL_AXE, 0);
+        def(DRUM, "Tambores", Tex.DRUM_SIDE, 0.6f, TOOL_AXE, 0);
+        def(COOKPOT, "Panelão", Tex.POT_IRON, 1f, TOOL_PICK, 0);
+        def(TILL, "Balcão da loja", Tex.TILL_FRONT, 1f, TOOL_AXE, 0);
+        def(PEDESTAL, "Pedestal de museu", Tex.STONE_BRICK, 1f, TOOL_PICK, 0);
+        def(TROPHY_VOLC, "Troféu do Vulcão", Tex.GOLD_BLOCK, 0.6f, TOOL_NONE, 0);
+        def(TROPHY_FAMILY, "Troféu da Família", Tex.GOLD_BLOCK, 0.6f, TOOL_NONE, 0);
+        for (int i = TRAMPOLINE; i <= TROPHY_FAMILY; i++) shape(i, S_FURN, true);
+        def(FOSSIL, "Rocha com fóssil", Tex.FOSSIL_T, 1.5f, TOOL_PICK, 1);
+        def(CRYSTAL_V, "Cristal violeta", Tex.CRYST_V, 0.8f, TOOL_PICK, 0);
+        def(CRYSTAL_B, "Cristal azul", Tex.CRYST_B, 0.8f, TOOL_PICK, 0);
+        EMIT[CRYSTAL_V] = 9;
+        EMIT[CRYSTAL_B] = 10;
+        def(VOLC_CORE, "Coração do Vulcão", Tex.VOLC_CORE_T, -1f, TOOL_NONE, -1);
+        EMIT[VOLC_CORE] = 13;
+        def(VOLC_GEM, "Cristal gelado", Tex.CRYST_B, -1f, TOOL_NONE, -1);
+        shape(VOLC_GEM, S_FURN, true);
+        EMIT[VOLC_GEM] = 13;
+        def(CLOUD, "Nuvem", Tex.CLOUD_T, 0.3f, TOOL_NONE, 0);
+        def(RUIN_BRICK, "Tijolo do mar", Tex.RUIN_T, 1.5f, TOOL_PICK, 1);
+        def(RUIN_LAMP, "Lampião do mar", Tex.RUIN_LAMP_T, 1f, TOOL_PICK, 0);
+        EMIT[RUIN_LAMP] = 15;
         def(STALL, "Barraca de feira", Tex.PLANKS, 1f, TOOL_AXE, 0);
         shape(STALL, S_FURN, true);
         def(TWIN_BRICK, "Tijolo Gêmeo", Tex.TWIN_BRICK, -1f, TOOL_NONE, -1);
@@ -443,15 +473,15 @@ public final class Blocks {
     public static boolean oven(int b) { return b == FURNACE || b == STOVE; }
 
     /** Moveis que guardam itens como um bau. */
-    public static boolean chestLike(int b) { return b == CHEST || b == WARDROBE || b == FRIDGE || b == SHELF; }
+    public static boolean chestLike(int b) { return b == CHEST || b == WARDROBE || b == FRIDGE || b == SHELF || b == TILL; }
 
     /** Da para sentar. */
     public static boolean seat(int b) { return b == CHAIR || b == SOFA || b == TUB; }
 
     /** Partes da Torre dos Ventos e do altar: nao se carregam na mochila. */
-    public static boolean adventure(int b) { return b >= WIND_BRICK && b <= SAND_ALTAR || b >= TWIN_BRICK && b <= TWIN_CORE; }
+    public static boolean adventure(int b) { return b >= WIND_BRICK && b <= SAND_ALTAR || b >= TWIN_BRICK && b <= TWIN_CORE || b == VOLC_CORE || b == VOLC_GEM; }
 
-    public static boolean emissive(int b) { return b == WIND_LAMP || b == TWIN_LAMP || b == TWIN_MARK || b == TWIN_CORE || b == WIND_SEAL || b == WIND_CORE || b == LAMP || b == CHECKPOINT || b == GOAL; }
+    public static boolean emissive(int b) { return b == RUIN_LAMP || b == VOLC_CORE || b == CRYSTAL_V || b == CRYSTAL_B || b == WIND_LAMP || b == TWIN_LAMP || b == TWIN_MARK || b == TWIN_CORE || b == WIND_SEAL || b == WIND_CORE || b == LAMP || b == CHECKPOINT || b == GOAL; }
 
     /** Plantas, tochas e escadas de mao: caem quando o bloco de baixo some. */
     public static boolean needsSupport(int b) {
@@ -468,7 +498,8 @@ public final class Blocks {
                 || b == BEEHIVE || b == BREWING_STAND || b == FENCE_GATE || b == FLOWER_POT || b == ANVIL || b == BELL
                 || b == PAINTING || b == ITEM_FRAME || b == ARMOR_STAND || b == CHAIR || b == WARDROBE
                 || b == TRAPDOOR || b == MUSIC_BOX || (b >= SOFA && b <= SHELF) || b == WIND_LEVER || b == WIND_CORE || b == SAND_ALTAR
-                || b == PLAQUE || b == CANVAS || b == AQUARIUM || b == CAKE || b == GIFT || b == STALL || b == TWIN_LEVER;
+                || b == PLAQUE || b == CANVAS || b == AQUARIUM || b == CAKE || b == GIFT || b == STALL || b == TWIN_LEVER
+                || b >= ZIP_POST && b <= TROPHY_FAMILY && b != TROPHY_VOLC || b == VOLC_CORE || b == VOLC_GEM;
     }
 
     /** Enfeites de festa (para o salao de festas e a lista de receitas). */

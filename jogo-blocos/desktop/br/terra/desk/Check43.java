@@ -4,7 +4,7 @@ import br.terra.core.*;
 import java.io.File;
 
 /** Testes da 4.3: jogar itens, mochila larga, Templo Gemeo (sozinho e em dupla), visitas, feira, pedidos de obra e ceu suave. */
-public final class Check43 extends Check42 {
+public class Check43 extends Check42 {
     static int has(int pl, int item) { g.bind(pl); int k = cnt(item); g.bind(0); return k; }
     static int ground(int item) { int k = 0; for (Drop d : g.drops) if (d.item == item) k += d.count; return k; }
     static void down() { ui.onKey(Ui.K_DOWN, true, true); run(3); ui.onKey(Ui.K_DOWN, false, true); }

@@ -260,6 +260,7 @@ final class MiniExtra {
                 float used = SEEK_TIME - mg.time;
                 if (sq(q.x - e.x) + sq(q.y - e.y) + sq(q.z - e.z) < 2.3 * 2.3) {
                     took[s] = used;
+                    g.records.submit(Records.SEEK, s, used);
                     g.sayAll("Achou em " + (int) used + " segundos!");
                     g.sfx(Audio.CHECKPOINT);
                     next();

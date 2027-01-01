@@ -59,4 +59,7 @@ public final class Chunk {
     }
 
     public static long key(int cx, int cz) { return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL); }
+
+    /** Divisao que arredonda para baixo (a do Java so existe em Android mais novo). */
+    static int floorDiv(int a, int b) { int q = a / b; return a % b < 0 ? q - 1 : q; }
 }

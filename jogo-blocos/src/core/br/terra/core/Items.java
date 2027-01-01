@@ -31,11 +31,13 @@ public final class Items {
     /** 4.0: plantacoes, laco, lancas, discos e fogos. */
     public static final int POTATO = 320, POTATO_BAKED = 321, CORN_COB = 322, CORN_ROASTED = 323, PUMPKIN_SEEDS = 324,
             PUMPKIN_SOUP = 325, CORN_CAKE = 326, LASSO = 327, SPEAR = 328, SPEAR_DIAMOND = 329, DISC = 330, FIREWORK = 335;
-    public static final int DISCS = 5, FIREWORKS = 5, FIRST_40 = 320, LAST_40 = 344;
+    public static final int DISCS = 5, FIREWORKS = 5, FIRST_40 = 320, LAST_40 = 369;
     /** 4.2: veiculos. */
     public static final int BALLOON = 342, CAR = 343;
     /** 4.3: leva ate o amigo (ou para casa). */
     public static final int TWIN_AMULET = 344;
+    /** 4.4: submarino, pecas de fossil (3 bichos x 3 partes), pratos do panelao, cajado de brasa e pena do ceu. */
+    public static final int SUBMARINE = 345, FOSSIL = 346, DISH = 355, EMBER_ROD = 368, SKY_FEATHER = 369;
     /** 4.1: tesouros dos dois chefes (nao gastam; precisam de um tempo para recarregar). */
     public static final int WIND_STAFF = 340, DUNE_HORN = 341;
     public static final String[] DISC_NAME = {"Manhã na Vila", "Chuva Mansa", "Baile das Capivaras", "Brasa Viva", "Céu de Vidro"};
@@ -102,6 +104,8 @@ public final class Items {
     public static String name(int id) {
         if (id <= 0) return "Mão vazia";
         if (isBlock(id)) return Blocks.NAME[id];
+        if (id >= FOSSIL && id < FOSSIL + 9) return "Fóssil: " + Shop.PART[(id - FOSSIL) % 3] + " do " + Shop.DINO[(id - FOSSIL) / 3];
+        if (id >= DISH && id < DISH + Kitchen.DISH.length) return Kitchen.DISH[id - DISH];
         if (isDisc(id)) return "Disco: " + DISC_NAME[id - DISC];
         if (isFirework(id)) return "Fogo de artifício " + FIRE_NAME[id - FIREWORK];
         if (isCopperTool(id)) return TOOL_TYPE[id - COPPER_TOOL] + " de cobre";
@@ -121,6 +125,9 @@ public final class Items {
             case BALLOON: return "Balão de passeio";
             case CAR: return "Carrinho";
             case TWIN_AMULET: return "Amuleto Gêmeo";
+            case SUBMARINE: return "Submarino";
+            case EMBER_ROD: return "Cajado de Brasa";
+            case SKY_FEATHER: return "Pena do céu";
             case WIND_STAFF: return "Cajado dos Ventos";
             case DUNE_HORN: return "Trompa das Dunas";
             case POTATO: return "Batata";
@@ -238,6 +245,7 @@ public final class Items {
             if (id == Blocks.ARMOR_STAND) return Tex.I_STAND;
             if (id >= Blocks.SOFA && id <= Blocks.TROPHY_SAND && id != Blocks.STOVE) return Tex.I_FURN + (id - Blocks.SOFA);
             if (id == Blocks.STALL) return Tex.I_STALL;
+            if (id >= Blocks.TRAMPOLINE && id <= Blocks.TROPHY_FAMILY) return Tex.I_B44 + (id - Blocks.TRAMPOLINE);
             if (id >= Blocks.PLAQUE && id <= Blocks.GIFT) return Tex.I_B42 + (id - Blocks.PLAQUE);
             if (id == Blocks.CHAIR) return Tex.I_CHAIR;
             if (id == Blocks.DINING) return Tex.I_DINING;
@@ -247,6 +255,7 @@ public final class Items {
         }
         if (id >= BALLOON && id <= CAR) return Tex.I_ITEMS42 + (id - BALLOON);
         if (id == TWIN_AMULET) return Tex.I_TWIN;
+        if (id >= SUBMARINE && id <= SKY_FEATHER) return Tex.I_ITEMS44 + (id - SUBMARINE);
         if (id >= FIRST_40 && id <= LAST_40) return Tex.I_ITEMS40 + (id - FIRST_40);
         if (isCopperTool(id)) return Tex.I_COPPER_TOOLS + (id - COPPER_TOOL);
         if (isCopperArmor(id)) return Tex.I_COPPER_ARMOR + (id - COPPER_ARMOR);
@@ -332,7 +341,7 @@ public final class Items {
     }
 
     public static int maxStack(int id) {
-        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || isSpear(id) || isDisc(id) || id == BALLOON || id == CAR || id == LASSO || id == WIND_STAFF || id == DUNE_HORN || id == TWIN_AMULET || id == BOW || id == HOE || id == FISHING_ROD
+        if (toolType(id) != Blocks.TOOL_NONE || isArmor(id) || isSpear(id) || isDisc(id) || id == SUBMARINE || id == EMBER_ROD || id == BALLOON || id == CAR || id == LASSO || id == WIND_STAFF || id == DUNE_HORN || id == TWIN_AMULET || id == BOW || id == HOE || id == FISHING_ROD
                 || id == SHIELD || id == SHEARS || id == BUCKET_WATER || id == BUCKET_LAVA || id == BOAT
                 || id == COMPASS || id == MAP || id == TOTEM || id == SADDLE || id == BUCKET_MILK || id == CLOCK || id == MINECART || id == IGNITER || id == GLIDER || isPotion(id)) return 1;
         if (id == EGG || id == SNOWBALL) return 16;
@@ -426,6 +435,9 @@ public final class Items {
             case PUMPKIN_SOUP: return 10;
             case CORN_CAKE: return 7;
         }
+        if (id >= DISH && id < DISH + Kitchen.DISH.length) return Kitchen.FILL[id - DISH];
+        switch (id) {
+        }
         return 0;
     }
 
@@ -447,7 +459,8 @@ public final class Items {
                 || id == SHEARS || id == SADDLE
                 || isPotion(id) || id == BOTTLE || id == MINECART || id == IGNITER || id == CARROT || id == MELON_SEEDS
                 || id == SNOWBALL || id == EGG
-                || id == PUMPKIN_SEEDS || id == WIND_STAFF || id == DUNE_HORN || id == TWIN_AMULET || id == LASSO || isSpear(id) || isFirework(id);
+                || id == PUMPKIN_SEEDS || id == WIND_STAFF || id == DUNE_HORN || id == TWIN_AMULET || id == LASSO || isSpear(id) || isFirework(id)
+                || id >= SUBMARINE && id < DISH || id >= EMBER_ROD && id <= SKY_FEATHER;
     }
 
     /** Pode receber encantamento (nivel 1..3). */

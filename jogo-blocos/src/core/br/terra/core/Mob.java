@@ -11,17 +11,17 @@ public final class Mob extends Entity {
             GIRAFFE = 39, ELEPHANT = 40, SHROOMLING = 41,
             RAY = 42, JELLY = 43, CRAB = 44, LAST_40 = 44,
             COLOSSUS = 45, SERPENT = 46,
-            BALLOON = 47, CAR = 48;
+            BALLOON = 47, CAR = 48, SKYLING = 49, SUBMARINE = 50, MAGMA = 51;
     /** 4.2: passageiro dos veiculos; morador da vila do jogador (numero da casa) e tarefa do ajudante. */
     public int rider2 = -1, settler = -1;
     public double workX, workZ;
     public boolean working;
 
     /** Chefe da 4.1. */
-    public boolean bigBoss() { return type == COLOSSUS || type == SERPENT; }
+    public boolean bigBoss() { return type == COLOSSUS || type == SERPENT || type == MAGMA; }
 
     /** Barco, vagonete, balao ou carrinho. */
-    public boolean vehicle() { return type == BOAT || type == MINECART || type == BALLOON || type == CAR; }
+    public boolean vehicle() { return type == BOAT || type == MINECART || type == BALLOON || type == CAR || type == SUBMARINE; }
     /** 4.1: cuidados: nome, roupinha (1 laco, 2 chapeu, 3 capa), coleira (1..8), felicidade 0..100. */
     public String name = "";
     public int outfit, collar;
@@ -131,6 +131,15 @@ public final class Mob extends Entity {
             case CAR:
                 w = 1.2f; h = 1.0f; health = maxHealth = 10;
                 stepHeight = 1.05f;
+                break;
+            case SUBMARINE:
+                w = 1.5f; h = 1.5f; health = maxHealth = 12;
+                break;
+            case SKYLING:
+                w = 0.8f; h = 0.7f; health = maxHealth = 10;
+                break;
+            case MAGMA:
+                w = 1.9f; h = 3.6f; health = maxHealth = 130;
                 break;
             case BOSS:
                 w = 1.3f; h = 3.6f; health = maxHealth = 160;
@@ -251,7 +260,7 @@ public final class Mob extends Entity {
     public boolean neutral() { return type == WOLF || type == POLAR; }
 
     /** Voa (morcego, papagaio, abelha). */
-    public boolean flier() { return type == BAT || type == PARROT || type == BEE; }
+    public boolean flier() { return type == BAT || type == PARROT || type == BEE || type == SKYLING; }
 
     /** Montaria com bau (lhama e burro). */
     public boolean chestMount() { return type == LLAMA || type == DONKEY; }

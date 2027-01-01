@@ -11,6 +11,7 @@ public final class MiniGames {
     public int kind;
     /** Contagem regressiva, tempo de jogo, pontos da partida e vitorias acumuladas. */
     public float count, time;
+    private float total;
     public final int[] score = new int[2], wins = new int[2];
     /** Pontos {x, y, z}: portoes da corrida ou tesouros escondidos. */
     public double[][] pts;
@@ -87,6 +88,7 @@ public final class MiniGames {
         kind = k;
         count = 3.99f;
         time = k >= HIDE ? extra.timeOf(k) : k == SNOW ? 150 : k == TREASURE ? 240 : 300;
+        total = time;
         return null;
     }
 
@@ -227,6 +229,8 @@ public final class MiniGames {
         int a = score[0], b = score[1];
         boolean race = kind == RACE;
         String extraText = extra.result();
+        int rec = kind == RACE ? Records.HORSE : kind == TREASURE ? Records.CHESTS : kind == SNOW ? Records.SNOW : kind == PETS ? Records.PETS : -1;
+        if (winner >= 0 && rec >= 0 && time > 0) g.records.submit(rec, winner, total - time);
         if (winner >= 0) {
             wins[winner]++;
             Entity e = g.ps[winner].e;
@@ -236,7 +240,7 @@ public final class MiniGames {
         }
         stop();
         g.sfx(Audio.FINISH);
-        g.sayAll(t + ": " + (winner < 0 ? "empate!" : "Jogador " + (winner + 1) + " venceu!") + (race ? "" : extraText != null && !extraText.isEmpty() ? "  " + extraText : "  " + a + " x " + b)
+        g.sayAll(t + ": " + (winner < 0 ? "empate!" : Records.PLAYER[winner] + " venceu!") + (race ? "" : extraText != null && !extraText.isEmpty() ? "  " + extraText : "  " + a + " x " + b)
                 + "   ·   Vitórias: " + wins[0] + " x " + wins[1]);
     }
 

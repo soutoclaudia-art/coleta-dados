@@ -3078,7 +3078,7 @@ public class Harness {
         // J2 sai pela pausa dele
         pad(D2, Ui.AK_START);
         expect(ui.stateOf(1) == Ui.PAUSE, "pausa do J2");
-        for (int i = 0; i < 11; i++) { // 4.2: entrou Livro da aventura
+        for (int i = 0; i < 13; i++) { // 4.4: entraram "O que eu faço agora?" e "Profissões"
             ui.onKey(Ui.K_DOWN, true, true, D2);
             ui.onKey(Ui.K_DOWN, false, true, D2);
         }

@@ -298,6 +298,10 @@ public final class WorldGen {
         if (hasTower(c.cx, c.cz)) Adventure.buildTower(c, structBase(c.cx, c.cz));
         else if (hasTwin(c.cx, c.cz)) TwinTemple.build(c, structBase(c.cx, c.cz));
         else if (hasAltar(c.cx, c.cz)) Adventure.buildAltar(c, structBase(c.cx, c.cz));
+        int[] v = volcanoNear(x0 + 8, z0 + 8);
+        if (v != null) Lands.volcano(c, seed, v[0], v[1], v[2]);
+        else if (hasIsle(c.cx, c.cz)) Lands.isle(c, seed);
+        if (hasSeaRuin(c.cx, c.cz)) Lands.seaRuin(c, seed, structBase(c.cx, c.cz));
         c.recomputeMaxY();
     }
 
@@ -610,11 +614,85 @@ public final class WorldGen {
     }
 
     /** 4.1: altura do chao das construcoes que ocupam o centro do chunk. */
-    int structBase(int cx, int cz) { return height(cx * 16 + 8, cz * 16 + 8); }
+    public int structBase(int cx, int cz) { return height(cx * 16 + 8, cz * 16 + 8); }
+
+    // ---------------------------------------------------------------- 4.4: ilhas do ceu, ruinas do mar e vulcoes
+    public boolean hasIsle(int cx, int cz) {
+        if (parkour != null || Noise.hash2(seed ^ 0x151EL, cx, cz) >= 0.014 || isAbyss(cx * 16)) return false;
+        for (int k = 0; k < 5; k++) if (height(cx * 16 + (k == 4 ? 8 : (k & 1) * 15), cz * 16 + (k == 4 ? 8 : (k >> 1) * 15)) > 38) return false;
+        return !hasTower(cx, cz) && volcanoNear(cx * 16 + 8, cz * 16 + 8) == null;
+    }
+
+    public boolean hasSeaRuin(int cx, int cz) {
+        if (parkour != null || Noise.hash2(seed ^ 0x5EA1L, cx, cz) >= 0.5 || isAbyss(cx * 16) || structBase(cx, cz) > SEA - 6) return false;
+        for (int k = 0; k < 4; k++) if (height(cx * 16 + 2 + (k & 1) * 11, cz * 16 + 2 + (k >> 1) * 11) > SEA - 3) return false;
+        return biome(cx * 16 + 8, cz * 16 + 8) != SNOWY && !hasWreck(cx, cz) && !hasGrotto(cx, cz)
+                && volcanoNear(cx * 16 + 8, cz * 16 + 8) == null;
+    }
+
+    /** No maximo um vulcao por quadrado de 24x24 chunks; guarda o ultimo quadrado consultado. */
+    private static final int VC = 24;
+    private volatile int[] vLast;
+    /** Quadrados sem vulcao: mundos de antes da 4.4 com construcoes por perto. */
+    private final java.util.HashSet<Long> vOff = new java.util.HashSet<Long>();
+
+    /** Le a lista guardada, ou a cria a partir dos trechos ja mexidos de um mundo antigo. */
+    String keepOff(String saved, String[] chunkFiles) {
+        if (chunkFiles != null) {
+            java.util.HashSet<String> q = new java.util.HashSet<String>();
+            for (String f : chunkFiles) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(-?\\d+)[_.,](-?\\d+)").matcher(f);
+                if (!m.find()) continue;
+                int cx = Integer.parseInt(m.group(1)), cz = Integer.parseInt(m.group(2));
+                int[] v = volcanoCell(Chunk.floorDiv(cx, VC), Chunk.floorDiv(cz, VC));
+                for (int dz = -6; dz <= 6; dz += 6) for (int dx = -6; dx <= 6; dx += 6) {
+                    int qx = Chunk.floorDiv(cx + dx, VC), qz = Chunk.floorDiv(cz + dz, VC);
+                    if (qx != v[3] || qz != v[4]) v = volcanoCell(qx, qz);
+                    if (v[2] > 0 && Math.abs((v[0] >> 4) - cx) <= 6 && Math.abs((v[1] >> 4) - cz) <= 6) q.add(qx + "," + qz);
+                }
+            }
+            StringBuilder b = new StringBuilder();
+            for (String s : q) b.append(s).append(';');
+            saved = b.toString();
+        }
+        for (String s : saved.split(";")) {
+            int[] v = Extras.ints(s, 2);
+            if (v != null) vOff.add(Chunk.key(v[0], v[1]));
+        }
+        vLast = null;
+        return saved;
+    }
+
+    /** {x, z do centro, chao} do vulcao que alcanca este ponto, ou null. */
+    public int[] volcanoNear(int x, int z) {
+        if (parkour != null || isAbyss(x)) return null;
+        int qx = Chunk.floorDiv(x >> 4, VC), qz = Chunk.floorDiv(z >> 4, VC);
+        int[] v = vLast;
+        if (v == null || v[3] != qx || v[4] != qz) vLast = v = volcanoCell(qx, qz);
+        return v[2] > 0 && Math.abs(v[0] - x) < 48 && Math.abs(v[1] - z) < 48 ? v : null;
+    }
+
+    /** Este chunk e o do centro do vulcao? */
+    public boolean hasVolcano(int cx, int cz) {
+        int[] v = volcanoNear(cx * 16 + 8, cz * 16 + 8);
+        return v != null && v[0] >> 4 == cx && v[1] >> 4 == cz;
+    }
+
+    private int[] volcanoCell(int qx, int qz) {
+        int cx = qx * VC + 4 + (int) (Noise.hash2(seed ^ 0x701CL, qx, qz) * (VC - 8)), cz = qz * VC + 4 + (int) (Noise.hash2(seed ^ 0x701DL, qx, qz) * (VC - 8));
+        int x = cx * 16 + 8, z = cz * 16 + 8;
+        int[] no = {x, z, 0, qx, qz};
+        if (vOff.contains(Chunk.key(qx, qz)) || Math.hypot(x, z) < 320) return no;
+        int e = height(x, z + Lands.VR + 6), b = Math.max(SEA + 3, Math.min(34, e));
+        if (Math.abs(e - b) > 4 || height(x, z) > b + 12) return no;
+        for (int k = 0; k < 8; k++) if (height(x + (int) (Math.cos(k * Math.PI / 4) * 24), z + (int) (Math.sin(k * Math.PI / 4) * 24)) > b + 12) return no;
+        for (int dz = -3; dz <= 3; dz += 3) for (int dx = -3; dx <= 3; dx += 3) if (isVillage(cx + dx >> 2, cz + dz >> 2)) return no;
+        return new int[]{x, z, b, qx, qz};
+    }
 
     /** Torre dos Ventos: rara, em terreno quase plano e baixo o bastante para caber. */
     public boolean hasTower(int cx, int cz) {
-        if (parkour != null || Noise.hash2(seed ^ 0x70E5L, cx, cz) >= 0.02 || isAbyss(cx * 16)) return false;
+        if (parkour != null || Noise.hash2(seed ^ 0x70E5L, cx, cz) >= 0.02 || isAbyss(cx * 16) || volcanoNear(cx * 16 + 8, cz * 16 + 8) != null) return false;
         int x = cx * 16, z = cz * 16, b = structBase(cx, cz);
         if (b < SEA + 2 || b > SEA + 8) return false;
         for (int k = 0; k < 4; k++) if (Math.abs(height(x + (k & 1) * 13 + 1, z + (k >> 1) * 13 + 1) - b) > 3) return false;
@@ -624,7 +702,7 @@ public final class WorldGen {
 
     /** 4.3: Templo Gemeo, em terreno plano e alto o bastante para as quatro salas caberem embaixo. */
     public boolean hasTwin(int cx, int cz) {
-        if (parkour != null || Noise.hash2(seed ^ 0x2717L, cx, cz) >= 0.02 || isAbyss(cx * 16)) return false;
+        if (parkour != null || Noise.hash2(seed ^ 0x2717L, cx, cz) >= 0.02 || isAbyss(cx * 16) || volcanoNear(cx * 16 + 8, cz * 16 + 8) != null) return false;
         int x = cx * 16, z = cz * 16, b = structBase(cx, cz);
         if (b < SEA + 3 || b > SEA + 16) return false;
         for (int k = 0; k < 4; k++) if (Math.abs(height(x + (k & 1) * 15, z + (k >> 1) * 15) - b) > 2) return false;
@@ -632,7 +710,7 @@ public final class WorldGen {
     }
 
     public boolean hasAltar(int cx, int cz) {
-        if (parkour != null || Noise.hash2(seed ^ 0xA17AL, cx, cz) >= 0.04 || isAbyss(cx * 16)) return false;
+        if (parkour != null || Noise.hash2(seed ^ 0xA17AL, cx, cz) >= 0.04 || isAbyss(cx * 16) || volcanoNear(cx * 16 + 8, cz * 16 + 8) != null) return false;
         int x = cx * 16 + 8, z = cz * 16 + 8, h = height(x, z);
         return h > SEA + 1 && h < 44 && biome(x, z) == DESERT && !hasTemple(cx, cz) && !hasRuin(cx, cz) && !hasTower(cx, cz) && !hasTwin(cx, cz) && !hasHouse(cx, cz);
     }
@@ -858,6 +936,7 @@ public final class WorldGen {
             if (y < 14 && Noise.hash3(seed ^ 0xD1A3L, x >> 1, y >> 1, z >> 1) < 0.006
                     && Noise.hash3(seed ^ 0xD1A4L, x, y, z) < 0.5) return Blocks.DIAMOND_ORE;
             if (y < 32 && Noise.hash3(seed ^ 0xE3E1L, x, y, z) < 0.0025) return Blocks.EMERALD_ORE;
+            if (y > 7 && y < 44 && Noise.hash3(seed ^ 0xF055L, x, y, z) < 0.0016) return Blocks.FOSSIL;
             if (y < 50 && Noise.hash3(seed ^ 0xC0F1L, x >> 1, y >> 1, z >> 1) < 0.026
                     && Noise.hash3(seed ^ 0xC0F2L, x, y, z) < 0.6) return Blocks.COPPER_ORE;
         }

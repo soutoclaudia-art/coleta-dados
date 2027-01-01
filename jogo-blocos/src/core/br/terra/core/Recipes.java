@@ -226,6 +226,17 @@ public final class Recipes {
         l.add(new Recipe(true, Blocks.STALL, 1, Blocks.PLANKS, 6, Blocks.WOOL, 2, Items.STICK, 2));
         l.add(new Recipe(true, Items.BALLOON, 1, Blocks.WOOL, 6, Items.STRING, 3, Blocks.PLANKS, 4));
         l.add(new Recipe(true, Items.CAR, 1, Items.IRON_BAR, 4, Blocks.PLANKS, 4, Items.COAL, 2));
+        l.add(new Recipe(true, Items.SUBMARINE, 1, Items.IRON_BAR, 6, Blocks.GLASS, 4, Items.COPPER_BAR, 2));
+        l.add(new Recipe(true, Blocks.TRAMPOLINE, 1, Blocks.WOOL, 3, Items.IRON_BAR, 1, Items.STICK, 4));
+        l.add(new Recipe(true, Blocks.SLIDE, 4, Blocks.PLANKS, 4, Items.IRON_BAR, 1));
+        l.add(new Recipe(true, Blocks.ZIP_POST, 2, Blocks.LOG, 2, Items.STRING, 3, Items.IRON_BAR, 1));
+        l.add(new Recipe(true, Blocks.WHEEL, 1, Blocks.PLANKS, 12, Items.IRON_BAR, 4, Blocks.WOOL, 4));
+        l.add(new Recipe(true, Blocks.PIANO, 1, Blocks.PLANKS, 6, Items.STRING, 2, Items.COAL, 1));
+        l.add(new Recipe(true, Blocks.DRUM, 1, Blocks.PLANKS, 3, Items.LEATHER, 2));
+        l.add(new Recipe(true, Blocks.COOKPOT, 1, Items.IRON_BAR, 5));
+        l.add(new Recipe(true, Blocks.TILL, 1, Blocks.PLANKS, 6, Blocks.CHEST, 1, Blocks.WOOL, 1));
+        l.add(new Recipe(true, Blocks.PEDESTAL, 1, Blocks.STONE_BRICK, 4));
+        l.add(new Recipe(true, Blocks.TROPHY_FAMILY, 1, Items.GOLD_BAR, 3, Blocks.PLANKS, 1));
         // 3.7
         for (int i = 0; i < 3; i++) l.add(new Recipe(false, Blocks.CORAL_BLOCK + i, 1, Blocks.CORAL + i, 4));
         return l.toArray(new Recipe[0]);
@@ -237,11 +248,11 @@ public final class Recipes {
     public static int cat(int out) {
         if (out >= Items.STICK && !Items.isBlock(out)) {
             if (Items.food(out) > 0 || Items.isPotion(out) || out == Items.SUGAR || out == Items.BOTTLE || out == Items.PUMPKIN_SEEDS) return 2;
-            if (out == Items.MINECART || out == Items.BALLOON || out == Items.CAR || out == Items.IGNITER || Items.isFirework(out)) return 5;
+            if (out == Items.MINECART || out == Items.BALLOON || out == Items.CAR || out == Items.SUBMARINE || out == Items.IGNITER || Items.isFirework(out)) return 5;
             return 1;
         }
         if (out == Blocks.CAKE) return 2;
-        if (Blocks.isMech(out) || Blocks.isRail(out)) return 5;
+        if (Blocks.isMech(out) || Blocks.isRail(out) || out >= Blocks.TRAMPOLINE && out <= Blocks.WHEEL) return 5;
         int s = Blocks.SHAPE[out];
         if (Blocks.festive(out) || Blocks.isCarpet(out) || out == Blocks.TABLE || out == Blocks.CHEST || out == Blocks.MUSIC_BOX || out == Blocks.WARDROBE
                 || out == Blocks.BOOKSHELF || out == Blocks.STOVE || out == Blocks.FURNACE || out == Blocks.LAMP || out == Blocks.PUMPKIN_LAMP

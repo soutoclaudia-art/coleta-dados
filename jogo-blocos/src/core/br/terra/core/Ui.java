@@ -19,7 +19,7 @@ public final class Ui {
 
     public static final int MAIN = 0, WORLD = 1, CONFIRM = 2, LOADING = 3, PLAY = 4, QUICK = 5, PAUSE = 6,
             INV = 7, DEAD = 8, HELP = 9, REMAP = 10, CONTAINER = 11, CHAR = 12, MODE = 13, LIST = 14, SIGNKB = 15,
-            OPTS = 16, WACT = 17, COPIES = 18, SHARE = 19, BOOK = 20, PAINT = 21;
+            OPTS = 16, WACT = 17, COPIES = 18, SHARE = 19, BOOK = 20, PAINT = 21, JAM = 22;
     /** 3.3: tamanho do placar (vida, fome, barra de itens). */
     public static final float[] HUD_SCALE = {1f, 1.25f, 1.5f};
     public static final String[] HUD_NAME = {"normal", "grande", "muito grande"};
@@ -367,7 +367,7 @@ public final class Ui {
     // ---------------------------------------------------------------- toque (celular)
     public static final int T_DOWN = 0, T_MOVE = 1, T_UP = 2, T_CANCEL = 3;
     public static final int H_MENU = 1, H_QUICK = 2, H_TAB = 3, H_SLOT = 4, H_CRAFT = 5, H_PAL = 6, H_CTTOP = 7,
-            H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13, H_THROW = 14, H_SORT = 15, H_CAT = 16, H_BOOK = 17, H_PHOTO = 18, H_PAINT = 19;
+            H_CTINV = 8, H_CLOSE = 9, H_HOT = 10, H_BTN = 11, H_SCROLL = 12, H_PANEL = 13, H_THROW = 14, H_SORT = 15, H_CAT = 16, H_BOOK = 17, H_PHOTO = 18, H_PAINT = 19, H_JAM = 20;
     public static final int B_JUMP = 0, B_DOWN = 1, B_FLY = 2, B_INV = 3, B_PAUSE = 4, B_USE = 5, B_BREAK = 6, B_CAM = 7, B_PICK = 8;
     private static final float LOOK_PER_PX = 0.0048f;
     /** true depois do primeiro toque na tela; qualquer botao/analogico volta ao modo controle. */
@@ -388,12 +388,13 @@ public final class Ui {
         this.plat = plat;
         this.renderer = renderer;
         defaultPad();
+        Records.setDir(plat.dataDir());
         loadSettings();
         renderer.radius = DIST[distIdx];
         renderer.setLooks(looks[0], looks[1]);
         if (palette == null) {
             int n = 0;
-            int[] tmp = new int[512];
+            int[] tmp = new int[1024];
             for (int i = 1; i < Blocks.COUNT; i++)
                 if (Items.placeable(i) && i != Blocks.CHECKPOINT && i != Blocks.GOAL) tmp[n++] = i;
             for (int i = Items.STICK; i <= Items.LAST; i++) if (Items.valid(i)) tmp[n++] = i;
@@ -566,6 +567,13 @@ public final class Ui {
                 if (lh != 0) p.text(lh > 0 ? "Boa!" : "Fora do ritmo", W / 2f, by - 14 * s, 22 * s, lh > 0 ? 0xFF9BE88A : 0xFFFF8070, 1);
             }
             if (q != null) pointer(p, s, mg.kind >= MiniGames.HIDE ? mg.extra.targetName(g.cur) : "Portão", q[0], q[2], ACCENT, 100 * s);
+        } else if (g.guide.pin[g.cur] != null) {
+            Guide.Tip q = g.guide.pin[g.cur];
+            float fs = 17 * s, w = p.textWidth(q.text, fs), max = W * 0.55f;
+            if (w > max) { fs *= max / w; w = max; }
+            p.rect(24 * s, H * 0.3f, w + 24 * s, 28 * s, 0x90203040);
+            p.text(q.text, 36 * s, H * 0.3f + 20 * s, fs, 0xFFC8F7A8, 0);
+            if (q.place != null) pointer(p, s, q.place, q.x, q.z, 0xFFC8F7A8, 88 * s);
         } else if (g.story != null && g.story.goal() != null) {
             String t = "História: " + g.story.goal();
             float w = p.textWidth(t, 17 * s) + 24 * s;
@@ -652,6 +660,7 @@ public final class Ui {
                 else if (k.equals("linhas")) { int q = Integer.parseInt(v); for (int l : LINES) if (l == q) resLines = l; }
                 else if (k.equals("dividir")) sideBySide = v.equals("1");
                 else if (k.equals("ceu")) Renderer.softSky = v.equals("1");
+                else if (k.equals("nome1") || k.equals("nome2")) { if (v.trim().length() > 0) Records.PLAYER[k.charAt(4) - '1'] = v.trim(); }
                 else if (k.equals("festa")) partyOpt = Math.max(0, Math.min(Party.OPTION.length - 1, Integer.parseInt(v)));
                 else if (k.equals("medidor")) fpsOn = v.equals("1");
                 else if (k.equals("minimapa")) minimapOn = v.equals("1");
@@ -696,6 +705,7 @@ public final class Ui {
             w.write("linhas=" + resLines + "\n");
             w.write("ceu=" + (Renderer.softSky ? 1 : 0) + "\n");
             w.write("dividir=" + (sideBySide ? 1 : 0) + "\n");
+            w.write("nome1=" + Records.PLAYER[0] + "\nnome2=" + Records.PLAYER[1] + "\n");
             w.write("festa=" + partyOpt + "\n");
             w.write("medidor=" + (fpsOn ? 1 : 0) + "\n");
             w.write("minimapa=" + (minimapOn ? 1 : 0) + "\n");
@@ -855,7 +865,7 @@ public final class Ui {
             gamepadMode = true;
             touchMode = false;
         }
-        if (state == INV) {
+        if (state == INV || state == JAM) {
             boolean l = menuLt ? lt > 0.25f : lt > 0.6f, r = menuRt ? rt > 0.25f : rt > 0.6f;
             if (l && !menuLt) menuKey(K_THROW_ALL);
             if (r && !menuRt) menuKey(K_THROW);
@@ -1265,6 +1275,7 @@ public final class Ui {
                 break;
             case H_PHOTO: photoSel = idx; menuKey(K_OK); break;
             case H_PAINT: cursor = idx; menuKey(K_OK); break;
+            case H_JAM: cursor = idx; jamPress(idx); break;
             case H_SORT: menuKey(K_SORT); break;
             case H_THROW: menuKey(idx == 1 ? K_THROW_ALL : K_THROW); break;
             case H_PANEL: touchTap(-1); break;
@@ -1371,6 +1382,8 @@ public final class Ui {
     private int worldSlot, confirmKind;
     private String copyPick;
     private boolean renaming, petNaming;
+    /** 4.4: jogador que esta mudando de nome (0 = ninguem). */
+    private int nick;
     private final String[] slotLabel = new String[Saves.SLOTS];
 
     private File slotDir() { return Saves.dir(plat.dataDir(), worldMode, worldSlot); }
@@ -1479,7 +1492,12 @@ public final class Ui {
         else if (s.startsWith("Resolução")) resLines = resLines == 540 ? 720 : resLines == 720 ? 1080 : 540;
         else if (s.startsWith("Medidor")) fpsOn = !fpsOn;
         else if (s.startsWith("Tela dividida")) sideBySide = !sideBySide;
-        else if (s.startsWith("Festa")) {
+        else if (s.startsWith("Nome do jogador")) {
+            nick = s.charAt(16) - '0';
+            signBuf = Records.PLAYER[nick - 1].startsWith("Jogador ") ? "" : Records.PLAYER[nick - 1];
+            go(SIGNKB);
+            return true;
+        } else if (s.startsWith("Festa")) {
             partyOpt = (partyOpt + 1) % Party.OPTION.length;
             if (game != null) game.party = Party.current(partyOpt);
         } else if (s.startsWith("Ajuda do jogador")) {
@@ -1513,7 +1531,40 @@ public final class Ui {
         renderer.setSeason(seasonsOn && !game.parkour ? game.season() : 1);
     }
 
+    private java.util.ArrayList<Guide.Tip> tips;
+
     private String[] listItems37() {
+        if (listKind == 16) {
+            if (tips == null || cursor == 0) tips = game.guide.list(tip());
+            String[] r = new String[tips.size() + 1];
+            for (int i = 0; i < tips.size(); i++) r[i] = tips.get(i).text + (tips.get(i).place != null ? "  ➤" : "");
+            r[tips.size()] = "Fechar";
+            return r;
+        }
+        if (listKind == 15) {
+            String[] r = new String[5];
+            for (int k = 1; k < 5; k++) r[k - 1] = (game.skills.job[game.cur] == k ? "✓ " : "") + Skills.NAME[k] + " (" + game.skills.progress(game.cur, k) + "): " + Skills.PERK[k];
+            r[4] = "Fechar";
+            return r;
+        }
+        if (listKind == 14) {
+            int[] o = game.kitchen.options();
+            int in = game.kitchen.pot[game.cur].length;
+            String[] r = new String[o.length + 4];
+            r[0] = in < 2 ? "Cozinhar (faltam ingredientes)" : "Cozinhar!";
+            r[1] = "Esvaziar a panela";
+            for (int i = 0; i < o.length; i++) r[i + 2] = (in >= 3 ? "Panela cheia: " : "+ ") + Items.name(o[i]) + "  (tem " + game.inv.total(o[i]) + ")";
+            r[o.length + 2] = "Caderno de receitas";
+            r[o.length + 3] = "Fechar";
+            return r;
+        }
+        if (listKind == 17) {
+            String[] r = new String[13];
+            for (int i = 0; i < 12; i++) r[i] = game.kitchen.knows(i) ? Kitchen.DISH[i] + ":  " + Kitchen.how(i) + (Kitchen.BONUS[i].isEmpty() ? "" : "  ·  " + Kitchen.BONUS[i])
+                    : "???  (" + Kitchen.how(i).split(" \\+ ")[0] + " + ...)";
+            r[12] = "Voltar";
+            return r;
+        }
         if (listKind == 9) return new String[]{"Acenar", "Comemorar", "Dançar", "Fechar"};
         if (listKind == 10) return game.mini.on()
                 ? game.mini.kind == MiniGames.BUILD && !game.mini.extra.voting
@@ -1549,7 +1600,7 @@ public final class Ui {
         }
         if (listKind == 5) {
             int n = game.marks.size();
-            String[] r = new String[n + 5];
+            String[] r = new String[n + 8];
             r[0] = n >= Game.MAX_MARKS ? "Limite de " + Game.MAX_MARKS + " lugares atingido" : "+ Marcar este lugar";
             for (int i = 0; i < n; i++) {
                 Game.Mark m = game.marks.get(i);
@@ -1560,7 +1611,10 @@ public final class Ui {
             r[n + 1] = "Procurar a Torre dos Ventos mais perto";
             r[n + 2] = "Procurar o Altar das Dunas mais perto";
             r[n + 3] = "Procurar o Templo Gêmeo mais perto";
-            r[n + 4] = "Fechar";
+            r[n + 4] = "Procurar a Ilha do Céu mais perto";
+            r[n + 5] = "Procurar a Ruína do Mar mais perto";
+            r[n + 6] = "Procurar o Vulcão mais perto";
+            r[n + 7] = "Fechar";
             return r;
         }
         if (listKind == 13) {
@@ -1591,6 +1645,44 @@ public final class Ui {
     private int markSel;
 
     private void listSelect37(int i) {
+        if (listKind == 16) {
+            if (tips == null || i >= tips.size()) {
+                closeList();
+                return;
+            }
+            Guide.Tip t = tips.get(i);
+            game.guide.choose(t);
+            go(PLAY);
+            showToast(t.place != null ? "Siga a seta: " + t.place : "Anotado no canto da tela");
+            return;
+        }
+        if (listKind == 15) {
+            if (i >= 4) closeList();
+            else {
+                boolean off = game.skills.job[game.cur] == i + 1;
+                game.skills.job[game.cur] = off ? 0 : i + 1;
+                showToast(off ? "Agora você está sem profissão" : Skills.NAME[i + 1] + ": " + Skills.HOW[i + 1] + " para subir de nível");
+            }
+            return;
+        }
+        if (listKind == 17) {
+            if (i == 12) subList(14);
+            return;
+        }
+        if (listKind == 14) {
+            int[] o = game.kitchen.options();
+            if (i == 0) {
+                showToast(game.kitchen.cook());
+                cursor = 0;
+            } else if (i == 1) game.kitchen.empty();
+            else if (i == o.length + 2) subList(17);
+            else if (i == o.length + 3) closeList();
+            else {
+                game.kitchen.add(o[i - 2]);
+                if (game.kitchen.pot[game.cur].length == 3) cursor = 0;
+            }
+            return;
+        }
         if (listKind == 13) {
             if (i >= 7) closeList();
             else showToast(game.village.fairBuy(i));
@@ -1649,7 +1741,7 @@ public final class Ui {
         }
         if (listKind == 5) {
             int extra = i - game.marks.size() - 1;
-            if (extra >= 0 && extra <= 2) {
+            if (extra >= 0 && extra <= 5) {
                 String msg = game.adv.find(extra);
                 go(PLAY);
                 showToast(msg);
@@ -1763,7 +1855,7 @@ public final class Ui {
             reviveBar(p, s, g.ps[1 - g.cur].e.reviveT);
         }
         // na agua: como mergulhar e subir (some depois de alguns mergulhos)
-        boolean wet = g.p.inWater && !g.p.inLava && !g.flying && state == PLAY && g.p.downT <= 0;
+        boolean wet = g.p.inWater && !g.inSubmarine() && !g.p.inLava && !g.flying && state == PLAY && g.p.downT <= 0;
         if (!wet) swimHint = Math.max(0, swimHint - 0.002f);
         else if (swimHint < 1) {
             swimHint += 0.0012f;
@@ -1798,22 +1890,7 @@ public final class Ui {
         p.rect(x, y, bw * Math.min(1, t / Game.REVIVE_TIME), 14 * s, 0xFF60E070);
     }
 
-    private String[] items() {
-        switch (state) {
-            case WACT: return new String[]{"Continuar mundo", "Mudar o nome", "Cópias de segurança", "Apagar mundo", "Enviar para outro aparelho", "Voltar"};
-            case COPIES: return copyCache;
-            case SHARE: return shareItems();
-            case MAIN: return new String[]{"1 Jogador", "2 Jogadores", "Configurar controle", "Como jogar", "Sair"};
-            case MODE: return new String[]{"Modo Criativo", "Modo Sobrevivência", "Voltar"};
-            case WORLD: {
-                String[] r = new String[Saves.SLOTS + 2];
-                System.arraycopy(slotLabel, 0, r, 0, Saves.SLOTS);
-                r[Saves.SLOTS] = "Trazer mundo de outro aparelho";
-                r[Saves.SLOTS + 1] = "Voltar";
-                return r;
-            }
-            case CONFIRM: return new String[]{confirmKind == 0 ? "Sim, apagar" : "Sim, restaurar", "Não"};
-            case PAUSE: {
+    private String[] pauseItems() {
                 String[] base = {"Continuar", game != null && game.parkour ? "Recomeçar percurso" : "Mochila", "Opções",
                         game != null && game.mode == Game.SURVIVAL ? "Conquistas (" + game.achCount() + "/" + Game.ACH_NAME.length + ")" : "Conquistas",
                         "Livro da aventura",
@@ -1832,6 +1909,29 @@ public final class Ui {
                 c[base.length - 1] = "Remover jogador 2";
                 c[base.length] = base[base.length - 1];
                 return c;
+    }
+
+    private String[] items() {
+        switch (state) {
+            case WACT: return new String[]{"Continuar mundo", "Mudar o nome", "Cópias de segurança", "Apagar mundo", "Enviar para outro aparelho", "Voltar"};
+            case COPIES: return copyCache;
+            case SHARE: return shareItems();
+            case MAIN: return new String[]{"1 Jogador", "2 Jogadores", "Configurar controle", "Como jogar", "Sair"};
+            case MODE: return new String[]{"Modo Criativo", "Modo Sobrevivência", "Voltar"};
+            case WORLD: {
+                String[] r = new String[Saves.SLOTS + 2];
+                System.arraycopy(slotLabel, 0, r, 0, Saves.SLOTS);
+                r[Saves.SLOTS] = "Trazer mundo de outro aparelho";
+                r[Saves.SLOTS + 1] = "Voltar";
+                return r;
+            }
+            case CONFIRM: return new String[]{confirmKind == 0 ? "Sim, apagar" : "Sim, restaurar", "Não"};
+            case PAUSE: {
+                String[] all = pauseItems();
+                if (game == null || game.parkour) return all;
+                for (int i = 0; i < all.length; i++) if (all[i].equals("Livro da aventura"))
+                    return insert(insert(all, i + 1, "Profissões"), i, "O que eu faço agora?");
+                return all;
             }
             case OPTS:
                 if (optPage == 0) return new String[]{"Imagem", "Som", "Jogo", "Voltar"};
@@ -1841,6 +1941,8 @@ public final class Ui {
                         "Dificuldade: " + (game == null ? "Normal" : Game.DIFF_NAMES[game.difficulty]),
                         "Ajuda do jogador 1: " + Game.HELP_NAME[game == null ? 0 : game.help[0]],
                         "Ajuda do jogador 2: " + Game.HELP_NAME[game == null ? 0 : game.help[1]],
+                        "Nome do jogador 1: " + Records.PLAYER[0],
+                        "Nome do jogador 2: " + Records.PLAYER[1],
                         "Festa: " + Party.OPTION[partyOpt],
                         "Dano entre jogadores: " + (game == null || game.pvp ? "ligado" : "desligado"),
                         "Tamanho do placar: " + HUD_NAME[hudIdx],
@@ -1916,7 +2018,7 @@ public final class Ui {
     }
 
     private void menuKey(int nav) {
-        if (nav != 0 && state != LOADING) click();
+        if (nav != 0 && state != LOADING && state != JAM) click();
         if (state == REMAP) {
             if (nav == K_BACK) state = remapReturn;
             else if (nav == K_OK) {
@@ -1958,6 +2060,10 @@ public final class Ui {
         }
         if (state == BOOK) {
             bookKey(nav);
+            return;
+        }
+        if (state == JAM) {
+            jamKey(nav);
             return;
         }
         if (state == PAINT) {
@@ -2036,6 +2142,7 @@ public final class Ui {
                 break;
             case LIST:
                 if (listKind == 6 || listKind == 7) subList(5);
+                else if (listKind == 17) subList(14);
                 else closeList();
                 break;
             default: break;
@@ -2061,6 +2168,14 @@ public final class Ui {
             go(BOOK);
             toastTime = 0;
             photoFull = false;
+            return;
+        }
+        if (s.startsWith("O que eu faço")) {
+            openList(16, PAUSE);
+            return;
+        }
+        if (s.equals("Profissões")) {
+            openList(15, PAUSE);
             return;
         }
         if (s.equals("Lugares marcados")) {
@@ -2465,6 +2580,12 @@ public final class Ui {
             releaseAll();
             signBuf = game.signText(game.signX, game.signY, game.signZ);
             go(SIGNKB);
+        } else if (u == Game.UI_POT) {
+            releaseAll();
+            openList(14, PLAY);
+        } else if (u == Game.UI_JAM) {
+            releaseAll();
+            go(JAM);
         } else if (u == Game.UI_PAINT) {
             releaseAll();
             go(PAINT);
@@ -2493,7 +2614,7 @@ public final class Ui {
         } else {
             state = listReturn;
             cursor = 0;
-            point(listKind == 9 ? "Expressões" : listKind == 10 ? "Minijogos" : listKind == 11 ? "Casas" : listKind == 5 ? "Lugares" : listKind == 8 ? "Ferramentas de" : "Conquistas");
+            point(listKind == 15 ? "Profissões" : listKind == 16 ? "O que eu faço" : listKind == 9 ? "Expressões" : listKind == 10 ? "Minijogos" : listKind == 11 ? "Casas" : listKind == 5 ? "Lugares" : listKind == 8 ? "Ferramentas de" : "Conquistas");
         }
     }
 
@@ -2567,6 +2688,14 @@ public final class Ui {
 
     private String listTitle() {
         if (listKind == 9) return "Expressões";
+        if (listKind == 16) return "O que eu faço agora?";
+        if (listKind == 17) return "Caderno de receitas · " + game.kitchen.count() + " de 12";
+        if (listKind == 15) return "Profissões" + (coop() ? " de " + Records.PLAYER[game.cur] : "");
+        if (listKind == 14) {
+            String r = "";
+            for (int id : game.kitchen.pot[game.cur]) r += (r.isEmpty() ? "" : " + ") + Items.name(id);
+            return "Panelão: " + (r.isEmpty() ? "escolha 2 ou 3 ingredientes" : r);
+        }
         if (listKind == 13) return "Feira da vila · você tem " + game.inv.total(Items.EMERALD) + " esmeraldas";
         if (listKind == 11) return "Casas prontas";
         if (listKind == 12) return game.careMob == null ? "Bichinho" : (game.careMob.name.length() > 0 ? game.careMob.name : "Bichinho")
@@ -2707,6 +2836,10 @@ public final class Ui {
             return;
         }
         if (nav == K_BACK) {
+            if (nick > 0) {
+                nickDone();
+                return;
+            }
             if (petNaming) {
                 petNaming = false;
                 game.closeUi();
@@ -2763,6 +2896,10 @@ public final class Ui {
                 pinning = false;
                 go(SHARE);
                 share.fetch(shareHost, signBuf.trim(), plat.dataDir());
+            } else if (nick > 0) {
+                Records.PLAYER[nick - 1] = signBuf.trim().length() == 0 ? "Jogador " + nick : signBuf.trim();
+                saveSettings();
+                nickDone();
             } else if (petNaming) {
                 petNaming = false;
                 if (game.careMob != null) {
@@ -2787,7 +2924,7 @@ public final class Ui {
 
     private void drawSignKb(Painter p, float s) {
         float W = p.width(), H = p.height();
-        p.text(pinning ? "Digite o código de 4 números do outro aparelho" : petNaming ? "Nome do bichinho" : renaming ? "Nome do mundo" : "Escreva na placa", W / 2, 70 * s, 34 * s, TEXT, 1);
+        p.text(pinning ? "Digite o código de 4 números do outro aparelho" : nick > 0 ? "Nome do jogador " + nick : petNaming ? "Nome do bichinho" : renaming ? "Nome do mundo" : "Escreva na placa", W / 2, 70 * s, 34 * s, TEXT, 1);
         float bw = 620 * s, bx = (W - bw) / 2;
         p.rect(bx, 96 * s, bw, 64 * s, 0xFFB08850);
         p.rectStroke(bx, 96 * s, bw, 64 * s, 3 * s, 0xFF5A3E1E);
@@ -3171,9 +3308,11 @@ public final class Ui {
             game.background(dt); // a fornalha continua queimando com a tela aberta
             if (game.openContainer == null) go(PLAY);
         }
+        if (state == JAM && game != null) game.jam.tick(dt);
         if (audio != null) {
             setAudio();
             audio.inGame = game != null && state != LOADING;
+            audio.title = game == null && state != LOADING;
             audio.night = game != null && game.isNight();
             if (game != null) {
                 audio.echo = game.caveEcho();
@@ -3230,6 +3369,7 @@ public final class Ui {
         if (audio != null && game != null) {
             setAudio();
             audio.inGame = true;
+            audio.title = false;
             audio.night = game.isNight();
             audio.raining = game.rainLevel > 0.5f && game.biomeHere() != WorldGen.DESERT && !game.inAbyss();
             audio.echo = game.caveEcho();
@@ -3461,12 +3601,13 @@ public final class Ui {
             case INV: dim(p); if (wide()) drawWide(p, false); else drawInv(p, panel); break;
             case BOOK: dim(p); drawBook(p, s); break;
             case PAINT: dim(p); drawPaint(p, panel); break;
+            case JAM: drawJam(p, panel); break;
             case REMAP: drawRemap(p, s); break;
             case CONTAINER: dim(p); if (wide()) drawWide(p, true); else drawContainer(p, panel); break;
         }
         if (touchMode && state == PLAY && game != null && !photo) drawTouch(p, s);
         if (state == HELP || state == REMAP) hit(0, 0, p.width(), p.height(), H_PANEL, 0);
-        if (toastTime > 0 && toast.length() > 0 && (state == PLAY || state == INV || state == CONTAINER || state == LIST || state == BOOK || state == PAINT))
+        if (toastTime > 0 && toast.length() > 0 && (state == PLAY || state == INV || state == CONTAINER || state == LIST || state == BOOK || state == PAINT || state == JAM))
             banner(p, s, toast, state == PLAY ? p.height() * 0.22f : p.height() * 0.95f);
     }
 
@@ -4258,6 +4399,22 @@ public final class Ui {
                     "  Esqueleto de gelo (neve): flecha que deixa lento.",
                     "  Templo, iglu e gruta submersa têm baú.",
                     "",
+                    "NOVIDADES DA 4.4",
+                    "  Perdido? Pausa > O que eu faço agora?",
+                    "  Profissões: cada um escolhe a sua na pausa.",
+                    "  Pausa > Lugares marcados procura a Ilha do Céu",
+                    "  (balão), a Ruína do Mar (submarino) e o Vulcão.",
+                    "  Submarino: pular sobe, agachar desce, usar sai.",
+                    "  Vulcão: use os 2 cristais juntos e acerte o Titã",
+                    "  quando ele esfriar.",
+                    "  Parque: trampolim, escorregador, tirolesa (use um",
+                    "  poste e depois o outro) e roda-gigante.",
+                    "  Panelão: misture 2 ou 3 comidas e ache 12 pratos.",
+                    "  Balcão da lojinha: de dia os moradores compram.",
+                    "  Fósseis nas rochas: monte no pedestal do museu.",
+                    "  Piano e tambores gravam 3 músicas por mundo.",
+                    "  Livro da aventura > Recordes da família.",
+                    "",
                     "NOVIDADES DA 4.3",
                     "  Jogar itens: direcional p/ baixo joga 1; segure e",
                     "  joga a pilha. L2 também joga esmeralda, diamante",
@@ -4385,12 +4542,13 @@ public final class Ui {
             if (nav == K_RIGHT && photoSel < n - 1) { photoSel++; return; }
             if (nav == K_LEFT && photoSel > 0) { photoSel--; return; }
         }
-        int n = Album.PAGE.length;
+        int n = Album.PAGE.length + 1;
         if (nav == K_RIGHT || nav == K_FF || nav == K_OK) bookPage = (bookPage + 1) % n;
         else if (nav == K_LEFT || nav == K_REW) bookPage = (bookPage + n - 1) % n;
         photoSel = 0;
     }
 
+    public void cursorTest(int i) { cursor = i; }
     public void bookTest(int page) { bookPage = page; photoFull = false; }
 
     private void bar(Painter p, float x, float y, float w, float h, float k) {
@@ -4410,12 +4568,12 @@ public final class Ui {
         float W = p.width(), H = p.height(), pw = 1120 * s, ph = 650 * s, x = (W - pw) / 2, y = (H - ph) / 2;
         p.rect(x - 8 * s, y - 8 * s, pw + 16 * s, ph + 16 * s, 0xFF6A4626);
         p.rect(x, y, pw, ph, 0xFFF6EEDC);
-        int n = Album.PAGE.length;
+        int n = Album.PAGE.length + 1;
         float tw = (pw - 24 * s) / n;
         for (int i = 0; i < n; i++) {
             boolean on = i == bookPage;
             p.rect(x + 12 * s + i * tw, y + 12 * s, tw - 6 * s, 44 * s, on ? ACCENT : 0xFFE2D4B6);
-            p.text(Album.PAGE[i], x + 12 * s + i * tw + (tw - 6 * s) / 2, y + 41 * s, 21 * s, INK, 1);
+            p.text(i < n - 1 ? Album.PAGE[i] : "Recordes", x + 12 * s + i * tw + (tw - 6 * s) / 2, y + 41 * s, 20 * s, INK, 1);
             hit(x + 12 * s + i * tw, y + 12 * s, tw - 6 * s, 44 * s, H_BOOK, i);
         }
         float top = y + 100 * s, cx = x + pw / 2;
@@ -4456,6 +4614,19 @@ public final class Ui {
             }
             if (bookPage == Album.STICKERS) foot = "Adesivos vêm dos desafios do dia  ·  " + foot;
             else if (bookPage == Album.ANIMALS || bookPage == Album.SEA) foot = "Chegue perto e olhe para o bicho  ·  " + foot;
+        } else if (bookPage == Album.PAGE.length) {
+            p.text(game.records.champion(), cx, top, 26 * s, INK, 1);
+            for (int c = 0; c < Records.NAME.length; c++) {
+                float qx = x + 40 * s + (c % 2) * (pw - 80 * s) / 2, qy = top + 24 * s + (c / 2) * 122 * s, qw = (pw - 80 * s) / 2 - 12 * s;
+                p.rect(qx, qy, qw, 112 * s, 0xFFFFFFFF);
+                p.text(Records.NAME[c], qx + 14 * s, qy + 26 * s, 20 * s, 0xFF2E7D32, 0);
+                for (int i = 0; i < Records.TOP; i++) {
+                    boolean has = game.records.who(c, i) != null;
+                    p.text((i + 1) + "º  " + (has ? game.records.who(c, i) : "ninguém ainda"), qx + 14 * s, qy + (52 + i * 25) * s, 19 * s, has ? INK : 0xFFBBA985, 0);
+                    if (has) p.text(game.records.value(c, i), qx + qw - 14 * s, qy + (52 + i * 25) * s, 19 * s, INK, 2);
+                }
+            }
+            foot = "Nomes: Pausa > Opções > Jogo  ·  " + foot;
         } else if (bookPage == Album.TOWN) {
             Village v = game.village;
             int res = v.residents(), next = v.nextNeed();
@@ -4651,6 +4822,82 @@ public final class Ui {
                 } else paintDone();
             }
         }
+    }
+
+    // ---------------------------------------------------------------- 4.4: piano e tambores
+    private static final String[] JAM_BTN = {"Gravar", "Tocar", "Música", "Sair"};
+    private static final int[] JAM_COL = {0xFFE85050, 0xFFF09040, 0xFFF0D040, 0xFF60C860, 0xFF40B8D8, 0xFF5070E0, 0xFFA060D8, 0xFFE070B0};
+    private static final String[] JAM_PAD = {"◀", "▼", "▲", "▶", "X", "Quad.", "Triâng.", "R1"};
+
+    private void nickDone() {
+        nick = 0;
+        go(OPTS);
+        optPage = 3;
+        point("Nome do jogador");
+    }
+
+    private void jamPress(int i) {
+        Jam jam = game.jam;
+        if (i < Jam.KEYS) jam.hit(i);
+        else if (i == 8) jam.record();
+        else if (i == 9) jam.play();
+        else if (i == 10) jam.nextSlot();
+        else {
+            if (jam.recording) jam.stop();
+            game.closeUi();
+            go(PLAY);
+        }
+    }
+
+    private void jamKey(int nav) {
+        if (nav == K_BACK) { jamPress(11); return; }
+        if (gamepadMode) {
+            int k = nav == K_LEFT ? 0 : nav == K_DOWN ? 1 : nav == K_UP ? 2 : nav == K_RIGHT ? 3 : nav == K_OK ? 4 : nav == K_MENU ? 5 : nav == K_ALT ? 6 : nav == K_FF ? 7
+                    : nav == K_REW ? 8 : -1;
+            if (k >= 0) jamPress(k);
+            else if ((nav == K_THROW || nav == K_THROW_ALL) && time - lastThrowAt > 0.2f) {
+                lastThrowAt = time;
+                jamPress(nav == K_THROW ? 9 : 10);
+            }
+            return;
+        }
+        if (nav == K_MENU) jamPress(11);
+        else if (nav == K_OK) jamPress(cursor);
+        else if (cursor < 8) {
+            if (nav == K_LEFT || nav == K_RIGHT) cursor = (cursor + (nav == K_RIGHT ? 1 : 7)) % 8;
+            else if (nav == K_DOWN) cursor = 8 + cursor / 2;
+        } else if (nav == K_UP) cursor = (cursor - 8) * 2;
+        else if (nav == K_LEFT || nav == K_RIGHT) cursor = 8 + (cursor - 8 + (nav == K_RIGHT ? 1 : 3)) % 4;
+    }
+
+    private void drawJam(Painter p, float s) {
+        Jam j = game.jam;
+        float W = p.width(), H = p.height();
+        s = Math.max(s, Math.min(W / 940f, H / 480f)); // em dupla, ocupa melhor a metade da tela
+        float pw = Math.min(W - 20 * s, 900 * s), ph = 330 * s, x = (W - pw) / 2, y = H - ph - 20 * s;
+        p.rect(x, y, pw, ph, 0xE8202838);
+        p.text(j.inst == 0 ? "Piano" : "Tambores", x + 20 * s, y + 36 * s, 26 * s, TEXT, 0);
+        p.text(j.recording ? "● Gravando: toque a primeira nota" + (j.len[j.slot] > 0 ? " (" + j.len[j.slot] + ")" : "") : j.playing ? "▶ Tocando a música " + (j.slot + 1)
+                : "Música " + (j.slot + 1) + (j.len[j.slot] == 0 ? ": vazia" : ": " + j.len[j.slot] + " notas"), x + pw - 20 * s, y + 36 * s, 21 * s, j.recording ? 0xFFFF7060 : DIM, 2);
+        float kw = (pw - 40 * s) / 8;
+        for (int i = 0; i < 8; i++) {
+            float kx = x + 20 * s + i * kw, lift = j.glow[i] * 8 * s;
+            p.rect(kx + 3 * s, y + 52 * s + lift, kw - 6 * s, 160 * s, j.glow[i] > 0.3f ? 0xFFFFFFFF : JAM_COL[i]);
+            if (!gamepadMode && !touchMode && cursor == i) p.rectStroke(kx + 1 * s, y + 50 * s, kw - 2 * s, 164 * s, 5 * s, 0xFFFFFFFF);
+            float fs = (j.inst == 0 ? 28 : 19) * s;
+            p.text(j.inst == 0 ? Jam.NOTE[i] : Jam.HIT[i], kx + kw / 2, y + 130 * s + lift, fs, 0xFF1A1A1A, 1);
+            if (gamepadMode) p.text(JAM_PAD[i], kx + kw / 2, y + 190 * s + lift, 20 * s, 0xFF303030, 1);
+            hit(kx, y + 52 * s, kw, 160 * s, H_JAM, i);
+        }
+        float bw = (pw - 40 * s) / 4;
+        for (int i = 0; i < 4; i++) {
+            float bx = x + 20 * s + i * bw;
+            boolean f = !gamepadMode && !touchMode && cursor == 8 + i, on = i == 0 && j.recording || i == 1 && j.playing;
+            p.rect(bx + 4 * s, y + 232 * s, bw - 8 * s, 48 * s, f ? ACCENT : on ? 0xFFB03030 : PANEL);
+            p.text(on ? "Parar" : i == 2 ? "Música " + (j.slot + 1) : JAM_BTN[i], bx + bw / 2, y + 264 * s, 21 * s, f ? 0xFF1A1A1A : TEXT, 1);
+            hit(bx, y + 226 * s, bw, 58 * s, H_JAM, 8 + i);
+        }
+        p.text(touchMode ? "Toque nas teclas" : gamepadMode ? "L1: gravar   R2: tocar   L2: trocar de música   Bola: sair" : "◀ ▶ e OK: tocar   ▼: gravar e ouvir   Voltar: sair", W / 2, y + 310 * s, 18 * s, DIM, 1);
     }
 
     private void togglePen() {

@@ -8,6 +8,8 @@ import java.util.Random;
  */
 public final class Audio {
     public static final int RATE = 22050;
+    /** 4.4: notas do piano (0..7) e dos tambores (8..15) de brincar. */
+    public static final int NOTE = 200;
     public static final int BREAK = 1, PLACE = 2, HIT = 3, HURT = 4, EAT = 5, CRAFT = 6, PICKUP = 7, CLICK = 8,
             STEP_SOFT = 9, STEP_HARD = 10, STEP_CRUNCH = 11, STEP_WOOD = 12,
             BREAK_HARD = 13, BREAK_WOOD = 14, BREAK_GLASS = 15, SPLASH = 16, LAND = 17, JUMP = 18,
@@ -66,13 +68,13 @@ public final class Audio {
     public volatile int disc;
     private final boolean[] isDisc = new boolean[MAXV];
     private boolean discVoice;
-    private int discNow, discStep;
+    private int discNow;
     private double discNext;
     public volatile boolean night;
     public volatile boolean inGame;
 
-    private static final int MAXV = 32;
-    private static final int SINE = 0, TRI = 1, SQUARE = 2, NOISE = 3, PIANO = 4;
+    private static final int MAXV = 40;
+    private static final int SINE = 0, TRI = 1, SQUARE = 2, NOISE = 3, PIANO = 4, FLUTE = 5, BOX = 6, STR = 7, MAR = 8;
     private final float[] freq = new float[MAXV], phase = new float[MAXV], amp = new float[MAXV], decay = new float[MAXV],
             slide = new float[MAXV], t = new float[MAXV], dur = new float[MAXV], attack = new float[MAXV],
             delay = new float[MAXV], lp = new float[MAXV];
@@ -128,6 +130,8 @@ public final class Audio {
     /** 3.8: cabeca embaixo d'agua: sons e musica abafados. */
     public volatile boolean muffled;
     private float muffK, muffLp, muffLp2;
+    private final float[] hall1 = new float[1693], hall2 = new float[2251];
+    private int h1, h2;
     private boolean recording;
     private final int[] made = new int[24];
     private int madeN;
@@ -155,7 +159,28 @@ public final class Audio {
         }
     }
 
+    private void jam(int k) {
+        if (k < 8) {
+            voice(PIANO, midi(60 + new int[]{0, 2, 4, 5, 7, 9, 11, 12}[k]), 0.3f, 1.3f, 0, 2f, 0.004f, 0, false);
+            return;
+        }
+        switch (k - 8) {
+            case 0: voice(SINE, 105, 0.6f, 11, -5, 0.3f, 0.002f, 0, false); break;
+            case 1: voice(SINE, 150, 0.45f, 8, -2, 0.35f, 0.002f, 0, false); break;
+            case 2: voice(NOISE, 0, 0.5f, 18, 0, 0.18f, 0.001f, 0, false); voice(SINE, 220, 0.25f, 20, -2, 0.12f, 0.001f, 0, false); break;
+            case 3: voice(SINE, 230, 0.42f, 9, -2, 0.3f, 0.002f, 0, false); break;
+            case 4: for (int i = 0; i < 4; i++) voice(SQUARE, 2600 + i * 730, 0.045f, 5, 0, 0.7f, 0.001f, 0, false); voice(NOISE, 0, 0.16f, 6, 0, 0.5f, 0.001f, 0, false); break;
+            case 5: voice(NOISE, 0, 0.3f, 50, 0, 0.06f, 0.004f, 0, false); voice(NOISE, 0, 0.2f, 50, 0, 0.06f, 0.004f, 0.06f, false); break;
+            case 6: for (int i = 0; i < 3; i++) voice(NOISE, 0, 0.34f, 60, 0, 0.05f + (i == 2 ? 0.08f : 0), 0.001f, i * 0.014f, false); break;
+            default: voice(BOX, 1568, 0.3f, 3, 0, 1.2f, 0.001f, 0, false);
+        }
+    }
+
     private void playRaw(int id) {
+        if (id >= NOTE && id < NOTE + 16) {
+            jam(id - NOTE);
+            return;
+        }
         switch (id) {
             case BREAK:
                 voice(NOISE, 0, 0.45f, 22, 0, 0.16f, 0.002f, 0, false);
@@ -392,243 +417,246 @@ public final class Audio {
 
     private static float midi(int m) { return (float) (440 * Math.pow(2, (m - 69) / 12.0)); }
 
-    // ---------------------------------------------------------------- musica: pecas calmas de piano
-    /** Uma peca: andamento, acordes (raiz midi, tipo) e quantas vezes a progressao repete. */
-    private static final class Piece {
-        final int bpm, repeats, seed;
-        final int[][] chords;
-
-        Piece(int bpm, int repeats, int seed, int[][] chords) {
-            this.bpm = bpm;
-            this.repeats = repeats;
-            this.seed = seed;
-            this.chords = chords;
-        }
-    }
-
-    // tipos de acorde: 0 maior, 1 menor, 2 maior com setima, 3 menor com setima
-    private static final int[][] CHORD = {{0, 4, 7, 12}, {0, 3, 7, 12}, {0, 4, 7, 11}, {0, 3, 7, 10}};
-    private static final Piece[] DAY = {
-            new Piece(76, 3, 11, new int[][]{{60, 0}, {55, 0}, {57, 1}, {53, 0}}),
-            new Piece(70, 3, 23, new int[][]{{53, 2}, {50, 3}, {58, 2}, {60, 0}}),
-            new Piece(80, 2, 37, new int[][]{{55, 0}, {52, 1}, {60, 2}, {50, 0}, {55, 0}, {59, 1}, {60, 0}, {62, 0}}),
-            new Piece(66, 3, 41, new int[][]{{62, 2}, {55, 2}, {59, 3}, {57, 0}}),
-    };
-    private static final Piece[] NIGHT = {
-            new Piece(58, 3, 53, new int[][]{{57, 1}, {53, 0}, {60, 0}, {55, 0}}),
-            new Piece(54, 3, 67, new int[][]{{52, 3}, {60, 2}, {55, 0}, {50, 0}}),
-            new Piece(60, 2, 71, new int[][]{{50, 1}, {58, 0}, {53, 0}, {60, 0}, {50, 3}, {55, 1}, {57, 0}, {57, 1}}),
-    };
-    /** 3.7: musica por lugar. Caverna: grave e espacada; neve: aguda e brilhante; Abismo: tensa, com zumbido. */
-    private static final Piece[] CAVE = {
-            new Piece(46, 2, 83, new int[][]{{45, 3}, {41, 2}, {43, 1}, {40, 3}}),
-            new Piece(42, 2, 89, new int[][]{{50, 1}, {46, 2}, {43, 3}, {45, 1}}),
-    };
-    private static final Piece[] SNOW = {
-            new Piece(62, 3, 97, new int[][]{{65, 2}, {60, 2}, {62, 3}, {58, 2}}),
-            new Piece(68, 2, 101, new int[][]{{67, 0}, {62, 3}, {64, 1}, {60, 2}, {67, 0}, {59, 3}, {60, 2}, {62, 0}}),
-    };
-    private static final Piece[] ABYSS = {
-            new Piece(50, 3, 103, new int[][]{{40, 1}, {41, 0}, {40, 1}, {38, 1}}),
-            new Piece(54, 3, 107, new int[][]{{45, 1}, {46, 0}, {41, 1}, {40, 1}}),
-    };
-    /** Onde o jogador esta (0 normal, 1 caverna, 2 neve, 3 Abismo); troca so depois de alguns segundos la. */
+    // ---------------------------------------------------------------- musica: partituras (Score)
+    /** Onde o jogador esta (codigos em Score.pool); troca so depois de alguns segundos la. */
     public volatile int place;
+    /** Tela de abertura: toca o tema mesmo sem mundo aberto. */
+    public volatile boolean title;
     private int playing, wanted;
     private double wantedSince;
-
-    private static Piece[] pool(int place, boolean night) {
-        return place == 1 ? CAVE : place == 2 ? SNOW : place == 3 ? ABYSS : night ? NIGHT : DAY;
-    }
 
     /** Trilha em uso (para testes). */
     public int playingPlace() { return playing; }
 
-    private static final int[] MAJ = {0, 2, 4, 5, 7, 9, 11};
+    /** Uma musica em andamento. */
+    private static final class Player {
+        Score s;
+        int step, seenA, seenB;
+        boolean repeat;
+    }
 
-    private Piece piece;
-    private int pieceStep, lastPiece = -1;
-    private double silenceUntil = 3;
-    private final Random mel = new Random();
-    private int melNote = 72;
+    private final Player tune = new Player(), record = new Player();
+    private int lastPiece = -1;
+    private double silenceUntil = 2;
+    private final Random feel = new Random(5);
 
-    /** Discos: {batidas por minuto, compassos por volta, estilo}. Melodias proprias, geradas nota a nota. */
-    private static final Piece[] DISCS = {
-            new Piece(96, 4, 211, new int[][]{{60, 0}, {57, 1}, {53, 0}, {55, 0}, {60, 0}, {52, 1}, {53, 0}, {55, 0}}),
-            new Piece(64, 4, 223, new int[][]{{57, 3}, {53, 2}, {60, 2}, {52, 3}, {50, 3}, {57, 3}, {53, 2}, {55, 0}}),
-            new Piece(116, 5, 227, new int[][]{{55, 0}, {60, 0}, {62, 0}, {55, 0}, {52, 1}, {60, 0}, {62, 0}, {62, 0}}),
-            new Piece(88, 4, 229, new int[][]{{50, 1}, {58, 0}, {55, 1}, {57, 0}, {50, 1}, {53, 0}, {58, 0}, {57, 0}}),
-            new Piece(72, 4, 233, new int[][]{{65, 2}, {64, 3}, {62, 3}, {60, 0}, {58, 2}, {57, 3}, {55, 3}, {60, 0}}),
-    };
-    private final Random discMel = new Random();
-    private int discNote = 72;
+    private void start(Player p, Score s) {
+        p.s = s;
+        p.step = 0;
+        p.seenA = p.seenB = 0;
+        p.repeat = false;
+    }
 
-    /** Disco tocando em volta da caixa: um compasso de 8 passos (6 na valsa). */
+    /** Toca a proxima colcheia; devolve a duracao dela ou 0 se a musica acabou. */
+    private double advance(Player p) {
+        Score sc = p.s;
+        int len = sc.len(), s = p.step % len, bar = p.step / len, part = 0, sec = 0;
+        while (part < sc.form.length()) {
+            sec = sc.form.charAt(part) - 'A';
+            int n = sc.mel[sec].length;
+            if (bar < n) break;
+            bar -= n;
+            part++;
+        }
+        double eighth = 60.0 / sc.bpm / 2;
+        if (part >= sc.form.length()) {
+            // acorde final arpejado
+            for (int i = 0; i < 4; i++) note(sc.lead == Score.STRINGS ? Score.PIANO : sc.lead, sc.degree(new int[]{0, 2, 4, 7}[i]), 0.045f, 3.5f, i * 0.09f);
+            bass(sc.degree(0), 0.08f, 4f);
+            return 0;
+        }
+        boolean last = part == sc.form.length() - 1 && bar == sc.mel[sec].length - 1;
+        if (s == 0 && bar == 0) {
+            p.repeat = (sec == 0 ? p.seenA : p.seenB) > 0;
+            if (sec == 0) p.seenA++;
+            else p.seenB++;
+        }
+        int ch = Score.parse(sc.chords[sec].charAt(bar));
+        accompany(sc, s, bar, ch, (float) eighth, p.repeat, last);
+        String m = sc.mel[sec][bar];
+        int d = Score.parse(m.charAt(s));
+        if (d > -50) {
+            int hold = Score.hold(m, s);
+            float a = (s == 0 ? 0.088f : s % 4 == 0 ? 0.08f : 0.07f) * (p.repeat ? 1.08f : 1f) * (0.94f + feel.nextFloat() * 0.12f);
+            // a parte B e a volta do A trocam de instrumento
+            int lead = sec == 1 || p.repeat && part == sc.form.length() - 1 && sc.form.length() > 3 ? sc.lead2 : sc.lead;
+            float late = feel.nextFloat() * 0.012f;
+            note(lead, sc.degree(d), a, (float) (eighth * hold), late);
+            // na repeticao, uma segunda voz uma terca abaixo nas notas longas
+            if (p.repeat && hold >= 2 && s % 4 == 0 && (d - 2 - ch) % 7 != 1) note(lead, sc.degree(d - 2), a * 0.42f, (float) (eighth * hold), late + 0.008f);
+        }
+        p.step++;
+        return last ? eighth * (1 + 0.05 * s) : eighth;
+    }
+
+    private void bass(int m, float a, float len) {
+        while (m > 48) m -= 12;
+        while (m < 35) m += 12;
+        voice(TRI, midi(m), a, 0.9f, 0, len, 0.012f, 0, true);
+        voice(SINE, midi(m + 12), a * 0.35f, 1.6f, 0, len, 0.012f, 0, true);
+    }
+
+    private void hat(float a) { voice(NOISE, 0, a, 46, 0, 0.05f, 0.001f, 0, true); }
+
+    private void drum(float f, float a) { voice(SINE, f, a, 13, -4, 0.2f, 0.002f, 0, true); }
+
+    /** Nota de um instrumento com a duracao escrita. */
+    private void note(int inst, int m, float a, float len, float delay) {
+        switch (inst) {
+            case Score.FLUTE: voice(FLUTE, midi(m + (m < 62 ? 12 : 0)), a * 0.72f, 0.35f, 0, len * 0.94f + 0.06f, 0.045f, delay, true); break;
+            case Score.BOX: voice(BOX, midi(m + (m < 74 ? 12 : 0)), a * 0.7f, 2.3f, 0, Math.max(1.3f, len), 0.002f, delay, true); break;
+            case Score.STRINGS: voice(STR, midi(m), a * 0.62f, 0.25f, 0, len + 0.12f, 0.09f, delay, true); break;
+            case Score.MARIMBA: voice(MAR, midi(m), a * 1.25f, 5.5f, 0, 0.8f, 0.002f, delay, true); break;
+            default: voice(PIANO, midi(m), a, 1.1f, 0, Math.max(1.2f, len * 1.25f), 0.005f, delay, true);
+        }
+    }
+
+    private static final int[][] ARPS = {{0, 2, 4, 7, 4, 2, 4, 2}, {0, 4, 2, 4, 7, 4, 2, 4}, {0, 2, 4, 2, 7, 4, 2, 4}};
+
+    private void accompany(Score sc, int s, int bar, int ch, float e, boolean rep, boolean last) {
+        int len = sc.len(), root = sc.degree(ch);
+        int lo = root > 62 ? -7 : 0; // acorde perto do do central
+        switch (sc.style) {
+            case Score.ARP:
+                if (s == 0) bass(root, 0.085f, e * 7);
+                if (s == 4 && !last) bass(sc.degree(ch + 4), 0.05f, e * 4);
+                if (last && s > 0) break;
+                note(Score.PIANO, sc.degree(ch + lo + ARPS[(bar + (rep ? 1 : 0)) % 3][s]), s % 2 == 0 ? 0.04f : 0.03f, e * 2, 0);
+                break;
+            case Score.WALTZ:
+                if (s == 0) bass(root, 0.09f, e * 5);
+                else if (s % 2 == 0 && !last) for (int i = 2; i <= 4; i += 2) note(Score.PIANO, sc.degree(ch + lo + i), 0.034f, e * 1.6f, 0);
+                break;
+            case Score.PLUCK:
+                if (s == 0 || s == 5) bass(s == 0 ? root : sc.degree(ch + 4), s == 0 ? 0.1f : 0.06f, e * 2.5f);
+                if (last) break;
+                if (s == 0 || s == 3 || s == 6) note(Score.MARIMBA, sc.degree(ch + lo + (s == 0 ? 0 : s == 3 ? 4 : 2)), 0.05f, e, 0);
+                if (s % 2 == 1) hat(0.014f);
+                if (rep && s == 4) drum(150, 0.05f);
+                break;
+            case Score.PAD:
+                if (s == 0) {
+                    bass(root, 0.07f, e * len);
+                    for (int i = 0; i <= 4; i += 2) voice(STR, midi(sc.degree(ch + lo + i)), 0.024f, 0.12f, 0, e * len + 0.25f, 0.35f, 0, true);
+                }
+                if (s % 2 == 0 && (rep || bar % 2 == 1) && !last) note(Score.BOX, sc.degree(ch + lo + new int[]{7, 4, 9, 4}[s / 2]), 0.03f, e * 2, 0);
+                break;
+            case Score.DRIVE:
+                voice(TRI, midi(low(root + (s == 3 || s == 7 ? 7 : 0))), s % 4 == 0 ? 0.11f : 0.075f, 5, 0, e * 1.1f, 0.004f, 0, true);
+                if (s == 0 || s == 4 || s == 7 && bar % 2 == 1) drum(95, 0.2f);
+                if (s == 2 || s == 6) voice(NOISE, 0, 0.075f, 20, 0, 0.13f, 0.001f, 0, true);
+                hat(0.02f);
+                if (s == 0) for (int i = 0; i <= 4; i += 4) voice(STR, midi(sc.degree(ch + lo + i)), 0.026f, 0.3f, 0, e * 7, 0.05f, 0, true);
+                break;
+            case Score.DROPS:
+                if (s == 0) {
+                    voice(STR, midi(low(root)), 0.045f, 0.1f, 0, e * len + 0.3f, 0.5f, 0, true);
+                    if (bar % 2 == 0) voice(STR, midi(low(root) + 12 + 7), 0.014f, 0.1f, 0, e * len * 2, 0.8f, 0, true);
+                }
+                if (s == 3 || s == 6 && bar % 2 == 1) note(Score.BOX, sc.degree(ch + lo + (s == 3 ? 4 : 9)), 0.026f, e * 2, 0);
+                break;
+            case Score.MARCH:
+                if (s == 0 || s == 4) bass(s == 0 ? root : sc.degree(ch + 4), 0.1f, e * 1.7f);
+                if (last) break;
+                if (s == 2 || s == 6) {
+                    for (int i = 0; i <= 4; i += 2) note(Score.PIANO, sc.degree(ch + lo + i), 0.026f, e, 0);
+                    hat(0.03f);
+                }
+                if (rep && s % 2 == 1) hat(0.014f);
+                break;
+            default: // PULSE
+                if (s == 0 || s == 3 || s == 6) bass(s == 6 ? sc.degree(ch + 4) : root, 0.09f, e * 1.8f);
+                hat(s % 2 == 0 ? 0.028f : 0.016f);
+                if (s == 0 || s == 5) drum(130, 0.09f);
+                if (s == 3 || s == 7) drum(210, 0.055f);
+                if (s % 2 == 1 && !last) for (int i = 2; i <= 4; i += 2) note(Score.MARIMBA, sc.degree(ch + lo + i), 0.026f, e, 0);
+        }
+    }
+
+    private static int low(int m) {
+        while (m > 47) m -= 12;
+        while (m < 34) m += 12;
+        return m;
+    }
+
+    /** Disco tocando em volta da caixa. */
     private void discPlay() {
         int d = disc;
         if (d != discNow) {
             discNow = d;
-            discStep = 0;
             discNext = clock + 0.3;
+            record.s = null;
             for (int i = 0; i < MAXV; i++) if (isDisc[i]) on[i] = false;
         }
-        if (d < 1 || d > DISCS.length || !inGame || clock < discNext) return;
-        Piece pc = DISCS[d - 1];
-        int len = d == 1 ? 6 : 8, bar = discStep / len, s = discStep % len;
-        discNext = clock + 60.0 / pc.bpm / 2;
-        discStep++;
-        if (bar >= pc.chords.length * pc.repeats) {
-            if (s == 0 && bar > pc.chords.length * pc.repeats) discStep = 0; // respiro de um compasso e recomeca
-            return;
-        }
-        int[] c = pc.chords[bar % pc.chords.length], tones = CHORD[c[1]];
-        int root = c[0];
+        if (d < 1 || d > Score.DISCS.length || !inGame || clock < discNext) return;
+        if (record.s == null) start(record, Score.DISCS[d - 1]);
         discVoice = true;
-        switch (d) {
-            case 1: // valsa
-                if (s == 0) piano(root - 12, 0.09f, 1.6f, 0);
-                else if (s % 2 == 0) for (int i = 1; i < 3; i++) piano(root + tones[i], 0.04f, 0.7f, 0);
-                break;
-            case 2: // chuva: gotas agudas espacadas
-                if (s == 0) voice(SINE, midi(root - 12), 0.06f, 0.5f, 0, 3.4f, 0.5f, 0, true);
-                if (s % 2 == 0) piano(root + 12 + tones[(s / 2 * 3 + bar) % 4], 0.045f, 2.2f, 0);
-                break;
-            case 3: // baile: baixo saltitante, chocalho e palmas
-                if (s % 4 == 0) voice(TRI, midi(root - 12), 0.12f, 5, 0, 0.35f, 0.005f, 0, true);
-                if (s == 3 || s == 6) voice(TRI, midi(root - 5), 0.1f, 6, 0, 0.25f, 0.005f, 0, true);
-                voice(NOISE, 0, s % 2 == 0 ? 0.05f : 0.03f, 40, 0, 0.06f, 0.001f, 0, true);
-                if (s == 2 || s == 6) voice(NOISE, 0, 0.12f, 26, 0, 0.12f, 0.001f, 0, true);
-                if (s % 2 == 1) for (int i = 0; i < 3; i++) voice(SQUARE, midi(root + tones[i]), 0.022f, 7, 0, 0.18f, 0.004f, 0, true);
-                break;
-            case 4: // brasa: ostinato grave com tambor
-                voice(TRI, midi(root - 12 + (s % 4 == 3 ? 7 : 0)), 0.09f, 4, 0, 0.4f, 0.005f, 0, true);
-                if (s == 0 || s == 3 || s == 6) voice(SINE, 90, 0.2f, 14, -4, 0.2f, 0.002f, 0, true);
-                break;
-            default: // vidro: sinos em cascata
-                if (s == 0) voice(SINE, midi(root - 12), 0.05f, 0.4f, 0, 3f, 0.4f, 0, true);
-                voice(SINE, midi(root + 12 + tones[new int[]{3, 2, 1, 0, 1, 2, 3, 1}[s]]), 0.05f, 2.6f, 0, 1.4f, 0.003f, 0, true);
-        }
-        if (s == 0 && bar % 4 == 0) {
-            discMel.setSeed(pc.seed * 37L + (bar / 4 % 4 == 2 ? 0 : bar / 4 % 4));
-            discNote = 72;
-        }
-        float pr = d == 2 || d == 5 ? (s % 4 == 0 ? 0.8f : 0.15f) : s % 2 == 0 ? 0.8f : d == 3 ? 0.5f : 0.2f;
-        if (bar >= 2 && discMel.nextFloat() < pr) {
-            int t = discNote + (discMel.nextInt(5) - 2) * 2;
-            if (t < 67) t = 69;
-            if (t > 86) t = 81;
-            discNote = s % 4 == 0 ? nearestChordTone(t, root, tones) : nearestScale(t, d == 4 ? 53 : pc.chords[0][0]);
-            if (d == 3 || d == 4) voice(TRI, midi(discNote), 0.09f, 3, 0, 0.5f, 0.01f, 0, true);
-            else piano(discNote, 0.085f, d == 1 ? 1f : 2.2f, 0);
-        }
+        double w = advance(record);
         discVoice = false;
+        if (w == 0) {
+            record.s = null;
+            w = 4;
+        }
+        discNext = clock + w;
     }
 
     private void sequencer() {
         discPlay();
         if (disc > 0 && discVol > 0.02f) { // a trilha do jogo espera o disco
-            piece = null;
+            tune.s = null;
             silenceUntil = clock + 6;
         }
         if (clock < nextStep) return;
-        if (!musicOn || !inGame) {
+        if (!musicOn || !inGame && !title) {
             nextStep = clock + 0.25;
-            piece = null;
+            tune.s = null;
             return;
         }
-        int pl = place;
+        int pl = title ? Score.MENU : place;
         if (pl != wanted) {
             wanted = pl;
             wantedSince = clock;
         }
-        if (pl != playing && clock - wantedSince > 5) {
+        boolean lively = pl >= Score.BOSS_FIGHT, was = playing >= Score.BOSS_FIGHT;
+        if (pl != playing && clock - wantedSince > (lively ? 0.3 : was ? 1 : 5)) {
             playing = pl;
-            piece = null;
+            tune.s = null;
             lastPiece = -1;
-            silenceUntil = clock + 1.5;
+            silenceUntil = clock + (lively ? 0 : 1.5);
+            // a musica antiga some em vez de cortar
+            for (int i = 0; i < MAXV; i++) if (on[i] && isMusic[i] && !isDisc[i]) dur[i] = Math.min(dur[i], t[i] + 0.5f);
         }
-        boolean night = this.night || playing == 1 || playing == 3; // toque mais espacado
-        if (piece == null) {
+        if (tune.s == null) {
             if (clock < silenceUntil) {
-                nextStep = clock + 0.25;
+                nextStep = clock + 0.1;
                 return;
             }
-            Piece[] pool = pool(playing, this.night);
+            Score[] pool = Score.pool(playing, this.night);
             int k = rnd.nextInt(pool.length);
             if (pool.length > 1 && k == lastPiece) k = (k + 1) % pool.length;
             lastPiece = k;
-            piece = pool[k];
-            pieceStep = 0;
+            start(tune, pool[k]);
         }
-        Piece pc = piece;
-        double eighth = 60.0 / pc.bpm / 2;
-        nextStep = clock + eighth;
-        int bar = pieceStep / 8, s = pieceStep % 8;
-        int total = pc.chords.length * pc.repeats;
-        if (bar >= total) {
-            // fim: acorde final longo e silencio antes da proxima musica (mais longo a noite)
-            int[] c = pc.chords[0];
-            for (int i = 0; i < 3; i++) piano(c[0] + CHORD[c[1]][i], 0.05f, 4f, i * 0.06f);
-            piano(c[0] - 12, 0.07f, 4f, 0);
-            piece = null;
-            silenceUntil = clock + (night ? 45 : 30) + rnd.nextFloat() * 40;
-            return;
+        double w = advance(tune);
+        if (w == 0) {
+            tune.s = null;
+            silenceUntil = clock + (playing >= Score.BOSS_FIGHT && playing != Score.MENU ? 1.2 : playing == Score.MENU ? 5 : (night || playing == 1 || playing == 3 ? 22 : 14) + rnd.nextFloat() * 18);
+            w = 0.25;
         }
-        int[] c = pc.chords[bar % pc.chords.length];
-        int root = c[0];
-        int[] tones = CHORD[c[1]];
-        // mao esquerda: baixo no tempo 1 e quinta no tempo 3
-        if (s == 0 && playing == 3) voice(TRI, midi(root - 12), 0.045f, 0.5f, 0, (float) (eighth * 8), 0.4f, 0, true);
-        if (s == 0 && playing == 1) voice(SINE, midi(root), 0.03f, 0.6f, 0, (float) (eighth * 7), 0.6f, 0, true);
-        if (s == 0) piano(root - 12, 0.075f, 2.6f, 0);
-        if (s == 4) piano(root - 12 + 7, 0.05f, 2f, 0);
-        // arpejo suave (mais esparso a noite)
-        int[] arp = {0, 1, 2, 3, 2, 1, 2, 1};
-        if (!night || s % 2 == 0) piano(root + tones[arp[s]], night ? 0.035f : 0.04f, 1.6f, 0);
-        // melodia: frases de 4 compassos; a 1a e a 3a frase repetem o mesmo desenho (semente fixa)
-        int phrase = (bar / 4) % 4;
-        if (bar % 4 == 0 && s == 0) {
-            mel.setSeed(pc.seed * 31L + (phrase == 2 ? 2 : (phrase == 3 ? 0 : phrase)));
-            melNote = 72;
-        }
-        float pr = s % 2 == 0 ? (s == 0 ? 0.75f : 0.5f) : 0.18f;
-        if (night) pr *= 0.7f;
-        if (mel.nextFloat() < pr) {
-            int step = mel.nextInt(5) - 2;
-            int target = melNote + step * 2;
-            if (target < 67) target = 67 + mel.nextInt(4);
-            if (target > 84) target = 81 - mel.nextInt(4);
-            // nos tempos fortes, puxa para uma nota do acorde
-            melNote = s % 4 == 0 ? nearestChordTone(target, root, tones) : nearestScale(target, pc.chords[0][0]);
-            piano(melNote - (night ? 12 : 0) + (playing == 2 ? 12 : 0), playing == 2 ? 0.045f : 0.06f, s == 0 ? 2.4f : 1.6f, 0);
-        }
-        pieceStep++;
+        nextStep = clock + w;
     }
 
-    private static int nearestChordTone(int m, int root, int[] tones) {
-        int best = m, bd = 99;
-        for (int o = -24; o <= 24; o += 12)
-            for (int t : tones) {
-                int c = root + t + o, d = Math.abs(c - m);
-                if (d < bd) { bd = d; best = c; }
-            }
-        return best;
+    /** Para testes: toca a musica k do lugar, do comeco. */
+    public synchronized void tuneTest(int pl, boolean night, int k) {
+        for (int i = 0; i < MAXV; i++) on[i] = false;
+        place = playing = wanted = pl;
+        title = pl == Score.MENU;
+        inGame = true;
+        start(tune, Score.pool(pl, night)[k]);
+        nextStep = clock;
     }
 
-    private static int nearestScale(int m, int key) {
-        for (int d = 0; d < 3; d++) {
-            for (int sg = -1; sg <= 1; sg += 2) {
-                int c = m + d * sg, rel = ((c - key) % 12 + 12) % 12;
-                for (int x : MAJ) if (x == rel) return c;
-            }
-        }
-        return m;
-    }
-
-    /** Nota de piano (timbre com harmonicos que somem mais rapido que a fundamental). */
-    private void piano(int midiNote, float a, float len, float delay) {
-        voice(PIANO, midi(midiNote), a, 1.1f, 0, len, 0.006f, delay, true);
-    }
+    public static int tunesTest(int pl, boolean night) { return Score.pool(pl, night).length; }
 
     /** Preenche n amostras de 16 bits. Chamado pela thread de audio. */
     public synchronized void render(short[] out, int n) {
@@ -640,7 +668,7 @@ public final class Audio {
             }
             clock += dt;
             float gm = musicVol, gs = sfxVol, gd = sfxVol * discVol;
-            float mix = 0;
+            float mix = 0, wet = 0;
             for (int i = 0; i < MAXV; i++) {
                 if (!on[i]) continue;
                 if (delay[i] > 0) {
@@ -668,19 +696,51 @@ public final class Audio {
                         v *= 0.75f;
                         break;
                     }
+                    case FLUTE: {
+                        // sopro: fundamental, um pouco da oitava e vibrato que entra depois
+                        float ph = phase[i], vib = ti > 0.25f ? 0.012f * SIN[(int) (ti * 5.2f * 1024) & 1023] : 0;
+                        v = SIN[(int) ((ph + vib) * 1024) & 1023] + 0.2f * SIN[(int) (ph * 2048) & 1023] + 0.07f * SIN[(int) (ph * 3072) & 1023];
+                        break;
+                    }
+                    case BOX: {
+                        float ph = phase[i];
+                        v = SIN[(int) (ph * 1024) & 1023] + (float) Math.exp(-ti * 9) * 0.5f * SIN[(int) (ph * 4096) & 1023];
+                        break;
+                    }
+                    case STR: {
+                        float ph = phase[i], vib = 0.006f * SIN[(int) ((ti + i * 0.13f) * 4.6f * 1024) & 1023];
+                        v = SIN[(int) ((ph + vib) * 1024) & 1023] + 0.42f * SIN[(int) ((ph + vib) * 2048) & 1023] + 0.24f * SIN[(int) ((ph + vib) * 3072) & 1023]
+                                + 0.12f * SIN[(int) (ph * 4096) & 1023];
+                        v *= 0.8f;
+                        break;
+                    }
+                    case MAR: {
+                        float ph = phase[i];
+                        v = SIN[(int) (ph * 1024) & 1023] + (float) Math.exp(-ti * 22) * 0.6f * SIN[(int) (ph * 4096) & 1023];
+                        break;
+                    }
                     default: {
                         float w = rnd.nextFloat() * 2 - 1;
                         lp[i] += (w - lp[i]) * 0.3f;
                         v = lp[i] * 1.6f;
                     }
                 }
-                mix += v * env * amp[i] * (isDisc[i] ? gd : isMusic[i] ? gm : gs);
+                float q = v * env * amp[i];
+                if (isMusic[i]) wet += q * (isDisc[i] ? gd : gm);
+                else mix += q * gs;
                 if (slide[i] != 0) freq[i] *= (float) Math.exp(slide[i] * dt);
                 phase[i] += freq[i] * dt;
                 if (phase[i] >= 1) phase[i] -= (int) phase[i];
                 t[i] = ti + dt;
                 if (t[i] >= dur[i]) on[i] = false;
             }
+            // salao leve so na musica: dois atrasos realimentados
+            float r1 = hall1[h1], r2 = hall2[h2];
+            hall1[h1] = wet + r1 * 0.52f;
+            hall2[h2] = wet + r2 * 0.48f;
+            if (++h1 >= hall1.length) h1 = 0;
+            if (++h2 >= hall2.length) h2 = 0;
+            mix += wet + (musicOn && gm > 0 || gd > 0 ? (r1 + r2) * 0.13f : 0); // mudo corta o eco tambem
             // limitador suave
             muffK += ((muffled ? 1f : 0f) - muffK) * 0.0004f;
             muffLp += (mix - muffLp) * 0.09f;

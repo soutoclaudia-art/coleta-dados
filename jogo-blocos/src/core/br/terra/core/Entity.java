@@ -40,6 +40,8 @@ public class Entity {
     public boolean gliding;
     /** 4.1: recarga do cajado e da trompa; tempo sem dano de queda depois do cajado. */
     public float staffCd, hornCd, windT, amuletCd;
+    /** 4.4: recarga do cajado de brasa e efeito da pena do ceu. */
+    public float rodCd, featherT;
     /** 3.6: onde o jogador morreu (marca no minimapa). */
     public boolean deathMark;
     public double deathX, deathZ;

@@ -130,6 +130,11 @@ public final class Tex {
     /** 4.3 */
     public static final int TWIN_BRICK = 679, TWIN_LAMP = 680, TWIN_GATE = 681, TWIN_SEAL = 682, TWIN_TILE = 683, TWIN_MARK = 684, TWIN_CORE = 685,
             AWNING = 686, I_STALL = 687, I_TWIN = 688, SKY_DEEP = 689, SKY_WARM = 690;
+    /** 4.4 */
+    public static final int TRAMP = 691, PIANO_KEYS = 692, PIANO_WOOD = 693, DRUM_SIDE = 694, POT_IRON = 695, POT_SOUP = 696, TILL_FRONT = 697,
+            FOSSIL_T = 698, CRYST_V = 699, CRYST_B = 700, VOLC_CORE_T = 701, CLOUD_T = 702, RUIN_T = 703, RUIN_LAMP_T = 704, SKYL_BODY = 705,
+            SKYL_FACE = 706, SUB_HULL = 707, SUB_PORT = 708, MAGMA_SKIN = 709, MAGMA_FACE = 710, MAGMA_COOL = 711, FLUTE = 712,
+            I_B44 = 713, I_ITEMS44 = 724; // ate 748
     public static final int AQUA_GLASS = 678, PAL0 = 637, CANVAS_BLANK = 653, PLAQUE = 654, BUNTING = 655, FAIRY = 656, FLAME = 657, CAKE_SIDE = 658,
             CAKE_TOP = 659, GIFT_SIDE = 660, PINE = 661, SNOW_FACE = 662, WICKER = 663, WHEEL = 664, I_B42 = 665, I_ITEMS42 = 676;
     /** Cores do pintor (0xRRGGBB). */
@@ -1575,6 +1580,7 @@ public final class Tex {
         generate41();
         generate42();
         generate43();
+        generate44();
     }
 
     private void fill(int t, int c) { rect(t, 0, 0, 15, 15, c, 0.02f); }
@@ -1736,6 +1742,167 @@ public final class Tex {
         disc(t, 4.5f, 7.5f, 2.6f, 2.6f, a, 0.03f);
         disc(t, 10.5f, 7.5f, 2.6f, 2.6f, b, 0.03f);
         rect(t, 7, 7, 8, 8, rgb(255, 250, 230), 0);
+    }
+
+    /** Cristal facetado: diagonais claras e escuras. */
+    private void crystal(int t, int c) {
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            int k = (x + y * 2) % 11, q = (x * 2 - y + 32) % 13;
+            set(t, x, y, shade(c, k < 2 ? 1.35f : q < 2 ? 0.72f : q < 6 ? 1.08f : 0.94f));
+        }
+        for (int i = 0; i < 16; i++) { set(t, i, 15, shade(c, 0.66f)); set(t, 15, i, shade(c, 0.7f)); set(t, i, 0, shade(c, 1.3f)); }
+    }
+
+    /** Tigela (ou prato) com comida: base dos icones da cozinha. */
+    private void bowl(int t, int food, int dots, boolean deep) {
+        clear(t);
+        if (deep) {
+            disc(t, 7.5f, 9.5f, 6.4f, 4.6f, rgb(150, 96, 52), 0.04f);
+            rect(t, 0, 0, 15, 7, 0, 0);
+            disc(t, 7.5f, 7.5f, 6.2f, 2.3f, food, 0.05f);
+        } else {
+            disc(t, 7.5f, 11, 7, 2.8f, rgb(236, 236, 244), 0.02f);
+            disc(t, 7.5f, 8.5f, 4.8f, 3.6f, food, 0.05f);
+        }
+        set(t, 5, 7, dots); set(t, 9, 7, dots); set(t, 7, 8, dots); set(t, 10, 8, dots); set(t, 6, deep ? 6 : 6, dots);
+    }
+
+    private void generate44() {
+        int ink = rgb(44, 30, 30), wood = rgb(140, 98, 56), white = rgb(250, 248, 240), red = rgb(214, 62, 62), yellow = rgb(250, 208, 70),
+                blue = rgb(66, 128, 226), green = rgb(92, 176, 84), bone = rgb(240, 232, 208), lava = rgb(255, 140, 40);
+        noise(TRAMP, rgb(40, 50, 84), 0.06f);
+        for (int i = 0; i < 16; i += 3) for (int k = 0; k < 16; k++) { set(TRAMP, i, k, rgb(62, 76, 124)); set(TRAMP, k, i, rgb(62, 76, 124)); }
+        disc(TRAMP, 7.5f, 7.5f, 3, 3, yellow, 0.02f); disc(TRAMP, 7.5f, 7.5f, 1.6f, 1.6f, rgb(40, 50, 84), 0.02f);
+        rect(PIANO_KEYS, 0, 0, 15, 15, white, 0.01f);
+        for (int i = 0; i < 16; i += 2) for (int y = 0; y < 16; y++) if (i > 0) set(PIANO_KEYS, i, y, rgb(188, 186, 180));
+        for (int i : new int[]{2, 4, 8, 10, 12}) rect(PIANO_KEYS, i, 0, i, 9, ink, 0);
+        noise(PIANO_WOOD, rgb(74, 42, 34), 0.05f);
+        for (int y = 3; y < 16; y += 5) for (int x = 0; x < 16; x++) set(PIANO_WOOD, x, y, rgb(56, 30, 26));
+        noise(DRUM_SIDE, red, 0.04f);
+        rect(DRUM_SIDE, 0, 0, 15, 2, rgb(216, 220, 228), 0.02f); rect(DRUM_SIDE, 0, 13, 15, 15, rgb(216, 220, 228), 0.02f);
+        for (int x = 2; x < 16; x += 4) rect(DRUM_SIDE, x, 2, x, 13, yellow, 0);
+        noise(POT_IRON, rgb(64, 68, 78), 0.07f);
+        rect(POT_IRON, 0, 2, 15, 3, rgb(96, 102, 116), 0.03f);
+        noise(POT_SOUP, rgb(224, 128, 58), 0.07f);
+        disc(POT_SOUP, 4, 5, 1.5f, 1.5f, green, 0); disc(POT_SOUP, 10, 4, 1.5f, 1.3f, yellow, 0); disc(POT_SOUP, 7, 11, 1.7f, 1.4f, red, 0); disc(POT_SOUP, 12, 11, 1, 1, white, 0);
+        copy(PLANKS, TILL_FRONT);
+        for (int x = 0; x < 16; x++) rect(TILL_FRONT, x, 0, x, 4, (x / 2) % 2 == 0 ? green : white, 0.02f);
+        disc(TILL_FRONT, 7.5f, 10, 3, 3.4f, rgb(70, 206, 120), 0.04f); line(TILL_FRONT, 6, 8, 6, 12, 0, rgb(190, 255, 210));
+        copy(STONE, FOSSIL_T);
+        line(FOSSIL_T, 2, 11, 12, 5, 0.6f, bone);
+        for (int i = 0; i < 4; i++) { line(FOSSIL_T, 4 + i * 2, 9 - i, 3 + i * 2, 6 - i, 0, bone); line(FOSSIL_T, 5 + i * 2, 10 - i, 6 + i * 2, 13 - i, 0, bone); }
+        disc(FOSSIL_T, 12.5f, 4, 1.8f, 1.8f, bone, 0); set(FOSSIL_T, 13, 4, ink);
+        crystal(CRYST_V, rgb(170, 96, 232)); crystal(CRYST_B, rgb(100, 206, 250));
+        noise(VOLC_CORE_T, rgb(54, 40, 44), 0.07f);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            float d = (x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f);
+            if (d < 22) set(VOLC_CORE_T, x, y, d < 6 ? rgb(255, 244, 180) : d < 13 ? rgb(255, 190, 60) : lava);
+            else if (x == y || x == 15 - y) set(VOLC_CORE_T, x, y, lava);
+        }
+        noise(CLOUD_T, rgb(246, 250, 255), 0.015f);
+        disc(CLOUD_T, 4, 12, 4, 2.4f, rgb(226, 236, 250), 0.01f); disc(CLOUD_T, 12, 6, 4, 2.2f, rgb(232, 240, 252), 0.01f);
+        noise(RUIN_T, rgb(92, 152, 148), 0.06f);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) if (y % 5 == 4 || (x + (y / 5) * 4) % 8 == 7) set(RUIN_T, x, y, rgb(58, 108, 110));
+        disc(RUIN_T, 4, 7, 1.4f, 1.2f, rgb(120, 196, 160), 0.03f); disc(RUIN_T, 11, 12, 1.6f, 1, rgb(120, 196, 160), 0.03f);
+        noise(RUIN_LAMP_T, rgb(206, 250, 240), 0.03f);
+        for (int i = 0; i < 16; i++) for (int e = 0; e < 16; e += 5) { set(RUIN_LAMP_T, i, e, rgb(110, 196, 190)); set(RUIN_LAMP_T, e, i, rgb(110, 196, 190)); }
+        noise(SKYL_BODY, rgb(236, 244, 255), 0.02f);
+        for (int y = 9; y < 16; y++) for (int x = 0; x < 16; x++) if ((x / 2 + y / 2) % 3 == 0) set(SKYL_BODY, x, y, rgb(206, 224, 250));
+        copy(SKYL_BODY, SKYL_FACE);
+        rect(SKYL_FACE, 3, 6, 4, 9, rgb(50, 62, 110), 0); rect(SKYL_FACE, 11, 6, 12, 9, rgb(50, 62, 110), 0);
+        set(SKYL_FACE, 3, 6, white); set(SKYL_FACE, 11, 6, white);
+        rect(SKYL_FACE, 1, 10, 3, 11, rgb(255, 184, 204), 0); rect(SKYL_FACE, 12, 10, 14, 11, rgb(255, 184, 204), 0);
+        rect(SKYL_FACE, 7, 10, 8, 10, rgb(50, 62, 110), 0);
+        noise(SUB_HULL, rgb(246, 186, 50), 0.04f);
+        rect(SUB_HULL, 0, 7, 15, 8, rgb(214, 146, 34), 0.03f);
+        for (int x = 1; x < 16; x += 4) { set(SUB_HULL, x, 2, rgb(190, 124, 30)); set(SUB_HULL, x, 13, rgb(190, 124, 30)); }
+        copy(SUB_HULL, SUB_PORT);
+        disc(SUB_PORT, 7.5f, 7.5f, 5.4f, 5.4f, rgb(176, 184, 196), 0.03f); disc(SUB_PORT, 7.5f, 7.5f, 4, 4, rgb(120, 210, 246), 0.03f); line(SUB_PORT, 5, 8, 8, 5, 0, white);
+        noise(MAGMA_SKIN, rgb(58, 42, 46), 0.09f); noise(MAGMA_COOL, rgb(112, 126, 148), 0.07f);
+        for (int t : new int[]{MAGMA_SKIN, MAGMA_COOL}) {
+            int c = t == MAGMA_SKIN ? lava : rgb(170, 226, 250);
+            line(t, 0, 4, 6, 7, 0, c); line(t, 6, 7, 9, 2, 0, c); line(t, 6, 7, 8, 15, 0, c); line(t, 8, 11, 15, 9, 0, c); line(t, 9, 2, 15, 3, 0, c);
+        }
+        copy(MAGMA_SKIN, MAGMA_FACE);
+        rect(MAGMA_FACE, 2, 5, 5, 7, rgb(255, 236, 130), 0); rect(MAGMA_FACE, 10, 5, 13, 7, rgb(255, 236, 130), 0);
+        line(MAGMA_FACE, 1, 3, 6, 5, 0, ink); line(MAGMA_FACE, 14, 3, 9, 5, 0, ink);
+        rect(MAGMA_FACE, 3, 10, 12, 13, lava, 0.1f); for (int x = 4; x < 13; x += 3) rect(MAGMA_FACE, x, 10, x, 11, rgb(58, 42, 46), 0);
+        // ---- icones dos blocos
+        int t = I_B44;
+        clear(t);
+        disc(t, 7.5f, 6.5f, 7, 3, blue, 0.03f); disc(t, 7.5f, 6.5f, 5, 2, rgb(40, 50, 84), 0.03f); rect(t, 2, 9, 3, 13, ink, 0); rect(t, 12, 9, 13, 13, ink, 0); t++;
+        clear(t);
+        for (int i = 0; i < 12; i++) rect(t, 2 + i, 2 + i, 4 + i > 15 ? 15 : 4 + i, 3 + i, i % 4 < 2 ? yellow : rgb(255, 224, 120), 0);
+        rect(t, 2, 2, 2, 14, red, 0); for (int y = 5; y < 15; y += 3) rect(t, 2, y, 2 + y / 3, y, red, 0); outline(t, ink); t++;
+        clear(t);
+        rect(t, 2, 3, 3, 14, wood, 0.05f); rect(t, 12, 7, 13, 14, wood, 0.05f); line(t, 3, 3, 12, 7, 0, ink); rect(t, 7, 6, 8, 9, red, 0); t++;
+        clear(t);
+        disc(t, 7.5f, 6.5f, 6.4f, 6.4f, red, 0.02f); disc(t, 7.5f, 6.5f, 5, 5, 0, 0);
+        line(t, 7.5f, 1, 7.5f, 12, 0, yellow); line(t, 2, 6.5f, 13, 6.5f, 0, yellow); line(t, 3, 2, 12, 11, 0, yellow); line(t, 12, 2, 3, 11, 0, yellow);
+        line(t, 7, 7, 4, 15, 0, wood); line(t, 8, 7, 11, 15, 0, wood); t++;
+        clear(t);
+        rect(t, 1, 3, 14, 14, rgb(74, 42, 34), 0.04f); rect(t, 2, 8, 13, 11, white, 0); for (int x = 4; x < 13; x += 2) rect(t, x, 8, x, 9, ink, 0); outline(t, ink); t++;
+        clear(t);
+        rect(t, 3, 6, 12, 14, red, 0.03f); disc(t, 7.5f, 6, 5, 1.8f, white, 0); rect(t, 3, 13, 12, 14, rgb(216, 220, 228), 0); line(t, 1, 1, 6, 5, 0, wood); line(t, 14, 1, 9, 5, 0, wood); outline(t, ink); t++;
+        clear(t);
+        disc(t, 7.5f, 9.5f, 6, 5, rgb(64, 68, 78), 0.05f); rect(t, 1, 0, 14, 5, 0, 0); disc(t, 7.5f, 6, 6, 1.8f, rgb(224, 128, 58), 0.04f); set(t, 5, 6, green); set(t, 9, 6, yellow); rect(t, 10, 1, 10, 5, wood, 0); outline(t, ink); t++;
+        copy(TILL_FRONT, t); t++;
+        clear(t);
+        rect(t, 2, 11, 13, 14, rgb(130, 130, 138), 0.06f); line(t, 3, 9, 12, 5, 0.5f, bone); disc(t, 12, 4, 2, 2, bone, 0); for (int x = 5; x < 11; x += 2) line(t, x, 8 - (x - 5) / 2, x, 10, 0, bone); set(t, 12, 4, ink); outline(t, ink); t++;
+        for (int k = 0; k < 2; k++, t++) {
+            clear(t);
+            rect(t, 4, 12, 11, 14, k == 0 ? rgb(54, 46, 54) : wood, 0.04f); rect(t, 7, 9, 8, 11, yellow, 0); disc(t, 7.5f, 5.5f, 4, 4, yellow, 0.04f); rect(t, 1, 4, 3, 6, yellow, 0); rect(t, 12, 4, 14, 6, yellow, 0);
+            disc(t, 7.5f, 5, 1.8f, 1.8f, k == 0 ? lava : red, 0); outline(t, ink);
+        }
+        // ---- icones dos itens
+        t = I_ITEMS44;
+        clear(t);
+        disc(t, 7.5f, 9, 6.8f, 4, rgb(246, 186, 50), 0.03f); rect(t, 6, 3, 9, 5, rgb(246, 186, 50), 0); rect(t, 7, 1, 7, 3, ink, 0);
+        for (int x = 4; x < 12; x += 3) disc(t, x, 9, 1.1f, 1.1f, rgb(120, 210, 246), 0); rect(t, 14, 6, 14, 11, red, 0); outline(t, ink);
+        t++;
+        for (int k = 0; k < 3; k++) for (int p = 0; p < 3; p++, t++) {
+            clear(t);
+            if (p == 0) {
+                if (k == 0) { disc(t, 9, 5, 4, 2.6f, bone, 0.04f); line(t, 6, 6, 2, 13, 1, bone); }
+                else if (k == 1) { disc(t, 8, 8, 5, 4, bone, 0.04f); line(t, 5, 5, 2, 1, 0.4f, bone); line(t, 11, 5, 13, 1, 0.4f, bone); line(t, 3, 10, 0, 9, 0.4f, bone); }
+                else { disc(t, 5, 7, 3, 2.6f, bone, 0.04f); line(t, 7, 7, 15, 9, 0.5f, bone); line(t, 4, 5, 1, 1, 0.5f, bone); }
+                disc(t, k == 0 ? 10 : k == 1 ? 7 : 5, k == 0 ? 5 : 7, 1, 1, ink, 0);
+            } else if (p == 1) {
+                line(t, 1, 3 + k, 14, 4 + k, 0.7f, bone);
+                for (int x = 3; x < 14; x += k == 2 ? 2 : 3) line(t, x, 5 + k, x - 1, 12 + k / 2, 0, bone);
+                if (k == 2) { line(t, 7, 5, 1, 14, 0, bone); line(t, 8, 5, 15, 14, 0, bone); }
+            } else {
+                line(t, 1, 3, 9, 8 + k, 1, bone); line(t, 9, 8 + k, 14, 13, 0.3f, bone);
+                if (k == 1) { line(t, 4, 5, 5, 2, 0, bone); line(t, 8, 7, 9, 4, 0, bone); }
+                if (k == 2) disc(t, 13, 12, 2, 2, bone, 0);
+            }
+            outline(t, rgb(92, 76, 60));
+        }
+        int[] food = {rgb(240, 110, 120), rgb(236, 150, 60), rgb(150, 100, 64), rgb(246, 176, 70), rgb(214, 160, 90), rgb(246, 206, 96), rgb(232, 180, 100),
+                rgb(206, 140, 76), rgb(252, 216, 90), rgb(206, 146, 86), rgb(250, 170, 190), rgb(226, 168, 70), rgb(128, 150, 92)};
+        int[] dot = {yellow, green, rgb(240, 220, 190), red, green, red, rgb(150, 80, 40), rgb(120, 190, 90), red, rgb(190, 40, 70), white, rgb(140, 80, 30), rgb(186, 110, 190)};
+        for (int k = 0; k < 13; k++, t++) {
+            if (k == 4) {
+                clear(t);
+                disc(t, 7.5f, 5.5f, 6, 3.4f, food[k], 0.04f); rect(t, 2, 7, 13, 8, green, 0.05f); rect(t, 2, 9, 13, 10, rgb(120, 66, 40), 0.05f); rect(t, 2, 11, 13, 13, food[k], 0.04f);
+                set(t, 5, 4, white); set(t, 8, 3, white); set(t, 10, 5, white);
+            } else if (k == 5) {
+                clear(t);
+                for (int y = 2; y < 15; y++) rect(t, 2 + (y - 2) / 2, y, 13 - (y - 2) / 2, y, y < 4 ? rgb(206, 140, 76) : food[k], 0.03f);
+                disc(t, 6, 6, 1.3f, 1.3f, red, 0); disc(t, 9.5f, 7, 1.3f, 1.3f, red, 0); disc(t, 7.5f, 10, 1.2f, 1.2f, red, 0);
+            } else if (k == 10) {
+                clear(t);
+                rect(t, 4, 4, 11, 14, food[k], 0.03f); rect(t, 4, 3, 11, 4, white, 0); line(t, 9, 0, 8, 4, 0, red);
+            } else bowl(t, food[k], dot[k], k == 0 || k == 1 || k == 2 || k == 3 || k == 12);
+            outline(t, ink);
+        }
+        clear(t);
+        line(t, 2, 14, 10, 6, 0.6f, rgb(70, 50, 54)); disc(t, 11.5f, 4.5f, 3, 3, lava, 0.05f); disc(t, 11.5f, 4.5f, 1.4f, 1.4f, rgb(255, 240, 160), 0); outline(t, ink); t++;
+        clear(t);
+        line(t, 2, 14, 13, 2, 0, rgb(170, 190, 226));
+        for (int i = 0; i < 9; i++) { line(t, 5 + i, 11 - i, 4 + i - 2, 8 - i < 0 ? 0 : 8 - i, 0, rgb(226, 240, 255)); line(t, 5 + i, 11 - i, 8 + i > 15 ? 15 : 8 + i, 11 - i, 0, rgb(200, 224, 255)); }
+        outline(t, rgb(110, 136, 190));
+        copy(NOTE, FLUTE);
     }
 
     private void generate43() {
