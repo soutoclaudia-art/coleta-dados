@@ -71,7 +71,9 @@ public final class Game {
     public int selected;
     public double time = 60; // comeca de manha
     /** Clima: tempo ate a proxima troca, chovendo agora e intensidade visual (0..1). */
-    public float weatherTime = 700, rainLevel;
+    public float weatherTime = 1500, rainLevel;
+    /** 4.6: 0 pouca chuva (padrao), 1 mais chuva, 2 nunca. */
+    public static int rainOpt;
     public boolean raining;
     public int food = 20;
     public boolean dead;
@@ -385,6 +387,7 @@ public final class Game {
     public void removePlayer() {
         if (players < 2) return;
         mini.stop();
+        trials.stop();
         bind(1);
         closeUi();
         bind(0);
@@ -689,6 +692,7 @@ public final class Game {
         musicTick(dt);
         bind(0);
         mini.tick(dt, null);
+        trials.tick(dt);
         for (int i = 0; i < players; i++) {
             bind(i);
             if (story != null) story.tick(i == 0 ? dt : 0.5f);
@@ -713,7 +717,7 @@ public final class Game {
         }
 
         saveTimer += dt;
-        if (saveTimer > 120) {
+        if (saveTimer > 120 && trials.kind != Trials.RINGS) { // no ar a corrida nao e guardada
             saveTimer = 0;
             save();
         }
@@ -1112,7 +1116,7 @@ public final class Game {
         }
         // o outro jogador tambem pode ser acertado
         targetPlayer = false;
-        if (pvp && !mini.on() && players == 2 && !creative && !parkour) {
+        if (pvp && !mini.on() && !trials.on() && players == 2 && !creative && !parkour) {
             int o = 1 - cur;
             Entity oe = ps[o].e;
             // um dentro do outro (sairam juntos do balao): nao atrapalha a mira
@@ -1890,6 +1894,7 @@ public final class Game {
     public final Skills skills = new Skills(this);
     public final Park park = new Park(this);
     public final Fair fair = new Fair(this);
+    public final Trials trials = new Trials(this);
     public final Kitchen kitchen = new Kitchen(this);
     public final Shop shop = new Shop(this);
     public final Jam jam = new Jam(this);
@@ -2267,7 +2272,7 @@ public final class Game {
             Mob m = mobs.get(i);
             if (m.bigBoss() || m.type == Mob.BOSS && Math.hypot(m.x - p.x, m.z - p.z) < 30) return Score.BOSS_FIGHT;
         }
-        if (mini.on()) return Score.MINIGAME;
+        if (mini.on() || trials.on()) return Score.MINIGAME;
         if (inAbyss()) return 3;
         if (parkour) return 0;
         int x = (int) Math.floor(p.x), z = (int) Math.floor(p.z);
@@ -3612,6 +3617,12 @@ public final class Game {
 
     public void boardTest(Mob v) { board(v); }
 
+    /** Entra sem mensagem (corrida de balao). */
+    void boardQuiet(Mob v) {
+        v.rider = cur;
+        syncSeat(v);
+    }
+
     private void syncSeat(Mob v) {
         boolean guest = v.rider != cur;
         double side = v.type == Mob.BALLOON ? 0.35 : 0, back = v.type == Mob.CAR ? 0.45 : v.type == Mob.SUBMARINE ? 0.4 : 0;
@@ -3640,18 +3651,23 @@ public final class Game {
         }
         if (v.rider != cur) {
             // passageiro: so desce com o veiculo no chao (para nao cair do balao sem querer)
-            if (c.down && ground) dismount(v);
-            else syncSeat(v);
+            if (ground && (c.down || c.flyAlongLook && c.secondaryPresses > 0)) {
+                c.secondaryPresses = 0;
+                dismount(v);
+            } else syncSeat(v);
             return true;
         }
-        if (c.down && ground && (v.type == Mob.CAR || v.vy > -0.6)) {
+        // no controle remoto nao ha botao de agachar: usar sai do balao e do carrinho
+        if (!v.mini && ground && (c.down || c.flyAlongLook && c.secondaryPresses > 0) && (v.type == Mob.CAR || v.vy > -0.6)) {
+            c.secondaryPresses = 0;
             dismount(v);
             return true;
         }
-        double sp = v.type == Mob.CAR ? (v.inWater ? 2 : 9.5) : 6.5;
+        boolean stay = v.mini && trials.locked();
+        double sp = stay ? 0 : v.type == Mob.CAR ? (v.inWater ? 2 : 9.5) : v.mini ? 11 : 6.5;
         double fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), side = v.type == Mob.CAR ? 0.3 : 0.7;
         double tx = (fx * c.moveF + Math.cos(p.yaw) * c.moveS * side) * sp, tz = (fz * c.moveF - Math.sin(p.yaw) * c.moveS * side) * sp;
-        double k = Math.min(1, dt * (v.type == Mob.CAR ? 3 : 1.4));
+        double k = Math.min(1, dt * (v.type == Mob.CAR ? 3 : v.mini ? 2.4 : 1.4));
         v.vx += (tx - v.vx) * k;
         v.vz += (tz - v.vz) * k;
         v.walking = Math.abs(c.moveF) + Math.abs(c.moveS) > 0.1f;
@@ -3659,8 +3675,10 @@ public final class Game {
         if (v.type == Mob.CAR) {
             if (jump && v.onGround) v.vy = 7;
         } else {
-            double want = jump ? v.y > Chunk.H + 30 ? 0 : 4 : c.down ? -4 : v.onGround ? 0 : -0.35;
-            v.vy += (want - v.vy) * Math.min(1, dt * 2.5);
+            // 4.6: sem apertar nada, o balao fica parado na altura
+            double up = v.mini ? 6.5 : 4, want = stay ? 0 : jump ? v.y > Chunk.H + 30 ? 0 : up : c.down ? -up : 0;
+            if (c.flyAlongLook && !jump && !stay && c.moveF > 0.3 && pitch < -0.5) want = Math.sin(pitch) * up;
+            v.vy += (want - v.vy) * Math.min(1, dt * (v.mini ? 4 : 2.5));
             v.fuse = jump ? 1 : 0;
         }
         syncSeat(v);
@@ -4792,6 +4810,7 @@ public final class Game {
         if (Items.isSpear(held) && headInWater()) dmg *= 1.5f;
         if (tt == Blocks.TOOL_SWORD) knock += inv.ench(selected, 1) * 0.5f;
         if (m.type == Mob.BOSS) knock = 0.15f;
+        if (m.mini && m.vehicle()) return;
         if (m.vehicle()) {
             m.health -= 2;
             m.hurtTime = 0.2f;
@@ -5030,6 +5049,8 @@ public final class Game {
             m.loveTime = 25;
         }
         skills.gain(Skills.CARER, 3);
+        String up = befriend(m, 2);
+        if (up != null) say(up);
         if (!creative) inv.takeOne(selected);
         hearts(m);
         sfx(voice(m.type));
@@ -5133,6 +5154,15 @@ public final class Game {
     }
 
     // ---------------------------------------------------------------- clima
+    /** 4.6: segundos que faltam do arco-iris. */
+    public float rainbowT;
+    private boolean hadStars;
+
+    /** A cada 5 dias, a noite tem muitas estrelas cadentes. */
+    public boolean starNight() { return day() % 5 == 3 && daylight() < 0.35f && !raining; }
+
+    public void weatherTest(float dt) { weatherTick(dt); }
+
     private void weatherTick(float dt) {
         if (flash > 0) flash = Math.max(0, flash - dt * 3f);
         if (boltT > 0) boltT -= dt;
@@ -5141,11 +5171,24 @@ public final class Game {
             rainLevel = 0;
             return;
         }
+        if (rainOpt == 2) {
+            raining = storm = false;
+            weatherTime = Math.max(weatherTime, 60);
+        }
+        if (rainbowT > 0) rainbowT -= dt;
+        boolean sn = starNight();
+        if (sn && !hadStars && !inAbyss()) sayAll("Noite de chuva de estrelas! Olhe para o céu");
+        hadStars = sn;
         weatherTime -= dt;
         if (weatherTime <= 0) {
             raining = !raining;
-            weatherTime = raining ? 120 + rnd.nextFloat() * 180 : 500 + rnd.nextFloat() * 900;
-            storm = raining && rnd.nextFloat() < 0.4f;
+            if (!raining && !isNight()) {
+                rainbowT = 110;
+                sayAll("A chuva passou. Olhe o arco-íris!");
+            }
+            weatherTime = rainOpt == 1 ? raining ? 120 + rnd.nextFloat() * 180 : 500 + rnd.nextFloat() * 900
+                    : raining ? 60 + rnd.nextFloat() * 70 : 1500 + rnd.nextFloat() * 1800;
+            storm = raining && rnd.nextFloat() < (rainOpt == 1 ? 0.4f : 0.2f);
             thunderIn = 4 + rnd.nextFloat() * 8;
         }
         float want = raining ? 1 : 0;
@@ -5667,12 +5710,28 @@ public final class Game {
         m.happy = Math.max(0, m.happy - dt * 0.12f);
         if (dist > 12 || m.happy < 40 || m.baby) return;
         m.giftT += dt * m.happy / 100;
-        if (m.giftT < 150) return;
+        if (m.giftT < 150 - 25 * m.friend()) return;
         m.giftT = 0;
+        m.love += 2;
         int[] gift = {Items.APPLE, Items.APPLE, Items.FEATHER, Items.CARROT, Items.BONE, Items.HONEY, Items.GOLD_NUGGET, Items.EMERALD};
-        spawnDrop(gift[rnd.nextInt(gift.length)], 1, 0, m.x, m.y + 0.8, m.z);
+        // os amigos de verdade trazem coisas melhores
+        spawnDrop(gift[Math.max(rnd.nextInt(gift.length), m.friend() == 3 ? rnd.nextInt(gift.length) : 0)], 1, 0, m.x, m.y + 0.8, m.z);
         hearts(m);
         say((m.name.length() > 0 ? m.name : "O bichinho") + " trouxe um presente para você!");
+    }
+
+    public static final String[] FRIEND = {"", "amigo", "grande amigo", "amigo inseparável"};
+
+    /** Mais amizade; devolve o aviso se subiu de nivel. */
+    public String befriend(Mob m, int n) {
+        int was = m.friend();
+        m.love += n;
+        if (m.friend() == was) return null;
+        hearts(m);
+        sfx(Audio.LEVEL_UP);
+        int k = m.friend();
+        return (m.name.length() > 0 ? m.name : Album.mobName(m)) + " virou seu " + FRIEND[k] + "! "
+                + (k == 3 ? "Presentes melhores" : m.type == Mob.DOG ? "Ele luta melhor" : m.mount() ? "Ele corre mais" : "Traz presentes mais rápido");
     }
 
     /** 0 carinho, 1 banho, 2 roupinha, 3 coleira, 4 sentar, 5 girar, 6 dar a pata. */
@@ -5682,6 +5741,7 @@ public final class Game {
         String who = m.name.length() > 0 ? m.name : "Ele";
         int v = voice(m.type);
         if (act == 0 || act == 1) {
+            String up = m.happy < 90 ? befriend(m, act == 0 ? 1 : 2) : null;
             m.happy = Math.min(100, m.happy + (act == 0 ? 25 : 40));
             if (act == 0) {
                 m.petted = true;
@@ -5693,6 +5753,7 @@ public final class Game {
             if (act == 1) for (int i = 0; i < 14; i++) puff(m.x, m.y + m.h * 0.6, m.z, Tex.BUBBLE, 0.8f);
             sfx(act == 1 ? Audio.SPLASH : v != 0 ? v : Audio.PICKUP);
             if (m.petted && m.bathed) unlock(ACH_CARE);
+            if (up != null) return up;
             return act == 0 ? who + " adorou o carinho!" : who + " está limpinho e cheiroso!";
         }
         if (act == 2) {
@@ -6187,6 +6248,17 @@ public final class Game {
                 m.walking = true;
                 m.fuse = 0;
                 speed = 3.4f;
+            } else if (m.siege && trials.kind == Trials.DEFENCE && (dead || dist > (m.type == Mob.ARCHER ? 14 : 5) || Math.abs(dy) > 4)) {
+                // vai ate o cristal; quem chega perto do monstro chama a atencao dele
+                double qx = trials.cx - m.x, qz = trials.cz - m.z, qd = Math.sqrt(qx * qx + qz * qz);
+                chasing = true;
+                m.yaw = (float) Math.atan2(-qx, -qz);
+                m.walking = qd > 1.3;
+                speed = m.type == Mob.SPIDER ? 3.0f : 2.4f;
+                if (qd < 1.9 && Math.abs(trials.cy - m.y) < 3 && m.attackCd <= 0) {
+                    trials.hurt(m.type == Mob.SPIDER ? 2 : 3);
+                    m.attackCd = 1.2f;
+                }
             } else if (m.type == Mob.ARMADILLO && m.rolled > 0) {
                 m.walking = false;
                 m.fleeTime = 0;
@@ -6490,7 +6562,7 @@ public final class Game {
                         : m.type == Mob.FOX ? 1.9f : 1.6f;
             }
             // sombras e arqueiros se desfazem na luz do dia; o estourao nao
-            if ((m.type == Mob.SHADOW || m.type == Mob.ARCHER || m.type == Mob.FROST || (m.type == Mob.DROWNED && !m.inWater))
+            if (!m.siege && (m.type == Mob.SHADOW || m.type == Mob.ARCHER || m.type == Mob.FROST || (m.type == Mob.DROWNED && !m.inWater))
                     && day > 0.7f && skyExposed(m)) {
                 m.health -= dt * 3;
                 m.hurtTime = 0.1f;
@@ -7102,7 +7174,7 @@ public final class Game {
     }
 
     /** 3.2: a partir do dia 3 alguns monstros vem com armadura de cobre; do dia 7, de ferro. */
-    private void giveArmor(Mob m) {
+    void giveArmor(Mob m) {
         if (!m.hostile() || m.type == Mob.BOOMER || m.type == Mob.SPIDER || m.type == Mob.CAVE_SPIDER || m.type == Mob.BOSS) return;
         int d = day() + (difficulty == 2 ? 3 : 0);
         float chance = (d >= 7 ? 0.4f : d >= 3 ? 0.2f : 0f) + (difficulty == 2 ? 0.2f : 0f);
@@ -7597,6 +7669,7 @@ public final class Game {
                 return true;
             }
             double sp = b.type == Mob.HORSE ? 8.5 : b.type == Mob.CAMEL ? 6.5 : b.type == Mob.DONKEY ? 6.0 : 4.6;
+            sp *= 1 + 0.07 * b.friend();
             if (b.inWater) sp *= 0.4;
             double fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
             double tx = (fx * c.moveF + Math.cos(p.yaw) * c.moveS * 0.6) * sp, tz = (fz * c.moveF - Math.sin(p.yaw) * c.moveS * 0.6) * sp;
@@ -7663,7 +7736,7 @@ public final class Game {
             m.yaw = (float) Math.atan2(-tx, -tz);
             m.walking = td > 1.1;
             if (td < 1.6 && Math.abs(t.y - m.y) < 2 && m.attackCd <= 0) {
-                t.health -= 4;
+                t.health -= 4 + m.friend();
                 t.hurtTime = 0.3f;
                 t.vx = tx / (td + 1e-6) * 4;
                 t.vz = tz / (td + 1e-6) * 4;
@@ -7992,6 +8065,7 @@ public final class Game {
     }
 
     public void save() {
+        if (trials.kind == Trials.RINGS) trials.stop(); // volta ao chao antes de guardar
         // o que um animal estava trazendo vai para a mochila do dono (itens no chao nao sao salvos)
         int wasP = cur;
         for (int i = 0; i < mobs.size(); i++) {
@@ -8114,6 +8188,7 @@ public final class Game {
             if (ver >= 5) {
                 weatherTime = in.readFloat();
                 raining = in.readBoolean();
+                if (raining && rainOpt == 0) weatherTime = Math.min(weatherTime, 90); // mundos antigos: a chuva de agora acaba logo
             }
             if (ver >= 4) {
                 readPlayer(in, ver);
@@ -8193,7 +8268,7 @@ public final class Game {
         File f = new File(dir, "entidades.dat"), tmp = new File(dir, "entidades.dat.tmp");
         DataOutputStream out = new DataOutputStream(new FileOutputStream(tmp));
         try {
-            out.writeInt(5);
+            out.writeInt(6);
             out.writeInt(containers.size());
             for (Container ct : containers.values()) {
                 out.writeInt(ct.type);
@@ -8247,6 +8322,7 @@ public final class Game {
                 out.writeUTF(m.name);
                 out.writeInt(m.outfit | m.collar << 8 | (m.petted ? 0x10000 : 0) | (m.bathed ? 0x20000 : 0));
                 out.writeFloat(m.happy);
+                out.writeInt(m.love);
             }
         } finally {
             out.close();
@@ -8360,7 +8436,9 @@ public final class Game {
                     String name = in.readUTF();
                     int o = in.readInt();
                     float happy = in.readFloat();
+                    int love = ver >= 6 ? in.readInt() : 0;
                     if (m == null) continue;
+                    m.love = love;
                     m.name = name;
                     m.outfit = (o & 0xFF) % OUTFIT.length;
                     m.collar = (o >> 8 & 0xFF) % 9;

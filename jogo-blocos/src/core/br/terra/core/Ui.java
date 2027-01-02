@@ -519,16 +519,17 @@ public final class Ui {
         for (int i = 0; i < g.mobs.size(); i++) {
             Mob m = g.mobs.get(i);
             if (m.name.length() == 0) continue;
+            String nm = m.friend() == 0 ? m.name : m.name + " " + "♥♥♥".substring(0, m.friend());
             double dx = m.x - c[0], dy = m.y + (m.type == Mob.GIRAFFE ? 3.7 : m.h) + 0.45 - c[1], dz = m.z - c[2], d = dx * dx + dy * dy + dz * dz;
             if (d > 14 * 14) continue;
             double w = v[3] * dx + v[7] * dy + v[11] * dz + v[15];
             if (w < 0.3) continue;
             float x = (float) ((v[0] * dx + v[4] * dy + v[8] * dz + v[12]) / w * 0.5 + 0.5) * p.width();
             float y = (float) (0.5 - (v[1] * dx + v[5] * dy + v[9] * dz + v[13]) / w * 0.5) * p.height();
-            float f = (float) Math.max(14, Math.min(26, 90 / Math.sqrt(d))) * s, tw = p.textWidth(m.name, f) + 12 * s;
+            float f = (float) Math.max(14, Math.min(26, 90 / Math.sqrt(d))) * s, tw = p.textWidth(nm, f) + 12 * s;
             if (x < -tw || x > p.width() + tw || y < 0 || y > p.height()) continue;
             p.rect(x - tw / 2, y - f, tw, f * 1.35f, 0x80000000);
-            p.text(m.name, x, y, f, m.happy >= 40 ? 0xFFFFE08A : TEXT, 1);
+            p.text(nm, x, y, f, m.happy >= 40 ? 0xFFFFE08A : TEXT, 1);
         }
     }
 
@@ -544,7 +545,8 @@ public final class Ui {
         }
         if (state != PLAY) return;
         MiniGames mg = g.mini;
-        String fair = mg.on() ? null : g.fair.status(g.cur) != null ? g.fair.status(g.cur) : g.lands.whaleText(g.cur);
+        String fair = mg.on() ? null : g.trials.on() ? g.trials.status(g.cur) : g.fair.status(g.cur) != null ? g.fair.status(g.cur)
+                : g.lands.whaleText(g.cur) != null ? g.lands.whaleText(g.cur) : balloonText(g);
         if (fair != null) {
             float fs = 22 * s, w = p.textWidth(fair, fs) + 32 * s;
             if (w > W * 0.9f) { fs *= W * 0.9f / w; w = W * 0.9f; }
@@ -553,7 +555,16 @@ public final class Ui {
             p.text(fair, W / 2f, y0 + 24 * s, fs, TEXT, 1);
         }
         if (g.fair.busy()) return;
-        if (mg.on()) {
+        rideHint(p, s, g);
+        if (g.trials.on()) {
+            Trials t = g.trials;
+            double[] q = t.target(g.cur);
+            if (t.locked()) {
+                int c = (int) t.count;
+                p.text(c > 0 ? String.valueOf(c) : "JÁ!", W / 2f, H * 0.6f, 90 * s, ACCENT, 1);
+            } else if (t.kind == Trials.DEFENCE && t.pause > 4) fit1(p, t.wave == 0 ? "Não deixe os monstros quebrarem o cristal. Você pode construir muros!" : "Descanse, coma e arrume os muros", W / 2f, H * 0.6f, 24 * s, W * 0.9f, ACCENT);
+            if (q != null && (t.kind == Trials.RINGS || Math.hypot(q[0] - g.p.x, q[2] - g.p.z) > 7)) pointer(p, s, t.kind == Trials.RINGS ? "Argola" : "Cristal", q[0], q[2], ACCENT, 100 * s);
+        } else if (mg.on()) {
             String t = MiniGames.NAME[mg.kind] + "   ·   " + mg.status(g.cur);
             float w = p.textWidth(t, 22 * s) + 32 * s;
             float y0 = free(W / 2f - w / 2, 34 * s, w, 34 * s, 4 * s);
@@ -592,6 +603,56 @@ public final class Ui {
             p.rect(W / 2f - w / 2, H * 0.7f - 24 * s, w, 34 * s, 0xB0104020);
             p.text(t, W / 2f, H * 0.7f, 22 * s, TEXT, 1);
         }
+    }
+
+    private static void fit1(Painter p, String t, float x, float y, float fs, float max, int col) {
+        float w = p.textWidth(t, fs);
+        p.text(t, x, y, w > max ? fs * max / w : fs, col, 1);
+    }
+
+    /** 4.6: altura do balao e quanto falta para a ilha marcada mais perto. */
+    private String balloonText(Game g) {
+        Mob v = g.ridingBoat();
+        if (v == null || v.type != Mob.BALLOON) return null;
+        int h = (int) Math.floor(g.p.y);
+        Game.Mark best = null;
+        double bd = 1e9;
+        for (Game.Mark m : g.marks) {
+            if (!m.show || !g.markHere(m) || !(m.name.startsWith("Ilha") || m.name.startsWith("Arquip"))) continue;
+            double d = Math.hypot(m.x + 0.5 - g.p.x, m.z + 0.5 - g.p.z);
+            if (d < bd) { bd = d; best = m; }
+        }
+        if (best == null) return "Balão   ·   altura " + h;
+        int up = best.y + 3 - h;
+        return "Altura " + h + "   ·   " + best.name + " a " + (int) bd + " blocos   ·   "
+                + (bd < 8 ? up < -2 ? "▼ desça devagar" : up > 2 ? "▲ suba " + up : "pode pousar" : up > 0 ? "▲ suba mais " + up : "altura boa, siga a seta");
+    }
+
+    /** 4.6: botoes do veiculo nos primeiros segundos de cada viagem. */
+    private final Mob[] rideOf = new Mob[2];
+    private final float[] rideAt = new float[2];
+
+    private void rideHint(Painter p, float s, Game g) {
+        Mob v = g.ridingBoat();
+        int j = g.cur;
+        if (v != rideOf[j]) {
+            rideOf[j] = v;
+            rideAt[j] = time;
+        }
+        if (v == null || time - rideAt[j] > 12) return;
+        boolean pad = gamepadMode;
+        String t;
+        if (v.rider != j) t = touchMode ? "De carona  ·  Descer: sai no chão" : pad ? "De carona  ·  Bola: sai no chão" : "De carona  ·  OK: sai no chão";
+        else if (v.type == Mob.BALLOON) t = (touchMode ? "Segure Pular: sobe  ·  Descer: desce" : pad ? "Segure X: sobe  ·  Bola: desce" : "Segure ▶❚❚: sobe  ·  olhe para baixo e ande: desce")
+                + (v.mini ? "  ·  passe por dentro das argolas" : "  ·  solte: fica parado  ·  " + (touchMode ? "Descer" : pad ? "Bola" : "OK") + " no chão: sai");
+        else if (v.type == Mob.CAR) t = touchMode ? "Andar: dirige  ·  Pular: salta  ·  Descer: sai" : pad ? "Analógico: dirige  ·  X: salta  ·  Bola: sai" : "▲ ▼: dirige  ·  OK: sai";
+        else if (v.type == Mob.SUBMARINE) t = touchMode ? "Pular: sobe  ·  Descer: desce  ·  Usar: sai" : pad ? "X: sobe  ·  Bola: desce  ·  L2: sai" : "▶❚❚: sobe  ·  olhe para baixo e ande: desce  ·  OK: sai";
+        else return;
+        int W = p.width(), H = p.height();
+        float fs = 21 * s, w = p.textWidth(t, fs) + 30 * s;
+        if (w > W * 0.94f) { fs *= W * 0.94f / w; w = W * 0.94f; }
+        p.rect((W - w) / 2, H * 0.7f - 25 * s, w, 36 * s, 0xB0102030);
+        p.text(t, W / 2f, H * 0.7f, fs, TEXT, 1);
     }
 
     /** Etiqueta na direcao de um lugar; de costas, uma seta na borda. */
@@ -740,6 +801,8 @@ public final class Ui {
                 else if (k.equals("linhas")) { int q = Integer.parseInt(v); for (int l : LINES) if (l == q) resLines = l; }
                 else if (k.equals("dividir")) sideBySide = v.equals("1");
                 else if (k.equals("ceu")) Renderer.softSky = v.equals("1");
+                else if (k.equals("camcalma")) Fair.calm = v.equals("1");
+                else if (k.equals("chuva")) Game.rainOpt = Math.max(0, Math.min(2, Integer.parseInt(v)));
                 else if (k.equals("nome1") || k.equals("nome2")) { if (v.trim().length() > 0) Records.PLAYER[k.charAt(4) - '1'] = v.trim(); }
                 else if (k.equals("festa")) partyOpt = Math.max(0, Math.min(Party.OPTION.length - 1, Integer.parseInt(v)));
                 else if (k.equals("medidor")) fpsOn = v.equals("1");
@@ -784,6 +847,8 @@ public final class Ui {
             w.write("volsons=" + soundVol + "\n");
             w.write("linhas=" + resLines + "\n");
             w.write("ceu=" + (Renderer.softSky ? 1 : 0) + "\n");
+            w.write("camcalma=" + (Fair.calm ? 1 : 0) + "\n");
+            w.write("chuva=" + Game.rainOpt + "\n");
             w.write("dividir=" + (sideBySide ? 1 : 0) + "\n");
             w.write("nome1=" + Records.PLAYER[0] + "\nnome2=" + Records.PLAYER[1] + "\n");
             w.write("festa=" + partyOpt + "\n");
@@ -1417,8 +1482,8 @@ public final class Ui {
             roundButton(p, s, W - 268 * s, H - 80 * s, 48 * s, "Usar", false, B_USE);
             roundButton(p, s, W - 115 * s, H - 285 * s, 48 * s, "Quebrar", tBreak, B_BREAK);
         }
-        if (g.flying || g.p.onLadder || g.p.inWater)
-            roundButton(p, s, W - 268 * s, H - 225 * s, 44 * s, g.p.inWater && !g.flying ? "Mergulhar" : "Descer", tDown, B_DOWN);
+        if (g.flying || g.p.onLadder || g.p.inWater || g.ridingBoat() != null)
+            roundButton(p, s, W - 268 * s, H - 225 * s, 44 * s, g.p.inWater && !g.flying && g.ridingBoat() == null ? "Mergulhar" : "Descer", tDown, B_DOWN);
         // botoes de cima
         float bh = 56 * s, by = 20 * s, x = W - 20 * s;
         x -= 90 * s;
@@ -1569,6 +1634,8 @@ public final class Ui {
             renderer.requestRemesh();
         }
         else if (s.startsWith("Céu e")) Renderer.softSky = !Renderer.softSky;
+        else if (s.startsWith("Chuva")) Game.rainOpt = (Game.rainOpt + 1) % 3;
+        else if (s.startsWith("Câmera na montanha")) Fair.calm = !Fair.calm;
         else if (s.startsWith("Resolução")) resLines = resLines == 540 ? 720 : resLines == 720 ? 1080 : 540;
         else if (s.startsWith("Medidor")) fpsOn = !fpsOn;
         else if (s.startsWith("Tela dividida")) sideBySide = !sideBySide;
@@ -1646,13 +1713,15 @@ public final class Ui {
             return r;
         }
         if (listKind == 9) return new String[]{"Acenar", "Comemorar", "Dançar", "Fechar"};
+        if (listKind == 10 && game.trials.on()) return new String[]{"Encerrar: " + Trials.NAME[game.trials.kind], "Fechar"};
+        if (listKind == 10 && !coop()) return new String[]{RING_ITEM, WAVE_ITEM, "Fechar"};
         if (listKind == 10) return game.mini.on()
                 ? game.mini.kind == MiniGames.BUILD && !game.mini.extra.voting
                         ? new String[]{"Encerrar: " + MiniGames.NAME[game.mini.kind], "Terminar já e dar as notas", "Fechar"}
                         : new String[]{"Encerrar: " + MiniGames.NAME[game.mini.kind], "Fechar"}
                 : new String[]{"Corrida de cavalo: 7 portões", "Caça ao tesouro: 7 baús escondidos", "Guerra de neve: até 10 pontos",
                         "Esconde-esconde: um procura, depois troca", "Pega-bandeira: até 3 bandeiras", "Corrida de bichos: aperte no ritmo",
-                        "Concurso de construção: 5 minutos e notas", "Fechar"};
+                        "Concurso de construção: 5 minutos e notas", RING_ITEM, WAVE_ITEM, "Fechar"};
         if (listKind == 11) {
             String[] r = new String[Houses.NAME.length + 1];
             for (int i = 0; i < r.length - 1; i++) r[i] = Houses.NAME[i] + (game.creative ? "" : ":  " + Houses.cost(i));
@@ -1784,7 +1853,11 @@ public final class Ui {
                 return;
             }
             String err = null;
-            if (game.mini.on() && i == 1) game.mini.extra.startVote();
+            String it = listItems37()[i];
+            if (game.trials.on()) game.trials.stop();
+            else if (it == RING_ITEM) err = game.trials.start(Trials.RINGS);
+            else if (it == WAVE_ITEM) err = game.trials.start(Trials.DEFENCE);
+            else if (game.mini.on() && i == 1) game.mini.extra.startVote();
             else if (game.mini.on()) game.mini.stop();
             else err = game.mini.start(i + 1);
             go(PLAY);
@@ -1825,6 +1898,7 @@ public final class Ui {
             int extra = i - game.marks.size() - 1;
             if (extra >= 0 && extra <= 7) {
                 String msg = extra == 7 ? game.adv.findDeep() : game.adv.find(extra);
+                if ((extra == 3 || extra == 6) && !msg.startsWith("Nada")) msg += ". Vá de balão!";
                 go(PLAY);
                 showToast(msg);
             } else if (i > game.marks.size()) closeList();
@@ -1910,7 +1984,7 @@ public final class Ui {
     private void drawHud37(Painter p, float s) {
         Game g = game;
         int W = p.width(), H = p.height();
-        marksLater = state == PLAY && !g.parkour && !g.fair.busy();
+        marksLater = state == PLAY && !g.parkour && !g.fair.busy() && !g.trials.on();
         if (g.p.downT > 0) {
             p.rect(0, 0, W, H, 0x55600000);
             p.text("Você caiu!", W / 2f, H * 0.36f, 40 * s, TEXT, 1);
@@ -1988,6 +2062,8 @@ public final class Ui {
         p.rect(x, y, bw * Math.min(1, t / Game.REVIVE_TIME), 14 * s, 0xFF60E070);
     }
 
+    private static final String RING_ITEM = "Corrida de balão: 12 argolas no céu", WAVE_ITEM = "Defesa do cristal: 8 ondas de monstros";
+
     private String[] pauseItems() {
                 String[] base = {"Continuar", game != null && game.parkour ? "Recomeçar percurso" : "Mochila", "Opções",
                         game != null && game.mode == Game.SURVIVAL ? "Conquistas (" + game.achCount() + "/" + Game.ACH_NAME.length + ")" : "Conquistas",
@@ -2000,7 +2076,7 @@ public final class Ui {
                 base = insert(base, 6, "Expressões");
                 if (game != null && !game.parkour) base = insert(base, 6, "Casas prontas");
                 else base = remove(base, 4);
-                if (!coop()) return base;
+                if (!coop()) return game == null || game.parkour ? base : insert(base, 8, "Minijogos");
                 base = insert(base, game.parkour ? 6 : 8, "Minijogos");
                 String[] c = new String[base.length + 1];
                 System.arraycopy(base, 0, c, 0, base.length - 1);
@@ -2048,7 +2124,9 @@ public final class Ui {
                         "Dicas de primeiros passos: " + (tipsOn ? "ligadas" : "desligadas"),
                         "Minérios: " + (TexHi.contrast ? "alto contraste" : "normais"),
                         "Balanço da mão: " + (Renderer.bobOn ? "ligado" : "desligado"),
-                        "Visão ao correr: " + (Renderer.fovKick ? "abre um pouco" : "parada"), "Voltar"};
+                        "Visão ao correr: " + (Renderer.fovKick ? "abre um pouco" : "parada"),
+                        "Câmera na montanha-russa: " + (Fair.calm ? "calma (menos enjoo)" : "acompanha o trilho"),
+                        "Chuva: " + new String[]{"pouca", "mais frequente", "nunca"}[Game.rainOpt], "Voltar"};
                 return new String[]{"Distância de visão: " + DIST_NAME[distIdx],
                     "Distância automática: " + (autoDist ? "ligada" : "desligada"),
                     "Gráficos: " + (Renderer.fancy ? "completos" : "leves"),
@@ -2784,6 +2862,8 @@ public final class Ui {
         return new String[]{"Voltar"};
     }
 
+    private static String hearts(Mob m) { return "♥♥♥♡♡♡".substring(3 - m.friend(), 6 - m.friend()); }
+
     private String listTitle() {
         if (listKind == 9) return "Expressões";
         if (listKind == 16) return "O que eu faço agora?";
@@ -2797,7 +2877,8 @@ public final class Ui {
         if (listKind == 13) return "Feira da vila · você tem " + game.inv.total(Items.EMERALD) + " esmeraldas";
         if (listKind == 11) return "Casas prontas";
         if (listKind == 12) return game.careMob == null ? "Bichinho" : (game.careMob.name.length() > 0 ? game.careMob.name : "Bichinho")
-                + "  ·  alegria " + Math.round(game.careMob.happy) + "%";
+                + "  ·  alegria " + Math.round(game.careMob.happy) + "%  ·  amizade " + hearts(game.careMob);
+        if (listKind == 10 && !coop()) return "Minijogos";
         if (listKind == 10) return "Minijogos  ·  vitórias: " + game.mini.wins[0] + " x " + game.mini.wins[1];
         if (listKind == 5) return "Lugares marcados";
         if (listKind == 6) return "Que lugar é este?";
@@ -4538,6 +4619,20 @@ public final class Ui {
                     "  Esqueleto de gelo (neve): flecha que deixa lento.",
                     "  Templo, iglu e gruta submersa têm baú.",
                     "",
+                    "NOVIDADES DA 4.6",
+                    "  Balão: ao soltar os botões ele fica parado no ar.",
+                    "  O placar mostra quanto falta subir até a ilha.",
+                    "  Pausa > Minijogos, para 1 ou 2 jogadores:",
+                    "  Corrida de balão: passe pelas 12 argolas.",
+                    "  Defesa do cristal: 8 ondas, com prêmio nas",
+                    "  ondas 3, 5 e 8. Muros em volta ajudam muito.",
+                    "  Amizade: carinho, banho e comida sobem até 3",
+                    "  corações. O bicho corre, luta e presenteia mais.",
+                    "  Arco-íris depois da chuva; a cada 5 dias, uma",
+                    "  noite de chuva de estrelas.",
+                    "  Opções > Jogo: chuva (agora é pouca) e câmera",
+                    "  calma na montanha-russa.",
+                    "",
                     "NOVIDADES DA 4.5",
                     "  História grande: As Três Terras. Peça a um",
                     "  morador: ilha, ruína, vulcão e um farol no fim.",
@@ -4768,13 +4863,13 @@ public final class Ui {
         } else if (bookPage == Album.PAGE.length) {
             p.text(game.records.champion(), cx, top, 26 * s, INK, 1);
             for (int c = 0; c < Records.NAME.length; c++) {
-                float qx = x + 30 * s + (c % 3) * (pw - 60 * s) / 3, qy = top + 24 * s + (c / 3) * 122 * s, qw = (pw - 60 * s) / 3 - 10 * s;
+                float qx = x + 30 * s + (c % 4) * (pw - 60 * s) / 4, qy = top + 24 * s + (c / 4) * 122 * s, qw = (pw - 60 * s) / 4 - 10 * s;
                 p.rect(qx, qy, qw, 112 * s, 0xFFFFFFFF);
-                p.text(Records.NAME[c], qx + 14 * s, qy + 26 * s, 20 * s, 0xFF2E7D32, 0);
+                fit(p, Records.NAME[c], qx + 14 * s, qy + 26 * s, 20 * s, qw - 24 * s, 0xFF2E7D32);
                 for (int i = 0; i < Records.TOP; i++) {
                     boolean has = game.records.who(c, i) != null;
-                    p.text((i + 1) + "º  " + (has ? game.records.who(c, i) : "ninguém ainda"), qx + 14 * s, qy + (52 + i * 25) * s, 19 * s, has ? INK : 0xFFBBA985, 0);
-                    if (has) p.text(game.records.value(c, i), qx + qw - 14 * s, qy + (52 + i * 25) * s, 19 * s, INK, 2);
+                    fit(p, (i + 1) + "º  " + (has ? game.records.who(c, i) : "ninguém ainda"), qx + 14 * s, qy + (52 + i * 25) * s, 19 * s, qw - 24 * s - (has ? p.textWidth(game.records.value(c, i), 17 * s) + 10 * s : 0), has ? INK : 0xFFBBA985);
+                    if (has) p.text(game.records.value(c, i), qx + qw - 12 * s, qy + (52 + i * 25) * s, 17 * s, INK, 2);
                 }
             }
             foot = "Nomes: Pausa > Opções > Jogo  ·  " + foot;

@@ -4,7 +4,7 @@ import br.terra.core.*;
 import java.io.File;
 
 /** Testes da 4.5: parque novo, lojinha e museu, arquipelago, baleia, historia final e placar em dupla. */
-public final class Check45 extends Check44 {
+public class Check45 extends Check44 {
     static void big(int q, int up) {
         for (int x = -q; x <= q; x++) for (int z = -q; z <= q; z++) for (int y = F - 2; y < Math.min(Chunk.H, F + up); y++)
             s(x, y, z, y > F ? 0 : y == F ? Blocks.GRASS : Blocks.STONE);

@@ -118,6 +118,11 @@ public final class Album {
 
     public static String name(int page, int i) { return NAME[page][i]; }
 
+    static String mobName(Mob m) {
+        int a = find(ANIMALS, m.type);
+        return a >= 0 ? NAME[ANIMALS][a] : "O bichinho";
+    }
+
     public static String prize(int page) { return Items.name(PRIZE[page][0]) + " x" + PRIZE[page][1]; }
 
     public static String taskText(int t) { return t < 0 ? "" : TEXT[t]; }

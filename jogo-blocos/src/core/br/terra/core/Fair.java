@@ -56,6 +56,9 @@ public final class Fair {
     /** Brinquedo de cada jogador: 0 nenhum, 1 montanha-russa, 2 bate-bate, 3 tiro ao alvo. */
     public final int[] ride = new int[2];
     private final float[] lock = new float[2];
+    /** 4.6: camera calma: vira devagar e mantem o horizonte parado. */
+    public static boolean calm;
+    private final double[] pend = new double[2];
     // bate-bate
     public int[] arena;
     public double ax, az;
@@ -689,11 +692,17 @@ public final class Fair {
             double y = t.yaw(d), q = y - old;
             while (q > Math.PI) q -= 2 * Math.PI;
             while (q < -Math.PI) q += 2 * Math.PI;
-            if (t.at > 0.01 && Math.abs(q) < 1.5) p.yaw += q;
+            if (calm) {
+                if (t.at > 0.01 && Math.abs(q) < 1.5) pend[j] += q;
+                if (t.wait > 0) pend[j] = 0;
+                double go = pend[j] * Math.min(1, dt * 1.3);
+                pend[j] -= go;
+                p.yaw += go;
+            } else if (t.at > 0.01 && Math.abs(q) < 1.5) p.yaw += q;
             p.turn = y;
             double lean = Math.atan(t.slope(d));
             lean = lean > 0 ? lean * 0.4 : lean * 0.8 - 0.12;
-            if (t.wait <= 0) g.pitch += (float) ((lean - g.pitch) * Math.min(1, dt * 2.5));
+            if (t.wait <= 0 && !calm) g.pitch += (float) ((lean - g.pitch) * Math.min(1, dt * 2.5));
             g.resetFall();
             return true;
         }

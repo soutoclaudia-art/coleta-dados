@@ -1165,34 +1165,35 @@ public final class Renderer {
             for (int i = 0; i < HALO; i++) n = skyRing(n, sx, sy, sz, i * 0.75f / HALO, (i + 1) * 0.75f / HALO, d, Tex.SKY_WARM);
         }
         int softEnd = n;
-        // estrelas (giram com o ceu)
+        // estrelas: cobrem a esfera toda, porque giram com o ceu
         float starA = Math.max(0f, Math.min(1f, (0.62f - day) / 0.3f));
         int starsEnd = softEnd;
         if (starA > 0.01f) {
             if (starDir == null) {
                 java.util.Random r = new java.util.Random(99);
-                starDir = new float[260 * 3];
-                for (int i = 0; i < 260; i++) {
+                starDir = new float[520 * 3];
+                for (int i = 0; i < 520; i++) {
                     float x, y, z, l;
                     do { x = r.nextFloat() * 2 - 1; y = r.nextFloat() * 2 - 1; z = r.nextFloat() * 2 - 1; l = x * x + y * y + z * z; }
                     while (l > 1 || l < 0.05f);
                     l = (float) Math.sqrt(l);
-                    starDir[i * 3] = x / l; starDir[i * 3 + 1] = Math.abs(y / l); starDir[i * 3 + 2] = z / l;
+                    starDir[i * 3] = x / l; starDir[i * 3 + 1] = y / l; starDir[i * 3 + 2] = z / l;
                 }
             }
             float c = (float) Math.cos(th * 0.5), s = (float) Math.sin(th * 0.5);
-            n = ensureDyn(n, 260 * 4 * Mesher.FLOATS);
-            for (int i = 0; i < 260; i++) {
+            n = ensureDyn(n, 520 * 4 * Mesher.FLOATS);
+            for (int i = 0; i < 520; i++) {
                 float x = starDir[i * 3], y = starDir[i * 3 + 1], z = starDir[i * 3 + 2];
                 float rx = x * c - y * s, ry = x * s + y * c;
                 if (ry < -0.05f) continue;
                 n = skyQuad(n, rx, ry, z, d, d * (i % 7 == 0 ? 0.011f : 0.007f), Tex.WHITE, 2f);
             }
             // 3.3: estrela cadente de vez em quando (a cada ~6 s, metade das vezes)
-            int slot = (int) Math.floor(clock / 6f);
-            float ph = (clock - slot * 6f) / 0.9f;
+            float every = g.starNight() ? 1.3f : 6f;
+            int slot = (int) Math.floor(clock / every);
+            float ph = (clock - slot * every) / 0.9f;
             float hs = cloudHash(slot, 77);
-            if (fancy && starA > 0.3f && hs < 0.5f && ph < 1f) {
+            if (fancy && starA > 0.3f && hs < (every < 2 ? 0.9f : 0.5f) && ph < 1f) {
                 float a0 = cloudHash(slot, 3) * 6.283f, el = 0.45f + cloudHash(slot, 5) * 0.35f;
                 float bx = (float) Math.cos(a0), bz = (float) Math.sin(a0);
                 n = ensureDyn(n, 8 * 4 * Mesher.FLOATS);
@@ -1231,6 +1232,27 @@ public final class Renderer {
                         n = Mesher.quadPts(dyn, n, pts, tu + eps, tv + eps, tu + Tex.INV - eps, tv + Tex.INV - eps, 2f, 15 * 16);
                     }
         }
+        // 4.6: arco-iris do lado oposto ao sol, depois da chuva
+        int bowStart = n;
+        float bow = Math.min(1f, g.rainbowT / 12f) * (1f - g.rainLevel) * Math.max(0f, Math.min(1f, (day - 0.45f) * 3));
+        if (bow > 0.02f) {
+            n = ensureDyn(n, 7 * 28 * 4 * Mesher.FLOATS);
+            float side = sx > 0 ? -1 : 1;
+            for (int b = 0; b < 7; b++) {
+                float r0 = 0.72f - b * 0.019f, r1 = r0 - 0.019f, tu = (Tex.SKY_BAND + b) % Tex.PER_ROW, tv = (Tex.SKY_BAND + b) / Tex.PER_ROW;
+                tu = (tu + 0.5f) * Tex.INV; tv = (tv + 0.5f) * Tex.INV;
+                for (int k = 0; k < 28; k++) {
+                    for (int q = 0; q < 4; q++) {
+                        double a = Math.PI * (k + (q == 1 || q == 2 ? 1 : 0)) / 28;
+                        float r = q < 2 ? r0 : r1;
+                        pts[q * 3] = side * d * 0.72f;
+                        pts[q * 3 + 1] = ((float) Math.sin(a) * r - 0.06f) * d;
+                        pts[q * 3 + 2] = (float) Math.cos(a) * r * d - 0.16f * d;
+                    }
+                    n = Mesher.quadPts(dyn, n, pts, tu, tv, tu, tv, 2f, 15 * 16);
+                }
+            }
+        }
         if (n == 0) return;
         gl.disable(GL.DEPTH_TEST);
         gl.disable(GL.CULL_FACE);
@@ -1257,7 +1279,7 @@ public final class Renderer {
                 if (sunK > 0.02f) gl.drawElements(GL.TRIANGLES, SEG * 6, GL.UNSIGNED_SHORT, (DOME + i) * SEG * 6 * 2);
             }
         }
-        int base = softEnd / (Mesher.FLOATS * 4), starQuads = starsEnd / (Mesher.FLOATS * 4) - base, all = skyEnd / (Mesher.FLOATS * 4), aurQuads = (n - skyEnd) / (Mesher.FLOATS * 4);
+        int base = softEnd / (Mesher.FLOATS * 4), starQuads = starsEnd / (Mesher.FLOATS * 4) - base, all = skyEnd / (Mesher.FLOATS * 4), aurQuads = (bowStart - skyEnd) / (Mesher.FLOATS * 4), bowBase = bowStart / (Mesher.FLOATS * 4);
         if (starQuads > 0) {
             gl.uniform1f(uAlpha, starA * 0.9f);
             gl.drawElements(GL.TRIANGLES, starQuads * 6, GL.UNSIGNED_SHORT, base * 6 * 2);
@@ -1265,6 +1287,10 @@ public final class Renderer {
         if (aurQuads > 0) {
             gl.uniform1f(uAlpha, 0.13f * aur);
             gl.drawElements(GL.TRIANGLES, aurQuads * 6, GL.UNSIGNED_SHORT, all * 6 * 2);
+        }
+        if (n > bowStart) {
+            gl.uniform1f(uAlpha, 0.42f * bow);
+            gl.drawElements(GL.TRIANGLES, (n / (Mesher.FLOATS * 4) - bowBase) * 6, GL.UNSIGNED_SHORT, bowBase * 6 * 2);
         }
         if (all > base + starQuads) {
             gl.uniform1f(uAlpha, 1f);
@@ -2930,6 +2956,7 @@ public final class Renderer {
         }
         n = extras42(g, n, cx, cy, cz);
         n = extras44(g, n, cx, cy, cz);
+        n = trials(g, n, cx, cy, cz);
         MiniGames mg = g.mini;
         double[][] pts = mg.pts;
         if (!mg.on() || pts == null) return n;
@@ -2984,6 +3011,41 @@ public final class Renderer {
                 float bob = (float) Math.sin(clock * 3) * 0.05f;
                 n = Mesher.box(dyn, n, x, y + 0.1 + bob, z, (float) clock, -0.3f, 0, -0.3f, 0.3f, 0.5f, 0.3f, Tex.PLANKS, Tex.PLANKS, 1f, 15 * 16);
                 n = Mesher.box(dyn, n, x, y + 0.1 + bob, z, (float) clock, -0.32f, 0.3f, -0.32f, 0.32f, 0.36f, 0.32f, Tex.C_YELLOW, Tex.C_YELLOW, 1.7f, 15 * 16);
+            }
+        }
+        return n;
+    }
+
+    /** 4.6: argolas da corrida de balao e cristal da defesa. */
+    private int trials(Game g, int n, double cx, double cy, double cz) {
+        Trials t = g.trials;
+        int per = 6 * 4 * Mesher.FLOATS;
+        if (t.kind == Trials.RINGS) {
+            for (int i = t.next[g.cur]; i < t.pts.length && i < t.next[g.cur] + 4; i++) {
+                double[] q = t.pts[i], o = i > 0 ? t.pts[i - 1] : null;
+                boolean now = i == t.next[g.cur];
+                // de frente para quem chega
+                double ax = o == null ? q[0] - g.p.x : q[0] - o[0], az = o == null ? q[2] - g.p.z : q[2] - o[2];
+                float yaw = (float) Math.atan2(ax, az), cs = (float) Math.cos(yaw), sn = (float) Math.sin(yaw), b = now ? 1.9f : 1.1f, w = now ? 0.34f : 0.24f;
+                n = ensureDyn(n, per * 20);
+                for (int k = 0; k < 20; k++) {
+                    double a = k * Math.PI / 10 + (now ? clock * 0.6 : 0), h = Math.cos(a) * 3, v = Math.sin(a) * 3;
+                    int tile = now ? (k & 1) == 0 ? Tex.C_YELLOW : Tex.C_RED : Tex.C_WHITE;
+                    n = Mesher.box(dyn, n, q[0] + cs * h - cx, q[1] + v - cy, q[2] - sn * h - cz, yaw, -w, -w, -w, w, w, w, tile, tile, b, 15 * 16);
+                }
+            }
+        } else if (t.kind == Trials.DEFENCE) {
+            double x = t.cx - cx, y = t.cy - cy, z = t.cz - cz;
+            float bob = (float) Math.sin(clock * 2) * 0.08f, r = clock * 0.9f;
+            int c = t.hitT > 0 ? Tex.C_RED : t.hp < 35 ? Tex.SKY_BAND + 1 : Tex.SKY_BAND + 4;
+            n = ensureDyn(n, per * 16);
+            n = Mesher.box(dyn, n, x, y, z, 0, -0.55f, 0.01f, -0.55f, 0.55f, 0.22f, 0.55f, Tex.STONE, Tex.STONE, 1f, 15 * 16);
+            n = Mesher.box(dyn, n, x, y + 0.55 + bob, z, r, -0.16f, 0, -0.16f, 0.16f, 0.25f, 0.16f, c, c, 1.7f, 15 * 16);
+            n = Mesher.box(dyn, n, x, y + 0.8 + bob, z, r, -0.32f, 0, -0.32f, 0.32f, 0.8f, 0.32f, c, c, 1.9f, 15 * 16);
+            n = Mesher.box(dyn, n, x, y + 1.6 + bob, z, r, -0.16f, 0, -0.16f, 0.16f, 0.25f, 0.16f, c, c, 1.7f, 15 * 16);
+            for (int k = 0; k < 12; k++) {
+                double a = k * Math.PI / 6 + clock * 0.3;
+                n = Mesher.box(dyn, n, x + Math.cos(a) * 2, y + 0.02, z + Math.sin(a) * 2, (float) -a, -0.08f, 0, -0.25f, 0.08f, 0.05f, 0.25f, c, c, 1.6f, 15 * 16);
             }
         }
         return n;

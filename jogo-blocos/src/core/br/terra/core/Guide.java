@@ -77,7 +77,8 @@ public final class Guide {
         String[] free = {"Procure uma Ilha do Céu em Lugares marcados e vá de balão", "Monte um submarino e explore as ruínas do mar", "Ache fósseis e monte o museu",
                 "Junte 2 moradores e abra uma lojinha", "Grave uma música no piano",
                 "Monte uma montanha-russa: estação e postes, ou agache e use a estação", "Use um submarino e siga uma baleia de perto", "Enfeite a lojinha: mais estrelas trazem mais gente",
-                "Ponha a Caixa do museu perto dos esqueletos e quadros"};
+                "Ponha a Caixa do museu perto dos esqueletos e quadros",
+                "Corra de balão pelas argolas em Pausa > Minijogos", "Defenda o cristal das ondas de monstros em Pausa > Minijogos", "Faça carinho e dê comida ao seu bicho: a amizade sobe de nível"};
         l.add(new Tip(free[(g.day() + g.cur) % free.length]));
         while (l.size() > 6) l.remove(l.size() - 2);
         return l;

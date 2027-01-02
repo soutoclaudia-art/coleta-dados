@@ -48,6 +48,13 @@ public final class Mob extends Entity {
     public int leash = -1;
     public double leashX, leashY, leashZ;
     public boolean mini;
+    /** 4.6: monstro da defesa do cristal; pontos de amizade do bicho. */
+    public boolean siege;
+    public int love;
+
+    /** 0 conhecido, 1 amigo, 2 grande amigo, 3 inseparavel. */
+    public int friend() { return love >= 40 ? 3 : love >= 15 ? 2 : love >= 5 ? 1 : 0; }
+
     /** 3.2: monstro com armadura (0 nenhuma, 1 cobre, 2 ferro): leva menos dano e larga itens melhores. */
     public int armor;
     /** Tatu enrolado (leva pouco dano). */
@@ -292,8 +299,9 @@ public final class Mob extends Entity {
 
     /** Nao some quando o jogador se afasta (barco, cachorro domado, morador). */
     public boolean persistent() {
+        if (mini) return false; // emprestado pelo minijogo
         return vehicle() || ((type == DOG || type == CAT || type == HORSE || type == LLAMA || type == DONKEY || type == CAMEL
-                || type == PARROT) && tamed) || type == VILLAGER || (cared() && !puppet);
+                || type == PARROT) && tamed) || type == VILLAGER || ((cared() || love >= 5) && !puppet);
     }
 
     public void makeBaby() {

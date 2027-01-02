@@ -141,6 +141,9 @@ public final class Tex {
     public static final int AQUA_GLASS = 678, PAL0 = 637, CANVAS_BLANK = 653, PLAQUE = 654, BUNTING = 655, FAIRY = 656, FLAME = 657, CAKE_SIDE = 658,
             CAKE_TOP = 659, GIFT_SIDE = 660, PINE = 661, SNOW_FACE = 662, WICKER = 663, WHEEL = 664, I_B42 = 665, I_ITEMS42 = 676;
     /** Cores do pintor (0xRRGGBB). */
+    /** 4.6: faixas do arco-iris. */
+    public static final int SKY_BAND = 768;
+    private static final int[] BOW = {0xF05050, 0xF89848, 0xF8E060, 0x60D070, 0x58C8F0, 0x5070E8, 0x9860D8};
     public static final int[] PALETTE = {0xFFFFFF, 0xB8BCC4, 0x6A6E78, 0x1E1E24, 0xD8383C, 0xF08A2C, 0xF8D648, 0x56B848, 0x2C6E3C, 0x5CC0F0,
             0x3058C8, 0x7A44B8, 0xF09CC0, 0x8A5A34, 0xF0C8A0, 0x1C2450};
     /** Armaduras: I_ARMOR + material*4 + peca. */
@@ -1585,6 +1588,7 @@ public final class Tex {
         generate43();
         generate44();
         generate45();
+        for (int i = 0; i < 7; i++) rect(SKY_BAND + i, 0, 0, 15, 15, hex(BOW[i]), 0);
     }
 
     private void fill(int t, int c) { rect(t, 0, 0, 15, 15, c, 0.02f); }

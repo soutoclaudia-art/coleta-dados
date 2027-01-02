@@ -40,6 +40,7 @@ public final class MiniGames {
         if (g.players < 2) return "Precisa de 2 jogadores";
         if (g.playerDead(0) || g.playerDead(1)) return "Espere os dois estarem de pé";
         stop();
+        g.trials.stop();
         int was = g.cur;
         g.bind(0);
         if (g.inAbyss()) {
