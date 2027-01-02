@@ -161,6 +161,11 @@ public final class Check46 extends Check45 {
         expect(v.onGround, "remoto: olhar para baixo e andar desce (" + (v.y - F) + ")");
         ui.onKey(Ui.K_OK, true, false); run(3); ui.onKey(Ui.K_OK, false, false); run(20);
         expect(g.ridingBoat() == null, "remoto: OK sai do balão");
+        g.mobs.clear(); v = board(Mob.CAR); run(20);
+        ui.onKey(Ui.K_UP, true, false); run(40); ui.onKey(Ui.K_UP, false, false);
+        expect(Math.hypot(v.x - bx, v.z - bz) > 2, "remoto: dirige o carrinho"); run(60);
+        ui.onKey(Ui.K_OK, true, false); run(3); ui.onKey(Ui.K_OK, false, false); run(10);
+        expect(g.ridingBoat() == null, "remoto: OK sai do carrinho"); g.mobs.clear();
     }
 
     /** Camera calma: vira devagar, sem mexer no horizonte. */
@@ -191,6 +196,12 @@ public final class Check46 extends Check45 {
         mode(false); goTo(bx + 0.5, F + 1, bz + 0.5); big(24, 24); noon(); g.difficulty = 1;
         pad(D2, Ui.AK_A); run(30); pad(D2, Ui.AK_A); run(60);
         expect(g.players == 2, "dois jogadores");
+        // carona: com o balao pousado e o piloto sem apertar nada, o passageiro consegue sair
+        Mob v = board(Mob.BALLOON); g.bind(1); g.boardTest(v); g.bind(0); run(60);
+        expect(v.rider == 0 && v.rider2 == 1, "os dois no balão");
+        ui.onPadButton(D2, Ui.AK_B, true); run(5); ui.onPadButton(D2, Ui.AK_B, false); run(5);
+        expect(v.rider2 < 0 && v.rider == 0, "o passageiro sai no chão");
+        g.leaveTest(); g.mobs.clear();
         expect(g.trials.start(Trials.RINGS) == null && count(Mob.BALLOON) == 2, "dois balões"); run(230);
         shot("f_argolas");
         for (int n = 0; n < 7000 && g.trials.on(); n++) { fly(D1, 0); if (n % 3 == 0) fly(D2, 1); frame(); }

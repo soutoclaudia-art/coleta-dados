@@ -3617,6 +3617,8 @@ public final class Game {
 
     public void boardTest(Mob v) { board(v); }
 
+    public void leaveTest() { leaveMount(); }
+
     /** Entra sem mensagem (corrida de balao). */
     void boardQuiet(Mob v) {
         v.rider = cur;
@@ -3636,8 +3638,11 @@ public final class Game {
         fallStartY = p.y;
     }
 
+    boolean landed(Mob v) { return v.onGround || v.inWater || !v.boxFree(world, v.x, v.y - 0.15, v.z); }
+
     private boolean vehicleControl(Mob v, float dt, Controls c, boolean jump) {
-        boolean ground = v.onGround || v.inWater;
+        // o balao mal encosta no chao: vale a folga de um palmo
+        boolean ground = landed(v);
         if (v.type == Mob.SUBMARINE) {
             if (c.secondaryPresses > 0) {
                 c.secondaryPresses = 0;
@@ -3676,7 +3681,7 @@ public final class Game {
             if (jump && v.onGround) v.vy = 7;
         } else {
             // 4.6: sem apertar nada, o balao fica parado na altura
-            double up = v.mini ? 6.5 : 4, want = stay ? 0 : jump ? v.y > Chunk.H + 30 ? 0 : up : c.down ? -up : 0;
+            double up = v.mini ? 6.5 : 4, want = stay ? 0 : jump ? v.y > Chunk.H + 30 ? 0 : up : c.down ? -up : ground ? -0.35 : 0; // pousado, continua encostado no chao
             if (c.flyAlongLook && !jump && !stay && c.moveF > 0.3 && pitch < -0.5) want = Math.sin(pitch) * up;
             v.vy += (want - v.vy) * Math.min(1, dt * (v.mini ? 4 : 2.5));
             v.fuse = jump ? 1 : 0;

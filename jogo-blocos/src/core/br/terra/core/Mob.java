@@ -52,6 +52,9 @@ public final class Mob extends Entity {
     public boolean siege;
     public int love;
 
+    /** Balao, carrinho ou submarino. */
+    public boolean carrier() { return type == BALLOON || type == CAR || type == SUBMARINE; }
+
     /** 0 conhecido, 1 amigo, 2 grande amigo, 3 inseparavel. */
     public int friend() { return love >= 40 ? 3 : love >= 15 ? 2 : love >= 5 ? 1 : 0; }
 

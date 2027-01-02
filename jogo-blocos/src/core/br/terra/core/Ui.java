@@ -638,15 +638,16 @@ public final class Ui {
         if (v != rideOf[j]) {
             rideOf[j] = v;
             rideAt[j] = time;
+            if (v != null && v.carrier()) aim = false; // no controle remoto: embarcou, ja pode andar
         }
         if (v == null || time - rideAt[j] > 12) return;
         boolean pad = gamepadMode;
         String t;
         if (v.rider != j) t = touchMode ? "De carona  ·  Descer: sai no chão" : pad ? "De carona  ·  Bola: sai no chão" : "De carona  ·  OK: sai no chão";
-        else if (v.type == Mob.BALLOON) t = (touchMode ? "Segure Pular: sobe  ·  Descer: desce" : pad ? "Segure X: sobe  ·  Bola: desce" : "Segure ▶❚❚: sobe  ·  olhe para baixo e ande: desce")
+        else if (v.type == Mob.BALLOON) t = (touchMode ? "Segure Pular: sobe  ·  Descer: desce" : pad ? "Segure X: sobe  ·  Bola: desce" : "Segure ▶❚❚: sobe  ·  olhe para baixo (OK, ▼) e ande: desce")
                 + (v.mini ? "  ·  passe por dentro das argolas" : "  ·  solte: fica parado  ·  " + (touchMode ? "Descer" : pad ? "Bola" : "OK") + " no chão: sai");
         else if (v.type == Mob.CAR) t = touchMode ? "Andar: dirige  ·  Pular: salta  ·  Descer: sai" : pad ? "Analógico: dirige  ·  X: salta  ·  Bola: sai" : "▲ ▼: dirige  ·  OK: sai";
-        else if (v.type == Mob.SUBMARINE) t = touchMode ? "Pular: sobe  ·  Descer: desce  ·  Usar: sai" : pad ? "X: sobe  ·  Bola: desce  ·  L2: sai" : "▶❚❚: sobe  ·  olhe para baixo e ande: desce  ·  OK: sai";
+        else if (v.type == Mob.SUBMARINE) t = touchMode ? "Pular: sobe  ·  Descer: desce  ·  Usar: sai" : pad ? "X: sobe  ·  Bola: desce  ·  L2: sai" : "▶❚❚: sobe  ·  olhe para baixo (OK, ▼) e ande: desce  ·  OK duas vezes: sai";
         else return;
         int W = p.width(), H = p.height();
         float fs = 21 * s, w = p.textWidth(t, fs) + 30 * s;
@@ -1136,6 +1137,13 @@ public final class Ui {
                     break;
                 }
                 if (down) {
+                    Mob ride = game.ridingBoat();
+                    if (ride != null && ride.carrier()) {
+                        // 4.6: no chao o OK sai do veiculo; no ar ou no mar ele liga e desliga a mira
+                        if (ride.type == Mob.SUBMARINE ? aim : game.landed(ride)) ctl.secondaryPresses++;
+                        else aim = !aim;
+                        break;
+                    }
                     if (!aim) {
                         aim = true;
                         break;
